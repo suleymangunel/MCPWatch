@@ -1,5 +1,5 @@
 <div class="sag">
-    <th><img alt="GitHub License" src="https://img.shields.io/github/license/suleymangunel/MCPWatch?style=plastic&label=License"></th>
+    <th><a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green?style=plastic"></a></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Type-Firmware-gold?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Language-C-red?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Platform-ESP32%2FS3-blue?style=plastic"></th>
