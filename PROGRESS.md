@@ -141,7 +141,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | The old theme was archived, not deleted | We may want to switch back |
 | File Server and Walkie are independent | Turning one on does not turn the other on; no prompt on exit when it is off |
 | English names everywhere (2026-11-25) | The project is published on GitHub / LinkedIn for an international audience |
-| NVS namespace kept as the legacy `"saat"` (`SETTINGS_NVS_NS` in `settings.h`) | Renaming it would lose the stored token and settings; no migration code needed |
+| NVS namespace `"mcpwatch"` (`SETTINGS_NVS_NS` in `settings.h`) with a one-time migration | English names everywhere; the migration keeps the stored token, settings and alarms, then erases the legacy `"saat"` namespace |
 | `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved in from a shared folder outside the repository on 2026-11-25; a backup of the old copy is kept locally). If a second project needs it: separate repository + submodule |
 
 ## 6. Important bugs fixed
@@ -165,6 +165,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Walkie went silent after the file server was split off** (`/api/info` 503) → `/api/auth`.
 - **The eye-blink patch was empty** — the generator writes decimal numbers, the parser expected 0x.
 - **Settings page overflow** — in `page()`, `pad_all` came after `pad_bottom` and reset it.
+- **Stored settings used the Turkish NVS namespace `saat`** → moved to `mcpwatch` by a one-time migration in `settings_load()` (typed copy, `migrated` flag written last, legacy namespace erased).
 - **The repository did not build on its own** — `wrist_wake` was outside the repository → moved to `components/wrist_wake`.
 - **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
 - **Tests and docs used Turkish names** → files, folders, comments, messages and Mac helpers renamed to English (`git mv`, history kept); the Mac queue still answers the legacy discovery query.
@@ -189,17 +190,23 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | `~/.saat_kuyruk_token`, `~/.saat_kuyruk.json/.log`, `~/.saat_mcp_ip`, `~/.saat_mcp_tools.json`, `~/.saat_dinle.log` | `~/.mcpwatch_token`, `~/.mcpwatch_queue.json/.log`, `~/.mcpwatch_ip`, `~/.mcpwatch_tools.json`, `~/.mcpwatch_listen.log` (copied on first use, old files kept) |
 | MCP server name `saat` (Claude Code, Claude Desktop) | `watch` (tools `mcp__watch__*`) |
 | UDP discovery `SAAT-KUYRUK?` | `MCPWATCH-QUEUE?` |
+| NVS namespace `saat` | `mcpwatch` (migrated once on first boot, legacy namespace erased) |
 | mDNS `amoled-saat`, BLE `AMOLED-Saat` | `mcpwatch`, `MCPWatch` |
 | `project(amoled_saat)` → `amoled_saat.bin` | `project(mcpwatch)` → `mcpwatch.bin` |
 | Local folder `~/esp/projeler/amoled_saat` | `~/esp/projeler/mcpwatch` (Claude Desktop bridge path updated) |
 
-Kept on purpose: the NVS namespace `"saat"` (stored settings), the Turkish letters of the on-watch keyboard
-(`ui_ask.c`, a feature), and the legacy discovery reply on the Mac (older firmware).
+Kept on purpose: the Turkish letters of the on-watch keyboard (`ui_ask.c`, a feature), the legacy discovery
+reply on the Mac (older firmware), and the name `"saat"` inside the migration code only (`LEGACY_NVS_NS`).
 
 Verified on the watch after flashing (2026-11-25): Wi-Fi reconnected and the stored token was accepted
 (settings kept), MCP initialize / tools/list and 401 on a wrong token, a question through the Mac queue
 (found via `MCPWATCH-QUEUE?`), a direct `ask_choice` from Claude Code, a question from Claude Desktop through
 `watch_mcp_bridge.py`, and live listening on the Mac with `watch_listen`.
+
+NVS migration verified on the watch (2026-11-25): the first boot logged `NVS migration "saat" -> "mcpwatch":
+33 entries` and `legacy NVS namespace "saat" erased`; the stored token, settings and alarms were kept, and the
+queue, direct MCP, the Claude Desktop bridge and live listening worked again. Older firmware would now find
+no settings (Wi-Fi is not affected).
 
 ## 9. Next steps
 
