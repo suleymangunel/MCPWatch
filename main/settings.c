@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include <stdlib.h>
+
 #include "esp_log.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -34,6 +36,88 @@ static void save_u16(const char *key, uint16_t v)
     }
 }
 
+/* ---------- one-time migration from the legacy namespace ---------- */
+
+#define LEGACY_NVS_NS "saat"   // legacy namespace (Turkish for "watch"), read once for migration
+#define MIGRATED_KEY  "migrated"
+
+static bool copy_entry(nvs_handle_t src, nvs_handle_t dst, const nvs_entry_info_t *e)
+{
+    const char *k = e->key;
+    esp_err_t err = ESP_FAIL;
+    switch (e->type) {
+    case NVS_TYPE_U8:  { uint8_t v;  if ((err = nvs_get_u8(src, k, &v)) == ESP_OK) err = nvs_set_u8(dst, k, v); break; }
+    case NVS_TYPE_I8:  { int8_t v;   if ((err = nvs_get_i8(src, k, &v)) == ESP_OK) err = nvs_set_i8(dst, k, v); break; }
+    case NVS_TYPE_U16: { uint16_t v; if ((err = nvs_get_u16(src, k, &v)) == ESP_OK) err = nvs_set_u16(dst, k, v); break; }
+    case NVS_TYPE_I16: { int16_t v;  if ((err = nvs_get_i16(src, k, &v)) == ESP_OK) err = nvs_set_i16(dst, k, v); break; }
+    case NVS_TYPE_U32: { uint32_t v; if ((err = nvs_get_u32(src, k, &v)) == ESP_OK) err = nvs_set_u32(dst, k, v); break; }
+    case NVS_TYPE_I32: { int32_t v;  if ((err = nvs_get_i32(src, k, &v)) == ESP_OK) err = nvs_set_i32(dst, k, v); break; }
+    case NVS_TYPE_U64: { uint64_t v; if ((err = nvs_get_u64(src, k, &v)) == ESP_OK) err = nvs_set_u64(dst, k, v); break; }
+    case NVS_TYPE_I64: { int64_t v;  if ((err = nvs_get_i64(src, k, &v)) == ESP_OK) err = nvs_set_i64(dst, k, v); break; }
+    case NVS_TYPE_STR:
+    case NVS_TYPE_BLOB: {
+        bool str = e->type == NVS_TYPE_STR;
+        size_t len = 0;
+        err = str ? nvs_get_str(src, k, NULL, &len) : nvs_get_blob(src, k, NULL, &len);
+        if (err != ESP_OK) break;
+        void *buf = malloc(len ? len : 1);
+        if (!buf) { err = ESP_ERR_NO_MEM; break; }
+        err = str ? nvs_get_str(src, k, buf, &len) : nvs_get_blob(src, k, buf, &len);
+        if (err == ESP_OK) err = str ? nvs_set_str(dst, k, buf) : nvs_set_blob(dst, k, buf, len);
+        free(buf);
+        break;
+    }
+    default:
+        break;
+    }
+    if (err != ESP_OK) ESP_LOGE(TAG, "migrate %s: %s", k, esp_err_to_name(err));
+    return err == ESP_OK;
+}
+
+// Copies every entry of the legacy namespace into SETTINGS_NVS_NS, writes MIGRATED_KEY last
+// (a power cut before that simply repeats the copy on the next boot), then erases the legacy
+// namespace. A watch with no legacy data is only marked as migrated.
+static void migrate_legacy_ns(void)
+{
+    nvs_handle_t dst, src;
+    if (nvs_open(NS, NVS_READWRITE, &dst) != ESP_OK) return;
+    uint8_t done = 0;
+    bool migrated = nvs_get_u8(dst, MIGRATED_KEY, &done) == ESP_OK;
+    nvs_iterator_t probe = NULL;  // legacy entries left? (an erased namespace keeps only its name)
+    bool legacy = nvs_entry_find(NVS_DEFAULT_PART_NAME, LEGACY_NVS_NS, NVS_TYPE_ANY, &probe) == ESP_OK;
+    nvs_release_iterator(probe);
+
+    if (!migrated) {
+        int n = 0;
+        bool ok = true;
+        if (legacy && nvs_open(LEGACY_NVS_NS, NVS_READONLY, &src) == ESP_OK) {
+            nvs_iterator_t it = NULL;
+            esp_err_t err = nvs_entry_find(NVS_DEFAULT_PART_NAME, LEGACY_NVS_NS, NVS_TYPE_ANY, &it);
+            while (err == ESP_OK) {
+                nvs_entry_info_t info;
+                nvs_entry_info(it, &info);
+                if (copy_entry(src, dst, &info)) n++;
+                else ok = false;
+                err = nvs_entry_next(&it);
+            }
+            nvs_release_iterator(it);
+            nvs_close(src);
+        }
+        if (ok) ok = nvs_set_u8(dst, MIGRATED_KEY, 1) == ESP_OK;
+        if (ok) ok = nvs_commit(dst) == ESP_OK;
+        ESP_LOGW(TAG, "NVS migration \"%s\" -> \"%s\": %d entries%s", LEGACY_NVS_NS, NS, n,
+                 ok ? "" : " - FAILED, retried on next boot");
+        migrated = ok;
+    }
+    nvs_close(dst);
+
+    if (migrated && legacy && nvs_open(LEGACY_NVS_NS, NVS_READWRITE, &src) == ESP_OK) {
+        if (nvs_erase_all(src) == ESP_OK && nvs_commit(src) == ESP_OK)
+            ESP_LOGW(TAG, "legacy NVS namespace \"%s\" erased", LEGACY_NVS_NS);
+        nvs_close(src);
+    }
+}
+
 void settings_load(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -42,6 +126,7 @@ void settings_load(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+    migrate_legacy_ns();
 
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) == ESP_OK) {

@@ -5,8 +5,8 @@
 #include "wrist_gesture.h"
 
 // NVS namespace for all stored settings (MCP token, queue host, user settings, timers).
-// "saat" is a legacy name (Turkish for "watch"), kept so stored settings survive updates.
-#define SETTINGS_NVS_NS "saat"
+// Firmware before 2026-11-25 used "saat"; settings_load() moves those entries over once.
+#define SETTINGS_NVS_NS "mcpwatch"
 
 // Persistent user settings (NVS namespace SETTINGS_NVS_NS).
 void settings_load(void);
