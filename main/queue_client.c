@@ -74,14 +74,14 @@ static bool discover(esp_ip4_addr_t *out)
     struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(8766), .sin_addr.s_addr = htonl(INADDR_BROADCAST)};
     bool ok = false;
     for (int i = 0; i < 4 && !ok; i++) {
-        sendto(sk, "SAAT-KUYRUK?", 12, 0, (struct sockaddr *)&to, sizeof(to));
+        sendto(sk, "MCPWATCH-QUEUE?", 15, 0, (struct sockaddr *)&to, sizeof(to));
         char buf[32];
         struct sockaddr_in from;
         socklen_t fl = sizeof(from);
         int n = recvfrom(sk, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &fl);
         if (n > 0) {
             buf[n] = 0;
-            if (!strncmp(buf, "SAAT-KUYRUK", 11)) {
+            if (!strncmp(buf, "MCPWATCH-QUEUE", 14)) {
                 out->addr = from.sin_addr.s_addr;
                 ok = true;
             }
@@ -284,7 +284,7 @@ void queue_gate_wifi(void)
     if (settings_get_wifi() || auto_on()) wifi_mgr_set_enabled(true);
     // mDNS must start before the connection completes: it hooks the "got IP" event
     if (s_enabled && !s_mdns_started && mdns_init() == ESP_OK) {
-        mdns_hostname_set("amoled-saat");
+        mdns_hostname_set("mcpwatch");
         s_mdns_started = true;
     }
 }

@@ -27,7 +27,7 @@ project's `components/` folder, or point to it with `path:`:
 ```yaml
 dependencies:
   wrist_wake:
-    path: ../amoled_saat/components/wrist_wake
+    path: ../MCPWatch/components/wrist_wake
 ```
 
 `app_main()`:

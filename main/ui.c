@@ -291,7 +291,7 @@ static void on_open_settings(lv_event_t *e) { (void)e; sync_controls(); go(s_set
 
 static void build_face(void)
 {
-    // the watch face is the "prime directives" screen (robocop_saat.gif style): all text
+    // the watch face is the "prime directives" screen (RoboCop style): all text
     s_face = new_screen();
     lv_obj_remove_flag(s_face, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_delete(lv_obj_get_child(s_face, 0));  // background: the bottom layer (see ui_init)

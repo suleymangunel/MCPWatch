@@ -1,4 +1,4 @@
-// Watch face in the style of robocop_saat.gif (user's design), now on dark
+// Watch face in the style of a RoboCop "prime directives" screen (user's design), now on dark
 // smoked glass with glass-blue bold monospaced text, corner marks; typed out with an underscore cursor after
 // every wake-up. Everything is text with real data: time, date, battery, Wi-Fi
 // and MCP state (states that are "in progress" blink, like the old signs did).

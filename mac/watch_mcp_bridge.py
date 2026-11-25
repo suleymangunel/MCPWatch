@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""saat_mcp_kopru: Claude Desktop <-> the watch's MCP server (stdio -> HTTP bridge).
+"""watch_mcp_bridge: Claude Desktop <-> the watch's MCP server (stdio -> HTTP bridge).
 
 Claude Desktop starts local MCP servers as programs and talks JSON-RPC over
 stdin/stdout (one message per line). The watch speaks MCP over HTTP on the home
 network (http://<ip>/mcp, Bearer token). This bridge forwards between the two.
 Python standard library only: nothing to install.
 
-- The token is read from ~/.saat_kuyruk_token (the same token the watch uses).
-- The watch is found by itself: the last known address first (~/.saat_mcp_ip), then a
+- The token is read from ~/.mcpwatch_token (the same token the watch uses).
+- The watch is found by itself: the last known address first (~/.mcpwatch_ip), then a
   quick scan of the local /24 network. A changed IP needs no settings change.
 - initialize is answered here, so Claude Desktop connects even while the watch is
-  asleep; tools/list then comes from the last successful list (~/.saat_mcp_tools.json)
+  asleep; tools/list then comes from the last successful list (~/.mcpwatch_tools.json)
   and tool calls answer "watch not reachable" until it is awake again.
 - Live listening plays on the Mac itself: live_listen_start also starts watch_listen
   (the Swift player next to this file) with the watch's address and PIN, and
   live_listen_stop ends it. The tool descriptions and results are rewritten so
   Claude Desktop does not send the user to a browser.
-- Logs go to stderr (Claude Desktop keeps them in ~/Library/Logs/Claude/mcp-server-saat.log).
+- Logs go to stderr (Claude Desktop keeps them in ~/Library/Logs/Claude/mcp-server-watch.log).
 """
 import concurrent.futures
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -29,13 +30,26 @@ import urllib.error
 import urllib.request
 
 HOME = os.path.expanduser("~")
-TOKEN_FILE = os.path.join(HOME, ".saat_kuyruk_token")
-IP_FILE = os.path.join(HOME, ".saat_mcp_ip")
-TOOLS_FILE = os.path.join(HOME, ".saat_mcp_tools.json")
+
+
+def home_file(name, legacy):
+    """~/name; on first use copies the file over from its legacy (pre-English) name, which is kept."""
+    path, old = os.path.join(HOME, name), os.path.join(HOME, legacy)
+    if not os.path.exists(path) and os.path.exists(old):
+        try:
+            shutil.copy2(old, path)
+        except OSError:
+            return old
+    return path
+
+
+TOKEN_FILE = home_file(".mcpwatch_token", ".saat_kuyruk_token")
+IP_FILE = home_file(".mcpwatch_ip", ".saat_mcp_ip")
+TOOLS_FILE = home_file(".mcpwatch_tools.json", ".saat_mcp_tools.json")
 CALL_TIMEOUT = 700     # ask_choice / ask_text wait up to 600 s for the user
 PROBE_TIMEOUT = 1.2
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen")
-PLAYER_LOG = os.path.join(HOME, ".saat_dinle.log")
+PLAYER_LOG = home_file(".mcpwatch_listen.log", ".saat_dinle.log")
 player = None  # the running watch_listen process
 
 LIVE_START_DESC = ("Switch the watch microphone on and play it live on this Mac's speaker (the Mac player "
