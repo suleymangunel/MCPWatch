@@ -217,7 +217,6 @@ legacy `~/.saat_*` files and the queue's reply to the legacy discovery query wer
 - [ ] Fix the tearing on the Level transition (remove shadows, pause updates during the transition)
 - [ ] Finger-following scrolling (tileview)
 - [ ] Night / field red mode
-- [ ] DHCP reservation for the watch on the router
 - [x] English version of the article diagram (`docs/mcpwatch_diagram.svg/.png`, shown in the README) — 2026-11-25
 - [x] Rename the local project folder `amoled_saat` to `mcpwatch` — 2026-11-25
 - [ ] Router-less walkie-talkie over ESP-NOW
