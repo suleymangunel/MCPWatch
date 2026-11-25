@@ -11,8 +11,7 @@ survive a restart of this script.
   watch_queue.py ask "msg" B1 [B2 ...]   ask from the shell, prints the button
   watch_queue.py status         list waiting questions
 
-Discovery: the watch broadcasts "MCPWATCH-QUEUE?" to UDP 8766, we answer "MCPWATCH-QUEUE 8765"
-(the legacy "SAAT-KUYRUK?" of older firmware is still answered).
+Discovery: the watch broadcasts "MCPWATCH-QUEUE?" to UDP 8766, we answer "MCPWATCH-QUEUE 8765".
 
 Endpoints (port 8765):
   POST /ask      localhost only: {"type":"choice"|"text","message",...} -> waits -> answer
@@ -21,7 +20,6 @@ Endpoints (port 8765):
 """
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
@@ -34,22 +32,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8765
 DISCOVERY_PORT = 8766   # the watch broadcasts "MCPWATCH-QUEUE?", we answer: mDNS is often filtered by routers
 HOME = os.path.expanduser("~")
-
-
-def home_file(name, legacy):
-    """~/name; on first use copies the file over from its legacy (pre-English) name, which is kept."""
-    path, old = os.path.join(HOME, name), os.path.join(HOME, legacy)
-    if not os.path.exists(path) and os.path.exists(old):
-        try:
-            shutil.copy2(old, path)
-        except OSError:
-            return old
-    return path
-
-
-STORE = home_file(".mcpwatch_queue.json", ".saat_kuyruk.json")
-TOKEN_FILE = home_file(".mcpwatch_token", ".saat_kuyruk_token")   # same token as the watch's MCP screen
-LOG = home_file(".mcpwatch_queue.log", ".saat_kuyruk.log")
+STORE = os.path.join(HOME, ".mcpwatch_queue.json")
+TOKEN_FILE = os.path.join(HOME, ".mcpwatch_token")   # same token as the watch's MCP screen
+LOG = os.path.join(HOME, ".mcpwatch_queue.log")
 HOOK_WAIT_S = 570       # Claude Code hook timeout is 600 s
 
 lock = threading.Condition()
@@ -200,9 +185,8 @@ def discovery():
     u.bind(("", DISCOVERY_PORT))
     while True:
         data, addr = u.recvfrom(64)
-        q = data.strip()
-        if q in (b"MCPWATCH-QUEUE?", b"SAAT-KUYRUK?"):   # new and legacy (older firmware) query
-            u.sendto(b"%s %d" % (q[:-1], PORT), addr)
+        if data.strip() == b"MCPWATCH-QUEUE?":
+            u.sendto(b"MCPWATCH-QUEUE %d" % PORT, addr)
             log("discovery from %s" % addr[0])
 
 

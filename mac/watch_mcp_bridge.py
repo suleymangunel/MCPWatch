@@ -21,7 +21,6 @@ Python standard library only: nothing to install.
 import concurrent.futures
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
@@ -30,26 +29,13 @@ import urllib.error
 import urllib.request
 
 HOME = os.path.expanduser("~")
-
-
-def home_file(name, legacy):
-    """~/name; on first use copies the file over from its legacy (pre-English) name, which is kept."""
-    path, old = os.path.join(HOME, name), os.path.join(HOME, legacy)
-    if not os.path.exists(path) and os.path.exists(old):
-        try:
-            shutil.copy2(old, path)
-        except OSError:
-            return old
-    return path
-
-
-TOKEN_FILE = home_file(".mcpwatch_token", ".saat_kuyruk_token")
-IP_FILE = home_file(".mcpwatch_ip", ".saat_mcp_ip")
-TOOLS_FILE = home_file(".mcpwatch_tools.json", ".saat_mcp_tools.json")
+TOKEN_FILE = os.path.join(HOME, ".mcpwatch_token")
+IP_FILE = os.path.join(HOME, ".mcpwatch_ip")
+TOOLS_FILE = os.path.join(HOME, ".mcpwatch_tools.json")
 CALL_TIMEOUT = 700     # ask_choice / ask_text wait up to 600 s for the user
 PROBE_TIMEOUT = 1.2
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen")
-PLAYER_LOG = home_file(".mcpwatch_listen.log", ".saat_dinle.log")
+PLAYER_LOG = os.path.join(HOME, ".mcpwatch_listen.log")
 player = None  # the running watch_listen process
 
 LIVE_START_DESC = ("Switch the watch microphone on and play it live on this Mac's speaker (the Mac player "
