@@ -191,6 +191,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | UDP discovery `SAAT-KUYRUK?` | `MCPWATCH-QUEUE?` |
 | mDNS `amoled-saat`, BLE `AMOLED-Saat` | `mcpwatch`, `MCPWatch` |
 | `project(amoled_saat)` → `amoled_saat.bin` | `project(mcpwatch)` → `mcpwatch.bin` |
+| Local folder `~/esp/projeler/amoled_saat` | `~/esp/projeler/mcpwatch` (Claude Desktop bridge path updated) |
 
 Kept on purpose: the NVS namespace `"saat"` (stored settings), the Turkish letters of the on-watch keyboard
 (`ui_ask.c`, a feature), and the legacy discovery reply on the Mac (older firmware).
@@ -209,7 +210,7 @@ Verified on the watch after flashing (2026-11-25): Wi-Fi reconnected and the sto
 - [ ] Night / field red mode
 - [ ] DHCP reservation for the watch on the router
 - [ ] English version of the article diagram
-- [ ] Optionally rename the local project folder `amoled_saat` to `mcpwatch`
+- [x] Rename the local project folder `amoled_saat` to `mcpwatch` — 2026-11-25
 - [ ] Calendar on the radar face (first the watch's own alarms, then Google Calendar)
 - [ ] Router-less walkie-talkie over ESP-NOW
 - [ ] Measure battery capacity and consumption
