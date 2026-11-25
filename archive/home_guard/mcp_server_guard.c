@@ -26,7 +26,7 @@ const char *mcp_token(void)
     if (s_token[0]) return s_token;
     nvs_handle_t h;
     size_t len = sizeof(s_token);
-    if (nvs_open("saat", NVS_READWRITE, &h) == ESP_OK) {
+    if (nvs_open(SETTINGS_NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
         if (nvs_get_str(h, "mcp_tok", s_token, &len) != ESP_OK) {
             snprintf(s_token, sizeof(s_token), "%08lx%04lx", (unsigned long)esp_random(),
                      (unsigned long)(esp_random() & 0xffff));

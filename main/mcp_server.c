@@ -496,7 +496,7 @@ static void hook_message(const cJSON *in, char *msg, size_t len)
     if (!tool) tool = "?";
     const char *what;
     if (!strcmp(tool, "Bash")) {
-        what = "Komut çalıştırılsın mı?";
+        what = "Run this command?";
         if (str_of(ti, "command")) utf8_copy(a, sizeof(a), str_of(ti, "command"), 160);
         if (str_of(ti, "description")) utf8_copy(b, sizeof(b), str_of(ti, "description"), 100);
     } else if (!strcmp(tool, "Edit") || !strcmp(tool, "MultiEdit") || !strcmp(tool, "Write") ||
@@ -505,13 +505,13 @@ static void hook_message(const cJSON *in, char *msg, size_t len)
         const char *f = str_of(ti, "file_path") ? str_of(ti, "file_path") : str_of(ti, "notebook_path");
         if (f) utf8_copy(a, sizeof(a), base_name(f), 80);
     } else if (!strcmp(tool, "WebFetch")) {
-        what = "Web sayfası açılsın mı?";
+        what = "Open this web page?";
         if (str_of(ti, "url")) utf8_copy(a, sizeof(a), str_of(ti, "url"), 120);
     } else if (!strcmp(tool, "WebSearch")) {
-        what = "Web'de aransın mı?";
+        what = "Search the web?";
         if (str_of(ti, "query")) utf8_copy(a, sizeof(a), str_of(ti, "query"), 120);
     } else {
-        what = "Araç kullanılsın mı?";
+        what = "Use this tool?";
         utf8_copy(a, sizeof(a), tool, 80);
     }
     snprintf(msg, len, "%s%s%s\n\n%s%s%s", cwd ? base_name(cwd) : "", cwd ? "\n" : "", what, a, b[0] ? "\n\n" : "", b);
@@ -567,7 +567,7 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     snprintf(toolname, sizeof(toolname), "hook:%s", tool ? tool : "?");
     cJSON_Delete(in);
 
-    static const char *const btns[] = {"İzin ver", "Reddet", "Terminalde sor"};
+    static const char *const btns[] = {"Allow", "Deny", "Ask in terminal"};
     int idx = -1;
     ui_ask_result_t r = ui_ask_choice(msg, btns, 3, HOOK_ASK_S, &idx);
     log_call(toolname, r == UI_ASK_OK);

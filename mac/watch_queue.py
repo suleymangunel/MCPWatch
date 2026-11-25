@@ -255,22 +255,22 @@ def permission_message(inp):
     ti = inp.get("tool_input") or {}
     proj = os.path.basename(inp.get("cwd") or "")
     if tool == "Bash":
-        what, a, b = "Komut çalıştırılsın mı?", short(ti.get("command"), 160), short(ti.get("description"), 100)
+        what, a, b = "Run this command?", short(ti.get("command"), 160), short(ti.get("description"), 100)
     elif tool in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
         what = "Write this file?" if tool == "Write" else "Edit this file?"
         a, b = os.path.basename(ti.get("file_path") or ti.get("notebook_path") or ""), ""
     elif tool == "WebFetch":
-        what, a, b = "Web sayfası açılsın mı?", short(ti.get("url"), 120), ""
+        what, a, b = "Open this web page?", short(ti.get("url"), 120), ""
     elif tool == "WebSearch":
-        what, a, b = "Web'de aransın mı?", short(ti.get("query"), 120), ""
+        what, a, b = "Search the web?", short(ti.get("query"), 120), ""
     else:
-        what, a, b = "Araç kullanılsın mı?", tool, ""
+        what, a, b = "Use this tool?", tool, ""
     return "\n".join(x for x in (proj, what, "", a, "", b) if x is not None).strip()
 
 
 def hook():
     inp = json.load(sys.stdin)
-    buttons = ["İzin ver", "Reddet", "Terminalde sor"]
+    buttons = ["Allow", "Deny", "Ask in terminal"]
     try:
         ans = post_ask({"type": "choice", "message": permission_message(inp), "buttons": buttons,
                         "timeout_s": HOOK_WAIT_S})
