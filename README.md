@@ -1,5 +1,5 @@
 <div class="sag">
-    <th><img alt="GitHub License" src="https://img.shields.io/github/license/suleymangunel/ePaperV2?style=plastic&label=License"></th>
+    <th><img alt="GitHub License" src="https://img.shields.io/github/license/suleymangunel/MCPWatch?style=plastic&label=License"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Type-Firmware-gold?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Language-C-red?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Platform-ESP32%2FS3-blue?style=plastic"></th>
@@ -39,6 +39,7 @@ silent, remote live microphone that plays on the Mac.
 - [Troubleshooting](#troubleshooting)
 - [Known issues and roadmap](#known-issues-and-roadmap)
 - [Third-party components and licences](#third-party-components-and-licences)
+- [License](#license)
 
 ---
 
@@ -400,3 +401,10 @@ and how.
 
 The Wardenclyffe tower background is generated from a blueprint-style drawing by
 `archive/theme_wardenclyffe_generators/tower_bg.py`.
+
+---
+
+## License
+
+MCPWatch is released under the [MIT License](LICENSE). Third-party components keep their own licences (see the
+table above).
