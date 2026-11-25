@@ -212,12 +212,9 @@ legacy `~/.saat_*` files and the queue's reply to the legacy discovery query wer
 
 ## 9. Next steps
 
-- [x] Include `wrist_wake` in the repository (buildable repository) — 2026-11-25
 - [ ] LaunchAgent: start the queue server at login
 - [ ] Fix the tearing on the Level transition (remove shadows, pause updates during the transition)
 - [ ] Finger-following scrolling (tileview)
 - [ ] Night / field red mode
-- [x] English version of the article diagram (`docs/mcpwatch_diagram.svg/.png`, shown in the README) — 2026-11-25
-- [x] Rename the local project folder `amoled_saat` to `mcpwatch` — 2026-11-25
 - [ ] Router-less walkie-talkie over ESP-NOW
 - [ ] Measure battery capacity and consumption
