@@ -1,0 +1,39 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
+#include "esp_http_server.h"
+
+// MCP (Model Context Protocol) server on the watch: POST /mcp on the web
+// server, JSON-RPC 2.0, "Authorization: Bearer <token>".
+esp_err_t mcp_handle(httpd_req_t *req);
+// Claude Code PermissionRequest hook endpoint: POST /hook/permission
+esp_err_t mcp_hook_handle(httpd_req_t *req);
+const char *mcp_token(void);   // created once and stored in NVS
+void mcp_new_token(void);
+
+// Service: on/off (remembered). Start/stop happen only in mcp_tick() from the
+// main loop - never inside an MCP request (that would stop the server from
+// its own handler and hang it).
+void mcp_init(void);
+void mcp_set_enabled(bool on);
+bool mcp_enabled(void);
+bool mcp_running(void);        // enabled, Wi-Fi up, server holding
+void mcp_tick(void);
+
+// Tools, each can be switched off from the watch
+int mcp_tool_count(void);
+const char *mcp_tool_name(int i);
+const char *mcp_tool_title(int i);   // short text for the watch screen
+bool mcp_tool_enabled(int i);
+bool mcp_tool_has_row(int i);         // false: shares the row/switch of the tool before it
+void mcp_tool_set_enabled(int i, bool on);
+
+// Recent calls (newest first)
+typedef struct {
+    time_t when;
+    char tool[24];
+    bool ok;
+} mcp_call_t;
+int mcp_recent(mcp_call_t *out, int max);
+uint32_t mcp_call_count(void);

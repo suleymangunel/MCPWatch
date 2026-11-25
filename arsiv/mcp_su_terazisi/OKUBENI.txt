@@ -1,0 +1,1 @@
+Su terazisi MCP araçları (get_level, get_level_trend) - 2026-11-19'da ask_choice/ask_text ile değiştirildi. Eski mcp_server.c: arsiv/gozcu sonrası sürüm git'te yok; level_service.c burada.

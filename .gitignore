@@ -1,0 +1,30 @@
+# ESP-IDF build output and caches
+build/
+managed_components/
+.cache/
+sdkconfig.old
+*.bin
+*.elf
+*.map
+
+# Large local-only folders (original flash dump, vendor demo)
+backup/
+vendor/
+
+# Secrets (copy secrets.example.h to secrets.h)
+secrets.h
+main/secrets.h
+
+# Mac helpers: compiled binaries, Python cache
+mac/saat_dinle
+__pycache__/
+*.pyc
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# PlatformIO (if ever used)
+.pio/

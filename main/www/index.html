@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watch Files</title>
+<style>
+@font-face{font-family:Adventor;src:url(/font.otf) format("opentype");font-weight:100 900;font-display:swap}
+:root{--bg:#0f1115;--card:#181b21;--line:#262a33;--text:#e8eaed;--dim:#9aa0a6;--acc:#2f7cf6;--bad:#ff453a;--good:#30d158}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 Adventor,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 12px 0 0}
+.tabs button{background:none;border:1px solid var(--line);color:var(--dim);padding:6px 14px;border-radius:999px;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.space{color:var(--dim);font-size:13px;margin-left:auto}
+main{max-width:1000px;margin:0 auto;padding:16px 20px 60px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.crumbs a{color:var(--acc);cursor:pointer;text-decoration:none}
+.crumbs span{color:var(--dim);margin:0 4px}
+.btn{background:var(--card);border:1px solid var(--line);color:var(--text);padding:7px 12px;border-radius:8px;cursor:pointer;font-size:14px}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.danger:hover{border-color:var(--bad);color:var(--bad)}
+input[type=search],input[type=text]{background:var(--card);border:1px solid var(--line);color:var(--text);padding:7px 10px;border-radius:8px;font-size:14px;min-width:220px}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--dim);margin-bottom:12px}
+#drop.over{border-color:var(--acc);color:var(--text)}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500;font-size:13px}
+td.num{text-align:right;white-space:nowrap;color:var(--dim)}
+td.act{text-align:right;white-space:nowrap}
+td.act button{margin-left:4px;padding:4px 8px;font-size:13px}
+.name{cursor:pointer}
+.name.dir{color:var(--acc);font-weight:500}
+.empty{color:var(--dim);text-align:center;padding:24px}
+#jobs .job{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:13px}
+.prog{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--acc);width:0}
+.ok{color:var(--good)} .err{color:var(--bad)}
+#msg{min-height:20px;color:var(--dim);font-size:13px;margin-bottom:8px}
+#fmt{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:8}
+#fmt .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 28px;max-width:560px;width:92%}
+#fmt h2{margin:0 0 10px}
+#fmt .opt{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;cursor:pointer}
+#fmt .opt:hover{border-color:var(--acc)}
+#fmt .opt b{display:block;margin-bottom:4px}
+#fmt .opt span{color:var(--dim);font-size:13px}
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:9}
+#login .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 32px;text-align:center;width:300px}
+#login input{font-size:32px;letter-spacing:12px;text-align:center;width:200px;margin:14px 0;min-width:0}
+#login .err{min-height:20px;font-size:14px}
+button,input,select,textarea{font-family:inherit}
+</style>
+</head>
+<body>
+<div id="fmt"><div class="box"><h2>&#9888; Format SD card</h2><div id="fmtinfo" style="color:var(--dim)"></div>
+<div class="opt" id="opt-quick" onclick="fmtPick('quick')"><b>Quick format (FAT partition only)</b><span id="opt-quick-t"></span></div>
+<div class="opt" id="opt-whole" onclick="fmtPick('whole')"><b>Erase whole card</b><span id="opt-whole-t"></span></div>
+<div style="text-align:right;margin-top:12px"><button class="btn" onclick="fmtClose()">Cancel</button></div></div></div>
+<div id="login"><div class="box"><h2 style="margin:0">&#8986; Watch Files</h2>
+<div style="color:var(--dim);margin-top:6px">Enter the PIN shown on the watch</div>
+<input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" onkeydown="if(event.key==='Enter')login()">
+<div><button class="btn pri" onclick="login()">Open</button></div><div class="err" id="lerr"></div></div></div>
+<header>
+  <h1>&#8986; Watch Files</h1>
+  <div class="tabs"><button id="t-sd" onclick="setVol('sd')">SD card</button> <button id="t-flash" onclick="setVol('flash')">Watch memory</button></div>
+  <div class="space" id="space"></div>
+  <button class="btn" onclick="logout()">Log out</button>
+</header>
+<main>
+  <div class="bar">
+    <div class="crumbs" id="crumbs"></div>
+  </div>
+  <div class="bar">
+    <button class="btn pri" onclick="pick.click()">&#8679; Upload files</button>
+    <button class="btn" onclick="mkdir()">+ New folder</button>
+    <button class="btn" onclick="load()">&#8635; Refresh</button>
+    <input type="search" id="q" placeholder="Search (text, or * and ? wildcards)" onkeydown="if(event.key==='Enter')search()">
+    <button class="btn" onclick="search()">Search</button>
+    <button class="btn danger" id="fmtbtn" onclick="formatSd()" style="margin-left:auto">&#9888; Format SD card</button>
+    <input type="file" id="pick" multiple hidden onchange="upload(this.files);this.value=''">
+  </div>
+  <div id="drop">Drop files here to upload them into <b id="dropdir">/</b></div>
+  <div id="jobs"></div>
+  <div id="msg"></div>
+  <table><thead><tr><th>Name</th><th style="text-align:right">Size</th><th style="text-align:right">Modified</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</main>
+<script>
+let vol='sd', path='/', searching=false;
+const $=id=>document.getElementById(id);
+const enc=encodeURIComponent;
+function size(b){if(b<1024)return b+' B';if(b<1048576)return (b/1024).toFixed(1)+' KB';if(b<1073741824)return (b/1048576).toFixed(1)+' MB';return (b/1073741824).toFixed(2)+' GB'}
+function date(t){if(!t)return '';const d=new Date(t*1000);return d.toLocaleDateString()+' '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+function join(a,b){return (a.endsWith('/')?a:a+'/')+b}
+function msg(t,cls){$('msg').innerHTML=t?'<span class="'+(cls||'')+'">'+t+'</span>':''}
+async function logout(){try{await fetch('/api/logout',{method:'POST'})}catch(e){}showLogin()}
+function showLogin(){$('login').style.display='flex';$('pin').value='';setTimeout(()=>$('pin').focus(),50)}
+async function login(){const r=await fetch('/api/login?pin='+enc($('pin').value),{method:'POST'});const j=await r.json().catch(()=>({}));
+  if(r.ok){$('login').style.display='none';$('lerr').textContent='';load()}else{$('lerr').innerHTML='<span class="err">'+esc(j.error||'Wrong PIN')+'</span>';$('pin').value=''}}
+async function api(url,opt){const r=await fetch(url,Object.assign({cache:'no-store'},opt||{}));if(r.status===401){showLogin();throw new Error('PIN required')}const t=await r.text();let j={};try{j=JSON.parse(t)}catch(e){j={error:t}}if(!r.ok)throw new Error(j.error||r.statusText);return j}
+function setVol(v){vol=v;path='/';load()}
+let fmtA=null;
+function fmtClose(){$('fmt').style.display='none'}
+async function formatSd(){
+  try{fmtA=await api('/api/format?step=1',{method:'POST'})}catch(e){msg(e.message,'err');return}
+  const a=fmtA, part=a.fat_bytes||a.total, other=a.mbr&&a.fat_part&&(a.parts>1||a.card_bytes>part*1.1);
+  $('fmtinfo').innerHTML='Card: <b>'+esc(a.card||'SD')+'</b>, '+size(a.card_bytes)+(a.mbr?', '+a.parts+' partition(s)':'')+
+    '<br>The watch uses the FAT partition: '+size(part)+' ('+size(a.used)+' used)';
+  $('opt-quick-t').textContent='Empties only the '+size(part)+' FAT partition: boot sector, FAT tables and root folder are rewritten, like Windows quick format. '+
+    (other?'The partition table and the other partitions are kept.':'The partition table is kept.')+' A few seconds.';
+  $('opt-whole-t').textContent='Removes ALL partitions'+(a.parts>1?' (e.g. Raspberry Pi Linux)':'')+' and makes one FAT partition over the full '+size(a.card_bytes)+'. Large cards: up to ~1 min.';
+  $('opt-whole').style.display=other?'':'none';
+  $('fmt').style.display='flex';
+}
+async function fmtPick(mode){
+  fmtClose();const a=fmtA;
+  const what=mode==='whole'?'ERASE THE WHOLE CARD ('+size(a.card_bytes)+', all partitions)':'QUICK FORMAT the FAT partition ('+size(a.fat_bytes||a.total)+')';
+  const t=prompt('Step 2 of 2: '+what+'\n\nAll data there is lost and cannot be recovered.\nType FORMAT (capital letters) to continue:');
+  if(t!=='FORMAT'){msg('Format cancelled');return}
+  const box=document.createElement('div');box.className='job';
+  box.innerHTML=(mode==='whole'?'Erasing the whole card':'Quick format')+' - do not remove the card <span>0%</span><div class="prog"><i></i></div>';$('jobs').prepend(box);msg('');
+  try{await api('/api/format?step=2&mode='+mode+'&code='+a.code+'&confirm=FORMAT',{method:'POST'});
+    let r;for(;;){await new Promise(z=>setTimeout(z,500));r=await api('/api/format_status');
+      const pc=r.running?r.pct:100;box.querySelector('span').textContent=pc+'%';box.querySelector('i').style.width=pc+'%';if(!r.running)break}
+    if(!r.ok)throw new Error('format failed');
+    box.querySelector('span').innerHTML='<b class="ok">done</b>';setTimeout(()=>box.remove(),6000);
+    let m='SD card formatted. Capacity: '+size(r.total)+', free: '+size(r.free);
+    if(!r.whole&&r.card_bytes>r.total*1.1)m+='\n(This is the FAT partition of the '+size(r.card_bytes)+' card. To use the full card choose "Erase whole card".)';
+    alert(m);vol='sd';path='/';await load();msg(m,'ok')}
+  catch(e){msg('Format failed: '+e.message,'err')}
+}
+function crumbs(){
+  const parts=path.split('/').filter(Boolean);let h='<a onclick="go(\'/\')">'+(vol==='sd'?'SD card':'Watch memory')+'</a>',acc='';
+  for(const p of parts){acc+='/'+p;const a=acc;h+='<span>/</span><a onclick="go(\''+a.replace(/'/g,"\\'")+'\')">'+esc(p)+'</a>'}
+  $('crumbs').innerHTML=h;$('dropdir').textContent=path;
+}
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function go(p){path=p;load()}
+async function space(){try{const j=await api('/api/info');const v=j[vol];$('space').textContent=v.mounted?size(v.free)+' free of '+size(v.total):'not available'}catch(e){}}
+async function load(){
+  searching=false;$('fmtbtn').style.display=vol==='sd'?'':'none';$('t-sd').className=vol==='sd'?'on':'';$('t-flash').className=vol==='flash'?'on':'';crumbs();space();msg('');
+  try{const j=await api('/api/list?vol='+vol+'&path='+enc(path));render(j.entries.map(e=>({...e,p:join(path,e.n)})))}
+  catch(e){$('rows').innerHTML='<tr><td colspan=4 class="empty">'+esc(e.message)+'</td></tr>'}
+}
+function render(list){
+  if(!list.length){$('rows').innerHTML='<tr><td colspan=4 class="empty">'+(searching?'Nothing found':'Empty folder')+'</td></tr>';return}
+  $('rows').innerHTML=list.map(e=>{const p=esc(e.p).replace(/'/g,"&#39;");
+    return '<tr><td class="name'+(e.d?' dir':'')+'" data-p="'+p+'" data-d="'+(e.d?1:0)+'">'+(e.d?'&#128193; ':'&#128196; ')+esc(searching?e.p:e.n)+'</td>'+
+    '<td class="num">'+(e.d?'':size(e.s))+'</td><td class="num">'+date(e.t)+'</td><td class="act">'+
+    (e.d?'':'<button class="btn" data-a="dl">Download</button>')+'<button class="btn" data-a="mv">Rename</button><button class="btn danger" data-a="rm">Delete</button></td></tr>'}).join('');
+}
+$('rows').addEventListener('click',ev=>{
+  const tr=ev.target.closest('tr');if(!tr)return;const td=tr.querySelector('.name');if(!td)return;
+  const p=td.dataset.p.replace(/&#39;/g,"'"),dir=td.dataset.d==='1',a=ev.target.dataset.a;
+  if(ev.target.classList.contains('name')){if(dir)go(p);else location.href='/api/download?vol='+vol+'&path='+enc(p);return}
+  if(a==='dl')location.href='/api/download?vol='+vol+'&path='+enc(p);
+  if(a==='rm')del(p,dir);
+  if(a==='mv')ren(p);
+});
+async function mkdir(){const n=prompt('New folder name in '+path);if(!n)return;try{await api('/api/mkdir?vol='+vol+'&path='+enc(join(path,n)),{method:'POST'});load()}catch(e){msg(e.message,'err')}}
+async function del(p,dir){if(!confirm('Delete '+(dir?'folder (with everything inside) ':'')+p+' ?'))return;try{msg('Deleting...');await api('/api/delete?vol='+vol+'&path='+enc(p),{method:'POST'});searching?search():load()}catch(e){msg(e.message,'err')}}
+async function ren(p){const old=p.split('/').pop();const n=prompt('New name',old);if(!n||n===old)return;const to=p.slice(0,p.length-old.length)+n;try{await api('/api/rename?vol='+vol+'&from='+enc(p)+'&to='+enc(to),{method:'POST'});searching?search():load()}catch(e){msg(e.message,'err')}}
+async function search(){const q=$('q').value.trim();if(!q){load();return}searching=true;msg('Searching...');
+  try{const j=await api('/api/search?vol='+vol+'&path='+enc(path)+'&q='+enc(q));msg(j.results.length+' found under '+esc(path)+(j.truncated?' (first '+j.results.length+')':''));render(j.results.map(e=>({...e,n:e.p})))}catch(e){msg(e.message,'err')}}
+function upOne(f,dir){return new Promise(res=>{
+  const box=document.createElement('div');box.className='job';box.innerHTML=esc(f.name)+' <span>0%</span><div class="prog"><i></i></div>';$('jobs').prepend(box);
+  const x=new XMLHttpRequest();x.open('POST','/api/upload?vol='+vol+'&path='+enc(join(dir,f.name)));
+  const t0=Date.now();
+  x.upload.onprogress=e=>{if(!e.lengthComputable)return;const pc=Math.round(e.loaded*100/e.total);const kbs=e.loaded/1024/((Date.now()-t0)/1000||1);box.querySelector('span').textContent=pc+'%  '+kbs.toFixed(0)+' KB/s';box.querySelector('i').style.width=pc+'%'};
+  x.onload=()=>{if(x.status===401)showLogin();const ok=x.status===200;box.querySelector('span').innerHTML=ok?'<b class="ok">done</b>':'<b class="err">'+esc(x.responseText)+'</b>';if(ok)setTimeout(()=>box.remove(),4000);res()};
+  x.onerror=()=>{box.querySelector('span').innerHTML='<b class="err">connection lost</b>';res()};
+  x.send(f);
+})}
+async function upload(files){const dir=path;for(const f of files)await upOne(f,dir);if(!searching&&path===dir)load();space()}
+const drop=$('drop');
+['dragenter','dragover'].forEach(e=>document.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>document.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+document.addEventListener('drop',ev=>{if(ev.dataTransfer.files.length)upload(ev.dataTransfer.files)});
+load();
+</script>
+</body>
+</html>

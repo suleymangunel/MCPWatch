@@ -1,0 +1,578 @@
+#include "mcp_server.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "alert.h"
+#include "cJSON.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "esp_timer.h"
+#include "file_server.h"
+#include "freertos/FreeRTOS.h"
+#include "ui_ask.h"
+#include "ui_walkie.h"
+#include "nvs.h"
+#include "power.h"
+#include "settings.h"
+#include "ui.h"
+#include "version.h"
+#include "wifi_mgr.h"
+
+static const char *TAG = "mcp";
+static char s_token[24];
+
+/* ---------- token ---------- */
+
+static void token_store(bool fresh)
+{
+    nvs_handle_t h;
+    size_t len = sizeof(s_token);
+    if (nvs_open("saat", NVS_READWRITE, &h) != ESP_OK) return;
+    if (fresh || nvs_get_str(h, "mcp_tok", s_token, &len) != ESP_OK) {
+        snprintf(s_token, sizeof(s_token), "%08lx%04lx", (unsigned long)esp_random(),
+                 (unsigned long)(esp_random() & 0xffff));
+        nvs_set_str(h, "mcp_tok", s_token);
+        nvs_commit(h);
+    }
+    nvs_close(h);
+}
+
+const char *mcp_token(void)
+{
+    if (!s_token[0]) token_store(false);
+    return s_token;
+}
+
+void mcp_new_token(void) { token_store(true); }
+
+/* ---------- service ---------- */
+
+static bool s_enabled, s_held;
+
+static void *psram_malloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
+
+void mcp_init(void)
+{
+    s_enabled = settings_get_flag("mcp_on");
+    if (s_enabled && !settings_get_wifi()) {
+        // old state "MCP on, Wi-Fi off" made no sense (and kept the watch awake for nothing)
+        s_enabled = false;
+        settings_set_flag("mcp_on", false);
+    }
+    cJSON_Hooks h = {.malloc_fn = psram_malloc, .free_fn = free};
+    cJSON_InitHooks(&h);  // keep JSON off the scarce internal RAM
+}
+
+void mcp_set_enabled(bool on)
+{
+    s_enabled = on;
+    settings_set_flag("mcp_on", on);
+    if (on && !settings_get_wifi()) {  // the server needs Wi-Fi all the time: Settings shows it on too
+        settings_set_wifi(true);
+        wifi_mgr_set_enabled(true);
+    }
+}
+
+bool mcp_enabled(void) { return s_enabled; }
+bool mcp_running(void) { return s_held; }
+
+void mcp_tick(void)
+{
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    bool want = s_enabled && st.state == WIFI_MGR_CONNECTED;
+    if (want && !s_held) {
+        s_held = file_server_start();
+        if (s_held) ESP_LOGI(TAG, "on - http://%s/mcp (token on the MCP screen)", st.ip);
+    } else if (!want && s_held) {
+        file_server_stop();
+        s_held = false;
+        ESP_LOGI(TAG, "off");
+    }
+}
+
+/* ---------- call log ---------- */
+
+#define LOG_N 12
+static mcp_call_t s_log[LOG_N];
+static int s_log_head, s_log_n;
+static uint32_t s_calls;
+static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void log_call(const char *tool, bool ok)
+{
+    mcp_call_t c = {.when = time(NULL), .ok = ok};
+    snprintf(c.tool, sizeof(c.tool), "%s", tool);
+    taskENTER_CRITICAL(&s_log_mux);
+    s_log[s_log_head] = c;
+    s_log_head = (s_log_head + 1) % LOG_N;
+    if (s_log_n < LOG_N) s_log_n++;
+    s_calls++;
+    taskEXIT_CRITICAL(&s_log_mux);
+}
+
+int mcp_recent(mcp_call_t *out, int max)
+{
+    int n = 0;
+    taskENTER_CRITICAL(&s_log_mux);
+    for (int k = 0; k < s_log_n && n < max; k++) out[n++] = s_log[(s_log_head - 1 - k + LOG_N) % LOG_N];
+    taskEXIT_CRITICAL(&s_log_mux);
+    return n;
+}
+
+uint32_t mcp_call_count(void) { return s_calls; }
+
+/* ---------- tools ---------- */
+
+static cJSON *text_result(const char *text)
+{
+    cJSON *r = cJSON_CreateObject();
+    cJSON *c = cJSON_AddArrayToObject(r, "content");
+    cJSON *t = cJSON_CreateObject();
+    cJSON_AddStringToObject(t, "type", "text");
+    cJSON_AddStringToObject(t, "text", text);
+    cJSON_AddItemToArray(c, t);
+    return r;
+}
+
+static cJSON *json_result(cJSON *o)
+{
+    char *s = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    cJSON *r = text_result(s ? s : "{}");
+    free(s);
+    return r;
+}
+
+#define MSG_MAX 600
+#define BTN_MAX_CHARS 24
+
+static int timeout_arg(const cJSON *args, int def)
+{
+    const cJSON *t = cJSON_GetObjectItem(args, "timeout_seconds");
+    int v = cJSON_IsNumber(t) ? t->valueint : def;
+    return v < 5 ? 5 : v > 600 ? 600 : v;
+}
+
+static const char *result_word(ui_ask_result_t r)
+{
+    switch (r) {
+    case UI_ASK_TIMEOUT: return "timeout";
+    case UI_ASK_CANCELLED: return "cancelled";
+    case UI_ASK_BUSY: return "busy";
+    default: return "error";
+    }
+}
+
+static cJSON *tool_ask_choice(const cJSON *args)
+{
+    const cJSON *m = cJSON_GetObjectItem(args, "message");
+    const cJSON *bs = cJSON_GetObjectItem(args, "buttons");
+    if (!cJSON_IsString(m) || !cJSON_IsArray(bs)) return NULL;
+    int n = cJSON_GetArraySize(bs);
+    if (n < 1 || n > UI_ASK_MAX_BUTTONS) return NULL;
+    static char caps[UI_ASK_MAX_BUTTONS][BTN_MAX_CHARS * 4 + 1];  // UTF-8
+    const char *ptrs[UI_ASK_MAX_BUTTONS];
+    for (int i = 0; i < n; i++) {
+        const cJSON *b = cJSON_GetArrayItem(bs, i);
+        if (!cJSON_IsString(b) || !b->valuestring[0]) return NULL;
+        snprintf(caps[i], sizeof(caps[i]), "%s", b->valuestring);
+        ptrs[i] = caps[i];
+    }
+    char msg[MSG_MAX * 2 + 1];
+    snprintf(msg, sizeof(msg), "%s", m->valuestring);
+    int timeout = timeout_arg(args, 120);
+    int idx = -1;
+    ui_ask_result_t r = ui_ask_choice(msg, ptrs, n, timeout, &idx);
+    cJSON *o = cJSON_CreateObject();
+    if (r == UI_ASK_OK) {
+        cJSON_AddStringToObject(o, "status", "answered");
+        cJSON_AddStringToObject(o, "button", caps[idx]);
+        cJSON_AddNumberToObject(o, "index", idx);
+    } else {
+        cJSON_AddStringToObject(o, "status", result_word(r));
+        cJSON_AddNullToObject(o, "button");
+        if (r == UI_ASK_TIMEOUT) cJSON_AddNumberToObject(o, "timeout_seconds", timeout);
+    }
+    return json_result(o);
+}
+
+static cJSON *tool_ask_text(const cJSON *args)
+{
+    const cJSON *m = cJSON_GetObjectItem(args, "message");
+    const cJSON *ph = cJSON_GetObjectItem(args, "placeholder");
+    if (!cJSON_IsString(m)) return NULL;
+    char msg[MSG_MAX * 2 + 1];
+    snprintf(msg, sizeof(msg), "%s", m->valuestring);
+    int timeout = timeout_arg(args, 300);
+    static char text[512];
+    ui_ask_result_t r = ui_ask_text(msg, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
+    cJSON *o = cJSON_CreateObject();
+    if (r == UI_ASK_OK) {
+        cJSON_AddStringToObject(o, "status", "answered");
+        cJSON_AddStringToObject(o, "text", text);
+    } else {
+        cJSON_AddStringToObject(o, "status", result_word(r));
+        cJSON_AddNullToObject(o, "text");
+        if (r == UI_ASK_TIMEOUT) cJSON_AddNumberToObject(o, "timeout_seconds", timeout);
+    }
+    return json_result(o);
+}
+
+/* live listening: the walkie (browser at http://<ip>/walkie), switched on/off silently */
+static cJSON *tool_live_listen_start(const cJSON *args)
+{
+    const cJSON *m = cJSON_GetObjectItem(args, "minutes");
+    int minutes = cJSON_IsNumber(m) ? m->valueint : 30;
+    if (minutes < 0) minutes = 0;
+    if (minutes > 720) minutes = 720;
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    ui_walkie_remote(true, minutes);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "status", "started");
+    char url[48];
+    snprintf(url, sizeof(url), "http://%s/walkie", st.ip);
+    cJSON_AddStringToObject(o, "listen_url", url);
+    cJSON_AddStringToObject(o, "pin", file_server_pin());
+    if (minutes) cJSON_AddNumberToObject(o, "stops_after_minutes", minutes);
+    else cJSON_AddStringToObject(o, "stops", "only with live_listen_stop");
+    cJSON_AddStringToObject(o, "how", "open listen_url in a browser, enter the PIN, press Listen");
+    return json_result(o);
+}
+
+static cJSON *tool_live_listen_stop(const cJSON *args)
+{
+    (void)args;
+    ui_walkie_remote(false, 0);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "status", "stopped");
+    return json_result(o);
+}
+
+typedef struct {
+    const char *name, *title, *schema;
+    cJSON *(*fn)(const cJSON *args);
+} tool_t;
+
+static const tool_t TOOLS[] = {
+    {"ask_choice", "Question + buttons",
+     "{\"name\":\"ask_choice\",\"description\":\"Ask the user on their wrist watch: shows the message and 1-4 "
+     "buttons with the captions you give (e.g. [\\\"Evet\\\",\\\"Hay\\u0131r\\\"] or [\\\"Evet\\\",\\\"Hay\\u0131r\\\","
+     "\\\"\\u0130ptal\\\"]), vibrates, and waits until the user taps one. Returns the caption and index of the "
+     "button pressed, or status timeout. Turkish letters are supported. Keep the message short (watch screen).\","
+     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"question, "
+     "a few short sentences\"},\"buttons\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,"
+     "\"maxItems\":4,\"description\":\"button captions, short (1-2 words); the first one is highlighted\"},"
+     "\"timeout_seconds\":{\"type\":\"integer\",\"description\":\"5-600, default 120\"}},\"required\":[\"message\","
+     "\"buttons\"]}}",
+     tool_ask_choice},
+    {"ask_text", "Question + text answer",
+     "{\"name\":\"ask_text\",\"description\":\"Ask the user on their wrist watch for a written answer: shows the "
+     "message with an on-screen keyboard (Turkish letters), vibrates, and waits until the user sends the text. Returns "
+     "the text, or status cancelled / timeout. Typing on a watch is slow: ask for short answers.\",\"inputSchema\":{"
+     "\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"placeholder\":{\"type\":\"string\","
+     "\"description\":\"grey hint in the empty text box\"},\"timeout_seconds\":{\"type\":\"integer\",\"description\":"
+     "\"5-600, default 300\"}},\"required\":[\"message\"]}}",
+     tool_ask_text},
+    {"live_listen_start", "Live listening",
+     "{\"name\":\"live_listen_start\",\"description\":\"Switch the watch microphone on for live listening in a "
+     "browser. Silent on purpose (field use, e.g. wildlife): no question on the watch, no sound, no vibration, the "
+     "screen stays off. Returns the URL and PIN to open in a browser (press Listen there). Stops by itself after "
+     "'minutes' (default 30, 0 = until live_listen_stop). The watch stays awake while listening: battery drains "
+     "faster.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"minutes\":{\"type\":\"integer\","
+     "\"description\":\"0-720, default 30; 0 = until stopped\"}}}}",
+     tool_live_listen_start},
+    {"live_listen_stop", NULL,  // no own row: follows "Live listening"
+     "{\"name\":\"live_listen_stop\",\"description\":\"Switch the watch microphone off (ends live listening).\","
+     "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
+     tool_live_listen_stop},
+};
+#define TOOL_N ((int)(sizeof(TOOLS) / sizeof(TOOLS[0])))
+
+int mcp_tool_count(void) { return TOOL_N; }
+const char *mcp_tool_name(int i) { return TOOLS[i].name; }
+const char *mcp_tool_title(int i) { return TOOLS[i].title; }
+// a tool without a title shares the switch of the tool before it (live_listen_stop
+// goes with live_listen_start: one "Live listening" row on the watch)
+static int switch_of(int i) { return (!TOOLS[i].title && i > 0) ? switch_of(i - 1) : i; }
+bool mcp_tool_has_row(int i) { return TOOLS[i].title != NULL; }
+bool mcp_tool_enabled(int i) { return (settings_get_i32("mcp_tools", -1) >> switch_of(i)) & 1; }
+void mcp_tool_set_enabled(int i, bool on)
+{
+    int32_t m = settings_get_i32("mcp_tools", -1);
+    m = on ? (m | (1 << i)) : (m & ~(1 << i));
+    settings_set_i32("mcp_tools", m);
+}
+
+/* ---------- JSON-RPC ---------- */
+
+static esp_err_t send_json(httpd_req_t *req, cJSON *o)
+{
+    char *s = cJSON_PrintUnformatted(o);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t e = httpd_resp_sendstr(req, s);
+    free(s);
+    return e;
+}
+
+static cJSON *rpc_error(const cJSON *id, int code, const char *msg)
+{
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "jsonrpc", "2.0");
+    cJSON_AddItemToObject(r, "id", id ? cJSON_Duplicate(id, true) : cJSON_CreateNull());
+    cJSON *e = cJSON_AddObjectToObject(r, "error");
+    cJSON_AddNumberToObject(e, "code", code);
+    cJSON_AddStringToObject(e, "message", msg);
+    return r;
+}
+
+static cJSON *dispatch(const cJSON *req)
+{
+    const cJSON *id = cJSON_GetObjectItem(req, "id");
+    const cJSON *method = cJSON_GetObjectItem(req, "method");
+    const cJSON *params = cJSON_GetObjectItem(req, "params");
+    if (!cJSON_IsString(method)) return rpc_error(id, -32600, "invalid request");
+    const char *m = method->valuestring;
+    if (!id) return NULL;  // notification (e.g. notifications/initialized): no answer
+
+    cJSON *result = NULL;
+    if (!strcmp(m, "initialize")) {
+        const cJSON *pv = cJSON_GetObjectItem(params, "protocolVersion");
+        result = cJSON_CreateObject();
+        cJSON_AddStringToObject(result, "protocolVersion", cJSON_IsString(pv) ? pv->valuestring : "2025-06-18");
+        cJSON *caps = cJSON_AddObjectToObject(result, "capabilities");
+        cJSON_AddObjectToObject(caps, "tools");
+        cJSON *info = cJSON_AddObjectToObject(result, "serverInfo");
+        cJSON_AddStringToObject(info, "name", "amoled-watch");
+        cJSON_AddStringToObject(info, "version", FW_VERSION);
+        cJSON_AddStringToObject(result, "instructions",
+                                "The user's ESP32-S3 wrist watch. Use it to ask them something when they are away from "
+                                "the computer: ask_choice for a decision with buttons, ask_text for a short written "
+                                "answer. Each call waits until they answer on the watch (or times out). "
+                                "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
+                                "listening in a browser, silently.");
+    } else if (!strcmp(m, "ping")) {
+        result = cJSON_CreateObject();
+    } else if (!strcmp(m, "tools/list")) {
+        result = cJSON_CreateObject();
+        cJSON *arr = cJSON_AddArrayToObject(result, "tools");
+        for (int i = 0; i < TOOL_N; i++) {
+            if (mcp_tool_enabled(i)) cJSON_AddItemToArray(arr, cJSON_Parse(TOOLS[i].schema));
+        }
+    } else if (!strcmp(m, "tools/call")) {
+        const cJSON *name = cJSON_GetObjectItem(params, "name");
+        const cJSON *args = cJSON_GetObjectItem(params, "arguments");
+        const char *n = cJSON_IsString(name) ? name->valuestring : "";
+        int i = 0;
+        while (i < TOOL_N && strcmp(n, TOOLS[i].name)) i++;
+        if (i == TOOL_N) {
+            log_call(n, false);
+            return rpc_error(id, -32602, "unknown tool");
+        }
+        if (!mcp_tool_enabled(i)) {
+            log_call(n, false);
+            return rpc_error(id, -32602, "tool switched off on the watch");
+        }
+        ESP_LOGI(TAG, "tool %s", n);
+        result = TOOLS[i].fn(args);
+        log_call(n, result != NULL);
+        if (!result) return rpc_error(id, -32602, "invalid arguments");
+    } else {
+        return rpc_error(id, -32601, "method not found");
+    }
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "jsonrpc", "2.0");
+    cJSON_AddItemToObject(r, "id", cJSON_Duplicate(id, true));
+    cJSON_AddItemToObject(r, "result", result);
+    return r;
+}
+
+esp_err_t mcp_handle(httpd_req_t *req)
+{
+    char auth[64], want[48];
+    snprintf(want, sizeof(want), "Bearer %s", mcp_token());
+    if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) != ESP_OK || strcmp(auth, want)) {
+        httpd_resp_set_status(req, "401 Unauthorized");
+        return httpd_resp_sendstr(req, "token required");
+    }
+    if (!s_enabled) {  // the web server may be up for Files / Walkie only
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        return httpd_resp_sendstr(req, "MCP is switched off on the watch");
+    }
+    if (req->method != HTTP_POST) {  // no server-initiated stream (SSE)
+        httpd_resp_set_status(req, "405 Method Not Allowed");
+        return httpd_resp_sendstr(req, "");
+    }
+    if (req->content_len <= 0 || req->content_len > 8192) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, "");
+    }
+    char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
+    if (!body) return ESP_ERR_NO_MEM;
+    int got = 0;
+    while (got < (int)req->content_len) {
+        int r = httpd_req_recv(req, body + got, req->content_len - got);
+        if (r <= 0) { free(body); return ESP_FAIL; }
+        got += r;
+    }
+    body[got] = 0;
+    cJSON *in = cJSON_Parse(body);
+    free(body);
+    if (!in) {
+        cJSON *e = rpc_error(NULL, -32700, "parse error");
+        esp_err_t r = send_json(req, e);
+        cJSON_Delete(e);
+        return r;
+    }
+
+    cJSON *out;
+    if (cJSON_IsArray(in)) {  // batch
+        out = cJSON_CreateArray();
+        const cJSON *it;
+        cJSON_ArrayForEach(it, in) {
+            cJSON *r = dispatch(it);
+            if (r) cJSON_AddItemToArray(out, r);
+        }
+    } else {
+        out = dispatch(in);
+    }
+    cJSON_Delete(in);
+    if (!out || (cJSON_IsArray(out) && !cJSON_GetArraySize(out))) {
+        if (out) cJSON_Delete(out);
+        httpd_resp_set_status(req, "202 Accepted");  // only notifications
+        return httpd_resp_send(req, NULL, 0);
+    }
+    esp_err_t e = send_json(req, out);
+    cJSON_Delete(out);
+    return e;
+}
+
+/* ---------- Claude Code PermissionRequest hook ----------
+ * Hook command on the Mac (curl only):
+ *   curl -sf -m 170 -H "Authorization: Bearer <token>" --data-binary @- http://<ip>/hook/permission
+ * Claude Code sends the request JSON on stdin; the answer below is the hook's
+ * stdout. An empty object = no decision: the normal terminal prompt is used. */
+
+#define HOOK_ASK_S 150
+
+// copy at most max bytes of UTF-8 without cutting a character; adds "..." when cut
+static void utf8_copy(char *dst, size_t dst_len, const char *src, size_t max)
+{
+    size_t n = strlen(src);
+    bool cut = false;
+    if (n > max) {
+        n = max;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;
+        cut = true;
+    }
+    if (n > dst_len - 4) n = dst_len - 4;
+    memcpy(dst, src, n);
+    strcpy(dst + n, cut ? "..." : "");
+}
+
+static const char *base_name(const char *p)
+{
+    const char *b = strrchr(p, '/');
+    return b && b[1] ? b + 1 : p;
+}
+
+static const char *str_of(const cJSON *o, const char *k)
+{
+    const cJSON *v = cJSON_GetObjectItem(o, k);
+    return cJSON_IsString(v) ? v->valuestring : NULL;
+}
+
+static void hook_message(const cJSON *in, char *msg, size_t len)
+{
+    const char *tool = str_of(in, "tool_name");
+    const cJSON *ti = cJSON_GetObjectItem(in, "tool_input");
+    const char *cwd = str_of(in, "cwd");
+    char a[200] = "", b[120] = "";
+    if (!tool) tool = "?";
+    const char *what;
+    if (!strcmp(tool, "Bash")) {
+        what = "Komut çalıştırılsın mı?";
+        if (str_of(ti, "command")) utf8_copy(a, sizeof(a), str_of(ti, "command"), 160);
+        if (str_of(ti, "description")) utf8_copy(b, sizeof(b), str_of(ti, "description"), 100);
+    } else if (!strcmp(tool, "Edit") || !strcmp(tool, "MultiEdit") || !strcmp(tool, "Write") ||
+               !strcmp(tool, "NotebookEdit")) {
+        what = !strcmp(tool, "Write") ? "Dosya yazılsın mı?" : "Dosya değiştirilsin mi?";
+        const char *f = str_of(ti, "file_path") ? str_of(ti, "file_path") : str_of(ti, "notebook_path");
+        if (f) utf8_copy(a, sizeof(a), base_name(f), 80);
+    } else if (!strcmp(tool, "WebFetch")) {
+        what = "Web sayfası açılsın mı?";
+        if (str_of(ti, "url")) utf8_copy(a, sizeof(a), str_of(ti, "url"), 120);
+    } else if (!strcmp(tool, "WebSearch")) {
+        what = "Web'de aransın mı?";
+        if (str_of(ti, "query")) utf8_copy(a, sizeof(a), str_of(ti, "query"), 120);
+    } else {
+        what = "Araç kullanılsın mı?";
+        utf8_copy(a, sizeof(a), tool, 80);
+    }
+    snprintf(msg, len, "%s%s%s\n\n%s%s%s", cwd ? base_name(cwd) : "", cwd ? "\n" : "", what, a, b[0] ? "\n\n" : "", b);
+}
+
+static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *message)
+{
+    cJSON *o = cJSON_CreateObject();
+    if (behavior) {
+        cJSON *h = cJSON_AddObjectToObject(o, "hookSpecificOutput");
+        cJSON_AddStringToObject(h, "hookEventName", "PermissionRequest");
+        cJSON *d = cJSON_AddObjectToObject(h, "decision");
+        cJSON_AddStringToObject(d, "behavior", behavior);
+        if (message) cJSON_AddStringToObject(d, "message", message);
+    }
+    esp_err_t e = send_json(req, o);
+    cJSON_Delete(o);
+    return e;
+}
+
+esp_err_t mcp_hook_handle(httpd_req_t *req)
+{
+    char auth[64], want[48];
+    snprintf(want, sizeof(want), "Bearer %s", mcp_token());
+    if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) != ESP_OK || strcmp(auth, want)) {
+        httpd_resp_set_status(req, "401 Unauthorized");
+        return httpd_resp_sendstr(req, "token required");
+    }
+    if (!s_enabled) {
+        httpd_resp_set_status(req, "503 Service Unavailable");  // curl -f fails: terminal prompt
+        return httpd_resp_sendstr(req, "MCP is switched off on the watch");
+    }
+    if (req->content_len <= 0 || req->content_len > 512 * 1024) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, "");
+    }
+    char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
+    if (!body) return ESP_ERR_NO_MEM;
+    int got = 0;
+    while (got < (int)req->content_len) {
+        int r = httpd_req_recv(req, body + got, req->content_len - got);
+        if (r <= 0) { free(body); return ESP_FAIL; }
+        got += r;
+    }
+    body[got] = 0;
+    cJSON *in = cJSON_Parse(body);
+    free(body);
+    if (!in) return hook_reply(req, NULL, NULL);
+    char msg[420];
+    hook_message(in, msg, sizeof(msg));
+    const char *tool = str_of(in, "tool_name");
+    char toolname[24];
+    snprintf(toolname, sizeof(toolname), "hook:%s", tool ? tool : "?");
+    cJSON_Delete(in);
+
+    static const char *const btns[] = {"İzin ver", "Reddet", "Terminalde sor"};
+    int idx = -1;
+    ui_ask_result_t r = ui_ask_choice(msg, btns, 3, HOOK_ASK_S, &idx);
+    log_call(toolname, r == UI_ASK_OK);
+    ESP_LOGI(TAG, "permission %s -> %s", toolname, r != UI_ASK_OK ? "no answer" : btns[idx]);
+    if (r != UI_ASK_OK || idx == 2) return hook_reply(req, NULL, NULL);  // terminal decides
+    if (idx == 0) return hook_reply(req, "allow", NULL);
+    return hook_reply(req, "deny", "The user denied this on the watch.");
+}

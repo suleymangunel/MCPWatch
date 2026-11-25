@@ -1,0 +1,13 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+// Questions from Claude (MCP) on the watch screen. Called from the web server
+// task; they block until the user answers or the timeout passes. One at a time.
+typedef enum { UI_ASK_OK = 0, UI_ASK_TIMEOUT, UI_ASK_CANCELLED, UI_ASK_BUSY, UI_ASK_ERROR } ui_ask_result_t;
+
+#define UI_ASK_MAX_BUTTONS 4
+// Shows the message and 1..4 buttons; *index = the button pressed.
+ui_ask_result_t ui_ask_choice(const char *message, const char *const *buttons, int n, int timeout_s, int *index);
+// Shows the message and a keyboard (Turkish letters); the typed text goes to out.
+ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len);
+bool ui_ask_active(void);   // a question is on the screen: keep the watch awake

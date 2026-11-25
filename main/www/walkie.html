@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watch Walkie</title>
+<style>
+@font-face{font-family:Adventor;src:url(/font.otf) format("opentype");font-weight:100 900;font-display:swap}
+:root{--bg:#0f1115;--card:#181b21;--line:#262a33;--text:#e8eaed;--dim:#9aa0a6;--acc:#2f7cf6;--good:#30d158;--bad:#ff453a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 Adventor,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 32px;width:min(420px,92vw);text-align:center}
+h1{margin:0 0 4px;font-size:22px}
+.dim{color:var(--dim);font-size:13px}
+#btn{margin:22px auto 16px;width:160px;height:160px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:22px;font-weight:600;cursor:pointer}
+#btn.on{background:var(--bad)}
+.meter{height:14px;background:var(--line);border-radius:7px;overflow:hidden;margin:6px 0 4px}
+.meter i{display:block;height:100%;width:0;background:var(--good);transition:width .08s}
+#state{min-height:20px;margin-top:10px}
+input{font-size:30px;letter-spacing:10px;text-align:center;width:180px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px;margin:12px 0}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 18px;font-size:15px;cursor:pointer}
+a{color:var(--acc)}
+button,input,select,textarea{font-family:inherit}
+</style>
+</head>
+<body>
+<div class="box" id="login" style="display:none">
+  <h1>&#128251; Watch Walkie</h1>
+  <div class="dim">Enter the PIN shown on the watch</div>
+  <input id="pin" type="password" inputmode="numeric" maxlength="4" onkeydown="if(event.key==='Enter')login()"><br>
+  <button class="btn" onclick="login()">Open</button>
+  <div id="lerr" style="color:var(--bad);min-height:20px;margin-top:8px"></div>
+</div>
+<div class="box" id="main" style="display:none">
+  <h1>&#128251; Watch Walkie</h1>
+  <div class="dim">Live microphone of the watch</div>
+  <button id="btn" onclick="toggle()">Listen</button>
+  <div class="dim" style="text-align:left">Level</div>
+  <div class="meter"><i id="lvl"></i></div>
+  <div class="dim" style="text-align:left;margin-top:14px">Volume <b id="vlbl">3.0x</b></div>
+  <input id="vol" type="range" min="1" max="10" step="0.5" value="3" style="width:100%;font-size:14px;letter-spacing:0;padding:0;margin:4px 0" oninput="setVol(this.value)">
+  <div id="state" class="dim">Press Listen. The Walkie app must be open on the watch.</div>
+  <div class="dim" style="margin-top:14px"><a href="/">Files</a></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const RATE=16000, LEAD=0.15;   // 150 ms jitter buffer
+let ctx=null, ws=null, next=0, frames=0, late=0, gain=null, comp=null, lastMsg=0;
+let vol=3; try{vol=parseFloat(localStorage.getItem('walkieVol'))||3}catch(e){}
+function setVol(v){vol=parseFloat(v);$('vlbl').textContent=vol.toFixed(1)+'x';if(gain)gain.gain.value=vol;try{localStorage.setItem('walkieVol',vol)}catch(e){}}
+async function check(){const r=await fetch('/api/auth',{cache:'no-store'});if(r.status===401){$('login').style.display='';$('main').style.display='none';$('pin').focus()}else{$('login').style.display='none';$('main').style.display=''}}
+async function login(){const r=await fetch('/api/login?pin='+encodeURIComponent($('pin').value),{method:'POST'});const j=await r.json().catch(()=>({}));
+  if(r.ok){$('lerr').textContent='';check()}else{$('lerr').textContent=j.error||'Wrong PIN';$('pin').value=''}}
+function state(t){$('state').textContent=t}
+function play(buf){
+  const s=new Int16Array(buf), n=s.length; if(!n)return;
+  const ab=ctx.createBuffer(1,n,RATE), d=ab.getChannelData(0); let peak=0;
+  for(let i=0;i<n;i++){const v=s[i]/32768;d[i]=v;const a=v<0?-v:v;if(a>peak)peak=a}
+  const db=peak>1e-5?20*Math.log10(peak):-100; $('lvl').style.width=Math.max(0,Math.min(100,(db+60)*100/60))+'%';
+  const now=ctx.currentTime;
+  if(next<now+0.02){next=now+LEAD;late++}           // underrun: rebuild the buffer
+  if(next>now+LEAD*3)next=now+LEAD;                   // too much delay piled up: catch up
+  const src=ctx.createBufferSource();src.buffer=ab;src.connect(gain);src.start(next);next+=n/RATE;
+  frames++;lastMsg=Date.now();
+}
+function start(){
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)({sampleRate:RATE});
+  ctx.resume();
+  if(!gain){ // volume -> limiter (no clipping when the volume is turned up) -> speakers
+    gain=ctx.createGain();comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-6;comp.knee.value=3;comp.ratio.value=20;comp.attack.value=0.002;comp.release.value=0.15;
+    gain.connect(comp);comp.connect(ctx.destination)}
+  gain.gain.value=vol;
+  ws=new WebSocket('ws://'+location.host+'/ws/audio');ws.binaryType='arraybuffer';
+  ws.onopen=()=>{state('Connected - waiting for sound...');next=0;frames=0;late=0};
+  ws.onmessage=e=>play(e.data);
+  ws.onclose=()=>{if($('btn').classList.contains('on')){state('Connection lost - retrying...');setTimeout(()=>{if($('btn').classList.contains('on'))start()},1500)}};
+  ws.onerror=()=>{};
+  $('btn').classList.add('on');$('btn').textContent='Stop';
+}
+function stop(){$('btn').classList.remove('on');$('btn').textContent='Listen';if(ws){ws.onclose=null;ws.close();ws=null}$('lvl').style.width='0';state('Stopped')}
+function toggle(){$('btn').classList.contains('on')?stop():start()}
+setInterval(()=>{if(!ws||ws.readyState!==1)return;
+  if(Date.now()-lastMsg>1500)state('Connected, but no sound - is the Walkie app open on the watch?');
+  else state('Live  -  delay ~'+Math.round((next-ctx.currentTime)*1000)+' ms  -  dropouts: '+late)},500);
+
+$('vol').value=vol;setVol(vol);
+check();
+</script>
+</body>
+</html>

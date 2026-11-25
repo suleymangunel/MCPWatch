@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""saat_mcp_kopru: Claude Desktop <-> the watch's MCP server (stdio -> HTTP bridge).
+
+Claude Desktop starts local MCP servers as programs and talks JSON-RPC over
+stdin/stdout (one message per line). The watch speaks MCP over HTTP on the home
+network (http://<ip>/mcp, Bearer token). This bridge forwards between the two.
+Python standard library only: nothing to install.
+
+- The token is read from ~/.saat_kuyruk_token (the same token the watch uses).
+- The watch is found by itself: the last known address first (~/.saat_mcp_ip), then a
+  quick scan of the local /24 network. A changed IP needs no settings change.
+- initialize is answered here, so Claude Desktop connects even while the watch is
+  asleep; tools/list then comes from the last successful list (~/.saat_mcp_tools.json)
+  and tool calls answer "watch not reachable" until it is awake again.
+- Live listening plays on the Mac itself: live_listen_start also starts saat_dinle
+  (the Swift player next to this file) with the watch's address and PIN, and
+  live_listen_stop ends it. The tool descriptions and results are rewritten so
+  Claude Desktop does not send the user to a browser.
+- Logs go to stderr (Claude Desktop keeps them in ~/Library/Logs/Claude/mcp-server-saat.log).
+"""
+import concurrent.futures
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
+
+HOME = os.path.expanduser("~")
+TOKEN_FILE = os.path.join(HOME, ".saat_kuyruk_token")
+IP_FILE = os.path.join(HOME, ".saat_mcp_ip")
+TOOLS_FILE = os.path.join(HOME, ".saat_mcp_tools.json")
+CALL_TIMEOUT = 700     # ask_choice / ask_text wait up to 600 s for the user
+PROBE_TIMEOUT = 1.2
+PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saat_dinle")
+PLAYER_LOG = os.path.join(HOME, ".saat_dinle.log")
+player = None  # the running saat_dinle process
+
+LIVE_START_DESC = ("Switch the watch microphone on and play it live on this Mac's speaker (the Mac player "
+                   "starts by itself - no browser needed, do not suggest one). Silent on the watch: no "
+                   "question, no sound, no vibration, the screen stays off (field use, e.g. wildlife). "
+                   "Stops by itself after 'minutes' (default 30, 0 = until live_listen_stop). The watch "
+                   "stays awake while listening: battery drains faster.")
+LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this Mac."
+
+INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). ask_choice / ask_text ask "
+                "them something on the watch and wait for the answer; live_listen_start / live_listen_stop "
+                "switch the watch microphone on/off; the sound plays on this Mac's speaker by itself (no "
+                "browser). The watch "
+                "must be awake with its MCP server on; otherwise calls answer that it is not reachable.")
+
+out_lock = threading.Lock()
+ip_lock = threading.Lock()
+watch_ip = None
+
+
+def log(msg):
+    print("[saat-bridge] " + msg, file=sys.stderr, flush=True)
+
+
+def send(obj):
+    line = json.dumps(obj, ensure_ascii=False)
+    with out_lock:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+
+
+def token():
+    try:
+        return open(TOKEN_FILE).read().strip()
+    except OSError:
+        return ""
+
+
+def post(ip, payload, timeout):
+    req = urllib.request.Request(
+        "http://%s/mcp" % ip, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                 "Authorization": "Bearer " + token()})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        body = r.read().decode("utf-8", "replace")
+    if not body.strip():
+        return None
+    if body.lstrip().startswith("data:") or "\ndata:" in body:  # SSE form, just in case
+        body = "\n".join(l[5:].strip() for l in body.splitlines() if l.startswith("data:"))
+    return json.loads(body)
+
+
+def is_watch(ip):
+    try:
+        r = post(ip, {"jsonrpc": "2.0", "id": 0, "method": "ping"}, PROBE_TIMEOUT)
+        return isinstance(r, dict) and "result" in r
+    except Exception:
+        return False
+
+
+def local_prefix():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 9))  # no packet is sent: only picks the local address
+        ip = s.getsockname()[0]
+        s.close()
+        return ip.rsplit(".", 1)[0]
+    except OSError:
+        return None
+
+
+def find_watch(force=False):
+    """address of the watch, or None; last known address first, then a /24 scan"""
+    global watch_ip
+    with ip_lock:
+        if watch_ip and not force:
+            return watch_ip
+        cands = []
+        try:
+            cands.append(open(IP_FILE).read().strip())
+        except OSError:
+            pass
+        for ip in cands:
+            if ip and is_watch(ip):
+                watch_ip = ip
+                return ip
+        prefix = local_prefix()
+        if not prefix:
+            return None
+        log("looking for the watch on %s.0/24 ..." % prefix)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
+            ips = ["%s.%d" % (prefix, i) for i in range(1, 255)]
+            for ip, ok in zip(ips, ex.map(is_watch, ips)):
+                if ok:
+                    watch_ip = ip
+                    try:
+                        open(IP_FILE, "w").write(ip)
+                    except OSError:
+                        pass
+                    log("watch found at " + ip)
+                    return ip
+        log("watch not found (asleep, Wi-Fi off, or its MCP server off)")
+        return None
+
+
+def forward(msg, timeout):
+    """send to the watch; one retry after looking for it again (its IP may have changed)"""
+    for attempt in (0, 1):
+        ip = find_watch(force=attempt == 1)
+        if not ip:
+            return None
+        try:
+            return post(ip, msg, timeout)
+        except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
+            log("watch at %s: %s" % (ip, e))
+            global watch_ip
+            watch_ip = None
+    return None
+
+
+def stop_player():
+    global player
+    if player and player.poll() is None:
+        player.terminate()
+        try:
+            player.wait(3)
+        except subprocess.TimeoutExpired:
+            player.kill()
+        log("Mac player stopped")
+    player = None
+
+
+def start_player(ip, pin):
+    global player
+    stop_player()
+    try:
+        player = subprocess.Popen([PLAYER, ip, pin], stdout=open(PLAYER_LOG, "a"), stderr=subprocess.STDOUT,
+                                  stdin=subprocess.DEVNULL)
+        log("Mac player started (%s)" % ip)
+        return True
+    except OSError as e:
+        log("Mac player could not start: %s" % e)
+        return False
+
+
+def live_result(r, name, msg_id):
+    """live_listen_*: start/stop the Mac player and say so (no browser URL / PIN)"""
+    try:
+        inner = json.loads(r["result"]["content"][0]["text"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return r
+    if name == "live_listen_start" and inner.get("status") == "started":
+        url = inner.get("listen_url", "")
+        ip = url.split("//", 1)[-1].split("/", 1)[0]
+        ok = start_player(ip, inner.get("pin", ""))
+        out = {"status": "started", "playing": "on this Mac's speaker" if ok else "Mac player failed to start"}
+        for k in ("stops_after_minutes", "stops"):
+            if k in inner:
+                out[k] = inner[k]
+    elif name == "live_listen_stop":
+        stop_player()
+        out = {"status": "stopped", "playing": "off"}
+    else:
+        return r
+    return {"jsonrpc": "2.0", "id": msg_id,
+            "result": {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}]}}
+
+
+def unreachable(msg_id, method):
+    if method == "tools/call":  # a normal tool result, so Claude can tell the user
+        send({"jsonrpc": "2.0", "id": msg_id, "result": {"isError": True, "content": [{"type": "text", "text":
+             "The watch is not reachable: it must be awake, on Wi-Fi, with MCP > Server on."}]}})
+    else:
+        send({"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32000, "message": "watch not reachable"}})
+
+
+def handle(msg):
+    method, msg_id = msg.get("method"), msg.get("id")
+    if method == "initialize":  # answered here: Claude Desktop connects even if the watch sleeps
+        pv = (msg.get("params") or {}).get("protocolVersion", "2025-06-18")
+        send({"jsonrpc": "2.0", "id": msg_id, "result": {
+            "protocolVersion": pv, "capabilities": {"tools": {}},
+            "serverInfo": {"name": "saat-bridge", "version": "1.0"}, "instructions": INSTRUCTIONS}})
+        threading.Thread(target=find_watch, daemon=True).start()  # look for it meanwhile
+        return
+    if msg_id is None:  # notification: nothing to answer
+        if method and not method.startswith("notifications/"):
+            forward(msg, 5)
+        return
+    if method == "ping":
+        send({"jsonrpc": "2.0", "id": msg_id, "result": {}})
+        return
+    if method == "tools/call" and (msg.get("params") or {}).get("name") == "live_listen_stop":
+        stop_player()  # the Mac player goes off even if the watch cannot be reached
+    r = forward(msg, CALL_TIMEOUT if method == "tools/call" else 10)
+    if method == "tools/list":
+        if r and "result" in r:
+            for t in r["result"].get("tools", []):  # play on the Mac, never "open a browser"
+                if t.get("name") == "live_listen_start":
+                    t["description"] = LIVE_START_DESC
+                elif t.get("name") == "live_listen_stop":
+                    t["description"] = LIVE_STOP_DESC
+            try:
+                json.dump(r["result"], open(TOOLS_FILE, "w"))  # for when the watch sleeps
+            except OSError:
+                pass
+        else:
+            try:
+                r = {"jsonrpc": "2.0", "id": msg_id, "result": json.load(open(TOOLS_FILE))}
+                log("watch asleep: tools from the last list")
+            except (OSError, ValueError):
+                r = None
+    if r is None:
+        unreachable(msg_id, method)
+        return
+    r["id"] = msg_id
+    if method == "tools/call":
+        name = (msg.get("params") or {}).get("name", "")
+        if name.startswith("live_listen_"):
+            r = live_result(r, name, msg_id)
+    send(r)
+
+
+def main():
+    log("started (token %s)" % ("found" if token() else "MISSING: " + TOKEN_FILE))
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            log("not JSON: " + line[:80])
+            continue
+        # every request in its own thread: a question waiting on the watch does not
+        # hold up anything else
+        threading.Thread(target=handle, args=(msg,), daemon=True).start()
+
+
+if __name__ == "__main__":
+    main()

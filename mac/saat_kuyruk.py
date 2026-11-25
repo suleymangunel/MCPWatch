@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Question queue between Claude Code and the watch (Python standard library only).
+
+Claude Code (hook) puts a question in the queue and waits for the answer; the
+watch looks at the queue whenever it wakes up (wrist raise / BOOT), shows the
+question and writes the answer back. Questions are kept in a file, so they
+survive a restart of this script.
+
+  saat_kuyruk.py serve          run the queue (the hook starts it when needed)
+  saat_kuyruk.py hook           Claude Code PermissionRequest hook (stdin -> stdout)
+  saat_kuyruk.py ask "msg" B1 [B2 ...]   ask from the shell, prints the button
+  saat_kuyruk.py status         list waiting questions
+
+Discovery: the watch broadcasts "SAAT-KUYRUK?" to UDP 8766, we answer "SAAT-KUYRUK 8765".
+
+Endpoints (port 8765):
+  POST /ask      localhost only: {"type":"choice"|"text","message",...} -> waits -> answer
+  GET  /pending  watch (Bearer token): oldest waiting question, 204 if none
+  POST /answer   watch (Bearer token): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true}
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT = 8765
+DISCOVERY_PORT = 8766   # the watch broadcasts "SAAT-KUYRUK?", we answer: mDNS is often filtered by routers
+HOME = os.path.expanduser("~")
+STORE = os.path.join(HOME, ".saat_kuyruk.json")
+TOKEN_FILE = os.path.join(HOME, ".saat_kuyruk_token")   # same token as the watch's MCP screen
+LOG = os.path.join(HOME, ".saat_kuyruk.log")
+HOOK_WAIT_S = 570       # Claude Code hook timeout is 600 s
+
+lock = threading.Condition()
+queue = []              # dicts: id, type, message, buttons, placeholder, created, expires, answer
+
+
+def token():
+    try:
+        return open(TOKEN_FILE).read().strip()
+    except OSError:
+        return None
+
+
+def save():
+    tmp = STORE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(queue, f, ensure_ascii=False)
+    os.replace(tmp, STORE)
+
+
+def load():
+    global queue
+    try:
+        queue = json.load(open(STORE))
+    except (OSError, ValueError):
+        queue = []
+
+
+def prune():
+    now = time.time()
+    queue[:] = [q for q in queue if q["expires"] > now and
+                not (q.get("answer") and q.get("fetched_answer") and now - q.get("answered_at", 0) > 60)]
+
+
+def log(msg):
+    with open(LOG, "a") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def reply(self, code, obj=None):
+        body = b"" if obj is None else json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def watch_ok(self):
+        t = token()
+        return t and self.headers.get("Authorization") == "Bearer " + t
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self.reply(200, {"ok": True})
+        if self.path != "/pending":
+            return self.reply(404, {"error": "not found"})
+        if not self.watch_ok():
+            return self.reply(401, {"error": "token"})
+        with lock:
+            prune()
+            waiting = [q for q in queue if not q.get("answer")]
+            if not waiting:
+                return self.reply(204)
+            q = waiting[0]
+            item = {k: q[k] for k in ("id", "type", "message", "buttons", "placeholder") if k in q}
+            item["waiting"] = len(waiting)
+            item["timeout_s"] = max(5, int(q["expires"] - time.time()))
+            again = q.get("fetched_at")
+            q["fetched_at"] = time.strftime("%H:%M:%S")
+        # the client port tells two separate requests apart; a repeat means the watch
+        # did not get the first reply (lost on Wi-Fi) and asked again
+        log("watch fetched %s (port %d)%s" % (q["id"], self.client_address[1],
+                                             " - again, first at %s" % again if again else ""))
+        self.reply(200, item)
+
+    def do_POST(self):
+        if self.path == "/ask":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self.reply(403, {"error": "localhost only"})
+            return self.ask(self.body())
+        if self.path == "/answer":
+            if not self.watch_ok():
+                return self.reply(401, {"error": "token"})
+            a = self.body()
+            with lock:
+                for q in queue:
+                    if q["id"] == a.get("id") and q.get("answer"):
+                        # the watch did not get our first reply and sent it again: fine
+                        return self.reply(200, {"ok": True, "already": True})
+                    if q["id"] == a.get("id") and not q.get("answer"):
+                        if a.get("cancelled"):
+                            q["answer"] = {"status": "cancelled"}
+                        elif "text" in a:
+                            q["answer"] = {"status": "answered", "text": a["text"]}
+                        else:
+                            i = int(a.get("index", -1))
+                            if not 0 <= i < len(q.get("buttons") or []):
+                                return self.reply(400, {"error": "index"})
+                            q["answer"] = {"status": "answered", "index": i, "button": q["buttons"][i]}
+                        q["answered_at"] = time.time()
+                        save()
+                        lock.notify_all()
+                        log("answer %s: %s" % (q["id"], q["answer"]))
+                        return self.reply(200, {"ok": True})
+            return self.reply(404, {"error": "no such question"})
+        self.reply(404, {"error": "not found"})
+
+    def ask(self, req):
+        wait = max(5, min(int(req.get("timeout_s", HOOK_WAIT_S)), 3600))
+        q = {
+            "id": uuid.uuid4().hex[:12],
+            "type": "text" if req.get("type") == "text" else "choice",
+            "message": str(req.get("message", ""))[:600],
+            "buttons": [str(b)[:24] for b in (req.get("buttons") or ["Evet", "Hayır"])][:4],
+            "placeholder": str(req.get("placeholder", ""))[:60],
+            "created": time.time(),
+            "expires": time.time() + wait,
+        }
+        with lock:
+            prune()
+            queue.append(q)
+            save()
+            log("new %s: %s" % (q["id"], q["message"].replace("\n", " | ")[:120]))
+            end = time.time() + wait
+            while not q.get("answer") and time.time() < end:
+                lock.wait(timeout=end - time.time())
+            ans = q.get("answer") or {"status": "timeout"}
+            if q.get("answer"):
+                q["fetched_answer"] = True
+            else:
+                queue.remove(q)  # nobody answered in time: do not show it later
+            prune()
+            save()
+        self.reply(200, ans)
+
+
+def discovery():
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    u.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    u.bind(("", DISCOVERY_PORT))
+    while True:
+        data, addr = u.recvfrom(64)
+        if data.strip() == b"SAAT-KUYRUK?":
+            u.sendto(b"SAAT-KUYRUK %d" % PORT, addr)
+            log("discovery from %s" % addr[0])
+
+
+def serve():
+    threading.Thread(target=discovery, daemon=True).start()
+    load()
+    with lock:
+        prune()
+        save()
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    srv.daemon_threads = True
+    log("queue on port %d" % PORT)
+    srv.serve_forever()
+
+
+def running():
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_server():
+    if running():
+        return
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(50):
+        if running():
+            return
+        time.sleep(0.1)
+
+
+def post_ask(req):
+    ensure_server()
+    data = json.dumps(req, ensure_ascii=False).encode()
+    r = urllib.request.Request("http://127.0.0.1:%d/ask" % PORT, data, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(r, timeout=int(req.get("timeout_s", HOOK_WAIT_S)) + 15) as resp:
+        return json.load(resp)
+
+
+def short(s, n):
+    s = str(s or "")
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def permission_message(inp):
+    tool = inp.get("tool_name", "?")
+    ti = inp.get("tool_input") or {}
+    proj = os.path.basename(inp.get("cwd") or "")
+    if tool == "Bash":
+        what, a, b = "Komut çalıştırılsın mı?", short(ti.get("command"), 160), short(ti.get("description"), 100)
+    elif tool in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
+        what = "Dosya yazılsın mı?" if tool == "Write" else "Dosya değiştirilsin mi?"
+        a, b = os.path.basename(ti.get("file_path") or ti.get("notebook_path") or ""), ""
+    elif tool == "WebFetch":
+        what, a, b = "Web sayfası açılsın mı?", short(ti.get("url"), 120), ""
+    elif tool == "WebSearch":
+        what, a, b = "Web'de aransın mı?", short(ti.get("query"), 120), ""
+    else:
+        what, a, b = "Araç kullanılsın mı?", tool, ""
+    return "\n".join(x for x in (proj, what, "", a, "", b) if x is not None).strip()
+
+
+def hook():
+    inp = json.load(sys.stdin)
+    buttons = ["İzin ver", "Reddet", "Terminalde sor"]
+    try:
+        ans = post_ask({"type": "choice", "message": permission_message(inp), "buttons": buttons,
+                        "timeout_s": HOOK_WAIT_S})
+    except Exception as e:  # queue not reachable: let the terminal ask
+        log("hook error: %s" % e)
+        print("{}")
+        return
+    if ans.get("status") != "answered" or ans.get("index") == 2:
+        print("{}")  # no decision: normal terminal prompt
+        return
+    decision = {"behavior": "allow"} if ans["index"] == 0 else {
+        "behavior": "deny", "message": "The user denied this on the watch."}
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}},
+                     ensure_ascii=False))
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "serve":
+        serve()
+    elif cmd == "hook":
+        hook()
+    elif cmd == "ask":
+        msg, buttons = sys.argv[2], sys.argv[3:] or ["Evet", "Hayır"]
+        print(json.dumps(post_ask({"type": "choice", "message": msg, "buttons": buttons, "timeout_s": 600}),
+                         ensure_ascii=False))
+    elif cmd == "status":
+        load()
+        prune()
+        print("server:", "running" if running() else "stopped")
+        for q in queue:
+            print(q["id"], "answered" if q.get("answer") else "waiting",
+                  int(q["expires"] - time.time()), "s left:", q["message"].replace("\n", " | ")[:80])
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main()

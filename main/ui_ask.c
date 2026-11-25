@@ -1,0 +1,252 @@
+#include "ui_ask.h"
+
+#include <string.h>
+
+#include "alert.h"
+#include "bsp/esp-bsp.h"
+#include "esp_log.h"
+#include "file_server.h"
+#include "wifi_mgr.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "lvgl.h"
+#include "ui.h"
+#include "glass_theme.h"
+#include "ui_common.h"
+
+static const char *TAG = "ask";
+
+static lv_font_t *s_f22, *s_f26, *s_f34;
+static SemaphoreHandle_t s_busy, s_done;
+static volatile bool s_active;
+static volatile int s_choice;          // button index, -2 = cancelled
+static char s_text[512];
+static lv_obj_t *s_ov, *s_ta;
+
+
+static bool init_once(void)
+{
+    if (!s_busy) {
+        s_busy = xSemaphoreCreateMutex();
+        s_done = xSemaphoreCreateBinary();
+    }
+    if (!s_f26) {  // display lock held by the caller
+        s_f22 = (lv_font_t *)glass_font(22);  // the watch's typeface (Turkish letters included)
+        s_f26 = (lv_font_t *)glass_font(26);
+        s_f34 = (lv_font_t *)glass_font(34);  // header
+        if (!s_f22 || !s_f26) ESP_LOGE(TAG, "TTF font failed");
+    }
+    return s_f22 && s_f26;
+}
+
+static void anim_opa(void *obj, int32_t v) { lv_obj_set_style_opa((lv_obj_t *)obj, (lv_opa_t)v, 0); }
+
+static lv_obj_t *overlay(const char *message)
+{
+    lv_obj_t *o = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(o, lv_color_hex(GL_BG), 0);  // the glass theme
+    lv_obj_set_style_bg_grad_color(o, lv_color_hex(GL_BG_LOW), 0);
+    lv_obj_set_style_bg_grad_dir(o, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(o, 20, 0);
+    lv_obj_set_style_pad_top(o, 26, 0);
+    lv_obj_set_style_pad_bottom(o, 12, 0);
+    lv_obj_set_style_pad_row(o, 12, 0);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);  // nothing below reacts
+    // header: Claude logo (blinking) + "Claude", centred
+    lv_obj_t *h = lv_obj_create(o);
+    lv_obj_remove_style_all(h);
+    lv_obj_set_size(h, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(h, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(h, 12, 0);
+    lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE);
+    extern const lv_image_dsc_t claude_logo;
+    lv_obj_t *logo = lv_image_create(h);
+    lv_image_set_src(logo, &claude_logo);
+    lv_obj_set_style_image_recolor(logo, lv_color_hex(0xd97757), 0);  // Claude orange
+    lv_obj_set_style_image_recolor_opa(logo, LV_OPA_COVER, 0);
+    lv_anim_t an;  // blinks while the question waits (deleted with the overlay)
+    lv_anim_init(&an);
+    lv_anim_set_var(&an, logo);
+    lv_anim_set_exec_cb(&an, anim_opa);
+    lv_anim_set_values(&an, LV_OPA_COVER, 40);
+    lv_anim_set_duration(&an, 500);
+    lv_anim_set_reverse_duration(&an, 500);
+    lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_start(&an);
+    lv_obj_t *ht = lv_label_create(h);
+    lv_obj_set_style_text_font(ht, s_f34 ? s_f34 : glass_font(26), 0);
+    lv_obj_set_style_text_color(ht, lv_color_hex(0xd97757), 0);
+    lv_label_set_text(ht, "Claude");
+    lv_obj_t *m = lv_label_create(o);
+    lv_obj_set_width(m, LV_PCT(100));
+    lv_label_set_long_mode(m, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(m, s_f26, 0);
+    lv_obj_set_style_text_color(m, lv_color_hex(GL_TEXT), 0);
+    lv_label_set_text(m, message);
+    return o;
+}
+
+static void on_button(lv_event_t *e)
+{
+    s_choice = (int)(intptr_t)lv_event_get_user_data(e);
+    xSemaphoreGive(s_done);
+}
+
+static void on_kb(lv_event_t *e)
+{
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_READY) {
+        strncpy(s_text, lv_textarea_get_text(s_ta), sizeof(s_text) - 1);
+        s_text[sizeof(s_text) - 1] = 0;
+        s_choice = 0;
+        xSemaphoreGive(s_done);
+    } else if (c == LV_EVENT_CANCEL) {
+        s_choice = -2;
+        xSemaphoreGive(s_done);
+    }
+}
+
+// Turkish Q layout (lower / upper); the "1#" page is LVGL's default.
+#define KB_FLAGS LV_KEYBOARD_CTRL_BUTTON_FLAGS
+#define K(w) (LV_BUTTONMATRIX_CTRL_POPOVER | (w))
+static const char *const kb_lower[] = {
+    "1#", "q", "w", "e", "r", "t", "y", "u", "ı", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
+    "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ş", "i", "\n",
+    "ğ", "ü", "z", "x", "c", "v", "b", "n", "m", "ö", "ç", ".", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+static const char *const kb_upper[] = {
+    "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Ş", "İ", "\n",
+    "Ğ", "Ü", "Z", "X", "C", "V", "B", "N", "M", "Ö", "Ç", ",", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+static const lv_buttonmatrix_ctrl_t kb_ctrl[] = {
+    KB_FLAGS | 5, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), LV_BUTTONMATRIX_CTRL_CHECKED | 6,
+    KB_FLAGS | 5, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
+    K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1),
+    KB_FLAGS | 2, LV_BUTTONMATRIX_CTRL_CHECKED | 2, 6, LV_BUTTONMATRIX_CTRL_CHECKED | 2, KB_FLAGS | 2};
+
+static void buzz(void)
+{
+    alert_message_async();  // Settings > System Sounds > MCP sounds: chime with the vibration
+    alert_buzz(120);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    alert_buzz(120);
+}
+
+static ui_ask_result_t wait_answer(int timeout_s)
+{
+    s_active = true;
+    // no modem power save while a question is open: the answer must get through
+    // (measured: beacon timeouts every ~9 s in power save while waiting)
+    wifi_mgr_set_performance(true);
+    buzz();
+    bool got = xSemaphoreTake(s_done, pdMS_TO_TICKS(timeout_s * 1000)) == pdTRUE;
+    bsp_display_lock(0);
+    if (s_ov) {
+        lv_obj_delete(s_ov);
+        s_ov = NULL;
+        s_ta = NULL;
+    }
+    lv_display_trigger_activity(NULL);
+    bsp_display_unlock();
+    s_active = false;
+    // full power stays on: the answer still has to go out (the caller switches it back)
+    if (!got) return UI_ASK_TIMEOUT;
+    return s_choice == -2 ? UI_ASK_CANCELLED : UI_ASK_OK;
+}
+
+static ui_ask_result_t begin(void)
+{
+    if (!s_busy || !s_f26) {
+        bsp_display_lock(0);
+        bool ok = init_once();
+        bsp_display_unlock();
+        if (!ok) return UI_ASK_ERROR;
+    }
+    if (xSemaphoreTake(s_busy, 0) != pdTRUE) return UI_ASK_BUSY;  // another question is open
+    xSemaphoreTake(s_done, 0);  // drop a stale answer
+    s_choice = -1;
+    return UI_ASK_OK;
+}
+
+ui_ask_result_t ui_ask_choice(const char *message, const char *const *buttons, int n, int timeout_s, int *index)
+{
+    if (n < 1 || n > UI_ASK_MAX_BUTTONS) return UI_ASK_ERROR;
+    ui_ask_result_t b0 = begin();
+    if (b0 != UI_ASK_OK) return b0;
+    bsp_display_lock(0);
+    ui_screen_on();
+    s_ov = overlay(message);
+    lv_obj_t *box = lv_obj_create(s_ov);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, n <= 2 ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_gap(box, 12, 0);
+    lv_obj_set_style_pad_top(box, 10, 0);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *b = lv_button_create(box);
+        lv_obj_set_height(b, n <= 2 ? 72 : 60);
+        if (n <= 2) lv_obj_set_flex_grow(b, 1);
+        else lv_obj_set_width(b, LV_PCT(100));
+        lv_obj_set_style_radius(b, 30, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(i == 0 ? C_ACCENT : 0x0f1a24), 0);
+        lv_obj_set_style_border_width(b, 2, 0);
+        lv_obj_set_style_border_color(b, lv_color_hex(GL_MARK), 0);
+        lv_obj_set_style_text_color(b, lv_color_hex(i == 0 ? 0xe0f4ff : GL_TEXT), 0);
+        lv_obj_t *l = lv_label_create(b);
+        lv_obj_set_style_text_font(l, s_f26, 0);
+        lv_label_set_text(l, buttons[i]);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(b, on_button, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    }
+    lv_display_trigger_activity(NULL);
+    bsp_display_unlock();
+    ui_ask_result_t r = wait_answer(timeout_s);
+    if (r == UI_ASK_OK) *index = s_choice;
+    xSemaphoreGive(s_busy);
+    return r;
+}
+
+ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len)
+{
+    ui_ask_result_t b0 = begin();
+    if (b0 != UI_ASK_OK) return b0;
+    s_text[0] = 0;
+    bsp_display_lock(0);
+    ui_screen_on();
+    s_ov = overlay(message);
+    lv_obj_set_style_pad_row(s_ov, 8, 0);
+    lv_obj_t *msg = lv_obj_get_child(s_ov, 1);
+    lv_obj_set_style_max_height(msg, 120, 0);
+    lv_obj_add_flag(msg, LV_OBJ_FLAG_SCROLLABLE);
+    s_ta = lv_textarea_create(s_ov);
+    lv_obj_set_size(s_ta, LV_PCT(100), 96);
+    lv_obj_set_style_text_font(s_ta, s_f26, 0);
+    lv_textarea_set_max_length(s_ta, sizeof(s_text) - 1);
+    if (placeholder && placeholder[0]) lv_textarea_set_placeholder_text(s_ta, placeholder);
+    lv_obj_t *kb = lv_keyboard_create(s_ov);
+    lv_obj_set_size(kb, LV_PCT(100), 230);
+    lv_obj_set_flex_grow(kb, 1);
+    lv_obj_set_style_text_font(kb, s_f22, 0);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, kb_lower, kb_ctrl);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, kb_upper, kb_ctrl);
+    lv_keyboard_set_textarea(kb, s_ta);
+    lv_obj_add_event_cb(kb, on_kb, LV_EVENT_READY, NULL);
+    lv_obj_add_event_cb(kb, on_kb, LV_EVENT_CANCEL, NULL);
+    lv_display_trigger_activity(NULL);
+    bsp_display_unlock();
+    ui_ask_result_t r = wait_answer(timeout_s);
+    if (r == UI_ASK_OK) {
+        strncpy(out, s_text, out_len - 1);
+        out[out_len - 1] = 0;
+    }
+    xSemaphoreGive(s_busy);
+    return r;
+}
+
+bool ui_ask_active(void) { return s_active; }

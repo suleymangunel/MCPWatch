@@ -1,0 +1,459 @@
+#include "queue_client.h"
+
+#include <time.h>
+
+#include "alert.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "cJSON.h"
+#include "esp_heap_caps.h"
+#include "esp_http_client.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "lwip/ip4_addr.h"
+#include "lwip/sockets.h"
+#include "file_server.h"
+#include "mcp_server.h"
+#include "mdns.h"
+#include "nvs.h"
+#include "settings.h"
+#include "ui_ask.h"
+#include "wifi_mgr.h"
+
+static const char *TAG = "queue";
+
+#define PORT          8765
+#define DEFAULT_HOST  ""
+#define FIRST_WAIT_MS 12000   // after wake-up: up to 12 s for Wi-Fi + the first look
+#define MIN_CHECK_MS  3000    // the queue answers in ~0.1 s: keep the "checking" blink visible this long
+
+static bool s_enabled;
+static bool s_suppress;  // this wake-up was not the user's (alarm timer): no automatic checks
+static volatile bool s_round;
+static volatile bool s_incoming;  // a question was fetched and is about to be shown (animation)  // a check is running (set before s_now is cleared)
+// automatic checks (wake-up + interval while awake): the option on, and the user woke the watch
+static bool auto_on(void) { return s_enabled && !s_suppress; }
+static int s_interval_min = 1;     // look again every N minutes while Wi-Fi stays on (MCP menu)
+static volatile bool s_busy = true;
+static volatile bool s_checking;   // talking to the queue right now (for the blinking sign)
+static volatile bool s_replied;    // an answer went out in this round (face shows REPLY SENT)
+static int64_t s_check_start;      // us, when the current look began
+// The watch face types its lines first: Wi-Fi starts when "4:WIFI" is written,
+// the queue is looked at when "5:MCP SRV" is written. Fallback: GATE_FALLBACK_MS.
+#define GATE_FALLBACK_MS 10000
+static volatile bool s_gate_wifi, s_gate_mcp;
+static volatile bool s_now;         // "Check now" pressed: look at once (even with the option off)
+static volatile int64_t s_now_at;   // when it was pressed (give up if Wi-Fi does not come)
+#define NOW_WIFI_WAIT_US (20 * 1000000LL)
+static bool s_mdns_started;
+static void min_check_time(void);
+static char s_host[64] = DEFAULT_HOST;
+static char s_status[64] = "-";
+RTC_DATA_ATTR static int64_t s_last_check;  // epoch s of the last finished check (deep-sleep wakes)
+static volatile bool s_silent;               // timed wake-up: no Morse, no blink delay, screen stays dark
+RTC_DATA_ATTR static uint32_t s_cached_ip;   // survives deep sleep: no mDNS query next time
+
+static void set_status(const char *s)
+{
+    snprintf(s_status, sizeof(s_status), "%s", s);
+}
+
+// "Where is the queue?" broadcast; the Mac script answers from its address.
+static bool discover(esp_ip4_addr_t *out)
+{
+    int sk = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sk < 0) return false;
+    int yes = 1;
+    setsockopt(sk, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
+    struct timeval tv = {.tv_sec = 0, .tv_usec = 400000};
+    setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(8766), .sin_addr.s_addr = htonl(INADDR_BROADCAST)};
+    bool ok = false;
+    for (int i = 0; i < 4 && !ok; i++) {
+        sendto(sk, "SAAT-KUYRUK?", 12, 0, (struct sockaddr *)&to, sizeof(to));
+        char buf[32];
+        struct sockaddr_in from;
+        socklen_t fl = sizeof(from);
+        int n = recvfrom(sk, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &fl);
+        if (n > 0) {
+            buf[n] = 0;
+            if (!strncmp(buf, "SAAT-KUYRUK", 11)) {
+                out->addr = from.sin_addr.s_addr;
+                ok = true;
+            }
+        }
+    }
+    close(sk);
+    return ok;
+}
+
+static bool resolve(char *ip, size_t len, bool fresh)
+{
+    if (s_cached_ip && !fresh) {
+        esp_ip4_addr_t a = {.addr = s_cached_ip};
+        snprintf(ip, len, IPSTR, IP2STR(&a));
+        return true;
+    }
+    char name[64];
+    snprintf(name, sizeof(name), "%s", s_host);
+    char *dot = strstr(name, ".local");
+    if (dot) *dot = 0;
+    esp_ip4_addr_t addr = {0};
+    esp_err_t e = mdns_query_a(name, 1500, &addr);
+    if ((e != ESP_OK || !addr.addr) && discover(&addr)) {
+        e = ESP_OK;
+        ESP_LOGI(TAG, "queue found by broadcast");
+    }
+    if (e != ESP_OK || !addr.addr) {
+        int32_t last = settings_get_i32("q_ip", 0);
+        ESP_LOGW(TAG, "mDNS %s: %s%s", name, esp_err_to_name(e), last ? ", using the last known address" : "");
+        if (!last) return false;
+        addr.addr = (uint32_t)last;
+        snprintf(ip, len, IPSTR, IP2STR(&addr));
+        return true;
+    }
+    s_cached_ip = addr.addr;
+    settings_set_i32("q_ip", (int32_t)addr.addr);
+    snprintf(ip, len, IPSTR, IP2STR(&addr));
+    ESP_LOGI(TAG, "%s is %s", s_host, ip);
+    return true;
+}
+
+// HTTP to the queue; returns status code, body (PSRAM, caller frees) for 200
+static int http(const char *ip, const char *path, const char *post, char **body)
+{
+    char url[96], auth[48];
+    snprintf(url, sizeof(url), "http://%s:%d%s", ip, PORT, path);
+    snprintf(auth, sizeof(auth), "Bearer %s", mcp_token());
+    esp_http_client_config_t cfg = {.url = url, .timeout_ms = 4000,
+                                    .method = post ? HTTP_METHOD_POST : HTTP_METHOD_GET};
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    esp_http_client_set_header(c, "Authorization", auth);
+    if (post) esp_http_client_set_header(c, "Content-Type", "application/json");
+    int code = -1;
+    esp_err_t oe = esp_http_client_open(c, post ? strlen(post) : 0);
+    if (oe != ESP_OK) ESP_LOGW(TAG, "%s: connect failed (%s)", path, esp_err_to_name(oe));
+    if (oe == ESP_OK) {
+        if (post) esp_http_client_write(c, post, strlen(post));
+        int len = esp_http_client_fetch_headers(c);
+        code = esp_http_client_get_status_code(c);
+        if (len < 0 || code <= 0) {
+            ESP_LOGW(TAG, "%s: no reply (headers %d, status %d)", path, len, code);
+            code = -1;  // the Mac may have answered: treated like a lost connection
+        }
+        if (body && code == 200) {
+            int cap = len > 0 ? len : 4096;
+            if (cap > 8192) cap = 8192;
+            char *b = heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM);
+            int got = 0, r;
+            while (b && got < cap && (r = esp_http_client_read(c, b + got, cap - got)) > 0) got += r;
+            if (b) b[got] = 0;
+            *body = b;
+        }
+    }
+    esp_http_client_cleanup(c);
+    return code;
+}
+
+// true when the Mac has the answer; 3 tries (Wi-Fi is at full power while asking)
+static bool answer(const char *ip, cJSON *a)
+{
+    char *s = cJSON_PrintUnformatted(a);
+    int code = -1;
+    for (int i = 0; i < 3 && code != 200 && code != 404; i++) {
+        if (i) vTaskDelay(pdMS_TO_TICKS(700));
+        code = http(ip, "/answer", s, NULL);
+        ESP_LOGI(TAG, "answer try %d: %d", i + 1, code);
+    }
+    free(s);
+    return code == 200;  // 404: the question expired on the Mac meanwhile
+}
+
+// one question from the queue; returns false when there is none / no queue
+static bool handle_one(const char *ip)
+{
+    char *body = NULL;
+    int code = http(ip, "/pending", NULL, &body);
+    if (code == 204) {
+        set_status("No waiting question");
+        return false;
+    }
+    if (code != 200 || !body) {
+        ESP_LOGW(TAG, "/pending: HTTP %d%s", code, code == 200 ? " (empty body)" : "");
+        set_status(code == 401 ? "Queue: wrong token" : "Queue not reachable");
+        free(body);
+        if (code < 0) s_cached_ip = 0;  // Mac's address may have changed
+        return false;
+    }
+    cJSON *q = cJSON_Parse(body);
+    free(body);
+    if (!q) return false;
+    const cJSON *id = cJSON_GetObjectItem(q, "id"), *type = cJSON_GetObjectItem(q, "type");
+    const cJSON *msg = cJSON_GetObjectItem(q, "message"), *btns = cJSON_GetObjectItem(q, "buttons");
+    const cJSON *to = cJSON_GetObjectItem(q, "timeout_s"), *ph = cJSON_GetObjectItem(q, "placeholder");
+    s_incoming = true;  // the background shows "message in" during the short wait below
+    min_check_time();  // the sign blinks a little before the question appears
+    int timeout = cJSON_IsNumber(to) ? to->valueint : 120;
+    if (timeout > 300) timeout = 300;  // the watch would stay awake for it
+    cJSON *a = cJSON_CreateObject();
+    cJSON_AddStringToObject(a, "id", cJSON_IsString(id) ? id->valuestring : "");
+    ui_ask_result_t r;
+    if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
+        static char text[512];
+        r = ui_ask_text(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsString(ph) ? ph->valuestring : "",
+                        timeout, text, sizeof(text));
+        if (r == UI_ASK_OK) cJSON_AddStringToObject(a, "text", text);
+    } else {
+        const char *caps[UI_ASK_MAX_BUTTONS];
+        int n = 0;
+        const cJSON *b;
+        cJSON_ArrayForEach(b, btns) if (n < UI_ASK_MAX_BUTTONS && cJSON_IsString(b)) caps[n++] = b->valuestring;
+        if (!n) { caps[0] = "OK"; n = 1; }
+        int idx = -1;
+        r = ui_ask_choice(cJSON_IsString(msg) ? msg->valuestring : "", caps, n, timeout, &idx);
+        if (r == UI_ASK_OK) cJSON_AddNumberToObject(a, "index", idx);
+    }
+    s_incoming = false;
+    if (r == UI_ASK_CANCELLED) cJSON_AddBoolToObject(a, "cancelled", true);
+    bool sent = false;
+    if (r == UI_ASK_OK || r == UI_ASK_CANCELLED) {
+        sent = answer(ip, a);
+        if (sent) s_replied = true;
+        set_status(sent ? "Answered" : "Answer not delivered (asked again next time)");
+    } else {
+        set_status(r == UI_ASK_TIMEOUT ? "Question timed out on the watch" : "Watch busy");
+    }
+    cJSON_Delete(a);
+    cJSON_Delete(q);
+    return sent;  // delivered: look for the next one
+}
+
+static bool check_once_inner(void);
+
+// let the checking phase last MIN_CHECK_MS, so the blinking MCP sign is seen
+static void min_check_time(void)
+{
+    if (s_silent) return;
+    int64_t left_ms = MIN_CHECK_MS - (esp_timer_get_time() - s_check_start) / 1000;
+    if (left_ms > 0) vTaskDelay(pdMS_TO_TICKS(left_ms));
+}
+
+static bool check_once(void)
+{
+    s_check_start = esp_timer_get_time();
+    // Settings > System Sounds: Morse while looking for messages; on a timed (silent)
+    // wake-up only with "Morse on timed checks" (off by default)
+    if (!s_silent || settings_get_i32("snd_morse_t", 0)) alert_morse_async("CQ");
+    // full Wi-Fi power for the whole round: in power save the reply to /pending could
+    // be lost right after connecting, and the retry fetched the question a second time
+    wifi_mgr_set_performance(true);
+    s_replied = false;
+    s_checking = true;
+    bool r = check_once_inner();
+    if (!s_replied && !s_silent) min_check_time();  // also when there was no question
+    s_checking = false;
+    s_last_check = time(NULL);
+    return r;
+}
+
+static bool check_once_inner(void)
+{
+    char ip[20];
+    if (!resolve(ip, sizeof(ip), false)) {
+        set_status("Mac not found (mDNS)");
+        ESP_LOGW(TAG, "Mac %s not found", s_host);
+        return false;
+    }
+    ESP_LOGI(TAG, "looking at the queue on %s", ip);
+    bool any = false;
+    while (handle_one(ip)) any = true;
+    if (s_cached_ip == 0 && resolve(ip, sizeof(ip), true)) {  // address changed: one more try
+        while (handle_one(ip)) any = true;
+    }
+    return any;
+}
+
+void queue_gate_wifi(void)
+{
+    if (s_gate_wifi) return;
+    s_gate_wifi = true;
+    if (settings_get_wifi() || auto_on()) wifi_mgr_set_enabled(true);
+    // mDNS must start before the connection completes: it hooks the "got IP" event
+    if (s_enabled && !s_mdns_started && mdns_init() == ESP_OK) {
+        mdns_hostname_set("amoled-saat");
+        s_mdns_started = true;
+    }
+}
+
+void queue_gate_mcp(void) { s_gate_mcp = true; }
+
+static bool timed_due(void);
+
+static void queue_task(void *arg)
+{
+    (void)arg;
+    int64_t boot = esp_timer_get_time();
+    int64_t start = 0;  // when the MCP gate opened
+    bool first = true;
+    while (true) {
+        int64_t up_ms = (esp_timer_get_time() - boot) / 1000;
+        if (!s_gate_wifi && up_ms > GATE_FALLBACK_MS) queue_gate_wifi();  // no watch face (display failed)
+        if (!s_gate_mcp && up_ms > GATE_FALLBACK_MS) s_gate_mcp = true;
+        if (!s_gate_mcp) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (!start) start = esp_timer_get_time();
+        if (timed_due() && !s_now && !s_round) {  // the timer ran out while the watch is awake
+            s_now_at = esp_timer_get_time();
+            s_busy = true;
+            wifi_mgr_set_enabled(true);
+            s_now = true;
+            ESP_LOGI(TAG, "timer due while awake: checking now");
+        }
+        wifi_mgr_status_t st;
+        wifi_mgr_get_status(&st);
+        if (s_now && st.state != WIFI_MGR_CONNECTED && esp_timer_get_time() - s_now_at > NOW_WIFI_WAIT_US) {
+            set_status("Wi-Fi did not connect");
+            s_now = false;
+            s_busy = false;
+        }
+        if ((auto_on() || s_now) && st.state == WIFI_MGR_CONNECTED) {
+            s_round = true;  // busy until the end of this round, also for a one-off check
+            s_now = false;
+            check_once();  // shows and answers every waiting question
+            if (!file_server_running()) wifi_mgr_set_performance(false);  // asking switched it to full power
+            if (!settings_get_wifi() && !file_server_running()) {
+                // Wi-Fi was on only for the messages: off again until the next wake-up
+                wifi_mgr_set_enabled(false);
+                ESP_LOGI(TAG, "messages checked, Wi-Fi off again");
+            }
+            if (s_busy) ESP_LOGI(TAG, "done after wake-up: sleep timer runs again");
+            s_busy = false;  // the whole job is done only now (answer sent, Wi-Fi off)
+            s_round = false;
+            first = false;
+            // next look after the chosen interval (a changed choice counts at once)
+            int64_t from = esp_timer_get_time();
+            while ((esp_timer_get_time() - from) / 60000000 < s_interval_min && !s_now && !timed_due())
+                vTaskDelay(pdMS_TO_TICKS(200));
+            // the interval is up. Wi-Fi was switched off after the last check (Settings has
+            // it off): switch it on again for this check, like "Check messages now" - the
+            // periodic check never ran before, it waited for a connection that never came
+            if (!s_now && auto_on() && !settings_get_wifi()) {
+                s_now_at = esp_timer_get_time();
+                s_busy = true;
+                wifi_mgr_set_enabled(true);
+                s_now = true;
+                ESP_LOGI(TAG, "interval up: Wi-Fi on for the message check");
+            }
+            continue;
+        }
+        if (first && !s_now && (!auto_on() || (esp_timer_get_time() - start) / 1000 > FIRST_WAIT_MS)) {
+            if (auto_on()) set_status("Wi-Fi did not connect");
+            s_busy = false;
+            first = false;
+        }
+        vTaskDelay(pdMS_TO_TICKS(300));
+    }
+}
+
+void queue_init(void)
+{
+    s_enabled = settings_get_flag("q_on");
+    s_interval_min = settings_get_i32("q_int", 1);
+    nvs_handle_t h;
+    size_t len = sizeof(s_host);
+    if (nvs_open("saat", NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_str(h, "q_host", s_host, &len);
+        nvs_close(h);
+    }
+    // Wi-Fi and the first look wait for the watch face (queue_gate_wifi / queue_gate_mcp)
+    xTaskCreate(queue_task, "queue", 6144, NULL, 3, NULL);
+}
+
+void queue_set_enabled(bool on)
+{
+    s_enabled = on;
+    settings_set_flag("q_on", on);
+    if (on) {
+        s_gate_wifi = false;  // switched on from the menu: start now
+        queue_gate_wifi();
+        s_gate_mcp = true;
+    }
+}
+
+bool queue_enabled(void) { return s_enabled; }
+// a one-off check (button, timed wake) clears s_now when it starts: s_round keeps it busy
+bool queue_busy(void) { return (auto_on() || s_now || s_round) && s_busy; }
+
+void queue_suppress_auto(bool on) { s_suppress = on; }
+bool queue_incoming(void) { return s_incoming; }
+
+void queue_timer_restart(void) { s_last_check = time(NULL); }
+
+// "Set timer" schedule: a check is due every interval counted from the last check (or
+// from pressing Set timer) - also while the watch is awake, whatever "Check on every
+// wake-up" says
+static bool timed_due(void)
+{
+    if (!queue_sleep_enabled() || !s_last_check) return false;
+    return time(NULL) >= s_last_check + (int64_t)queue_interval() * 60;
+}
+
+void queue_set_silent(bool on)
+{
+    s_silent = on;
+    if (on) {  // timed wake: one check now, whatever "Check on every wake-up" says
+        s_now_at = esp_timer_get_time();
+        s_busy = true;
+        s_now = true;
+    }
+}
+
+int queue_sleep_min(void) { return settings_get_i32("dev_mode", 0) ? QUEUE_SLEEP_MIN_DEV : QUEUE_SLEEP_MIN; }
+bool queue_sleep_allowed(void) { return queue_interval() >= queue_sleep_min(); }
+
+void queue_dev_mode_off(void)
+{
+    if (!queue_sleep_allowed()) settings_set_i32("q_sleep", 0);
+}
+bool queue_sleep_enabled(void) { return queue_sleep_allowed() && settings_get_i32("q_sleep", 0); }
+void queue_set_sleep(bool on) { settings_set_i32("q_sleep", on && queue_sleep_allowed()); }
+
+int64_t queue_next_check_in(int64_t now)
+{
+    // independent of "Check on every wake-up": that one is only about the wake-ups
+    // the user makes (wrist / BOOT); this is the timed check while sleeping
+    if (!queue_sleep_enabled()) return -1;
+    int64_t next = (s_last_check ? s_last_check : now) + (int64_t)queue_interval() * 60;
+    return next - now < 60 ? 60 : next - now;
+}
+
+void queue_check_now(void)
+{
+    s_now_at = esp_timer_get_time();
+    s_busy = true;  // keep the watch awake until this check is done
+    s_gate_wifi = s_gate_mcp = true;
+    wifi_mgr_set_enabled(true);  // switched off again after the check if Settings has it off
+    set_status("checking now...");
+    s_now = true;
+}
+// talking to the queue now (not while a question is open)
+bool queue_checking(void) { return (s_enabled || s_checking) && s_checking && !ui_ask_active() && !s_replied; }
+// answer sent, round still finishing (looking for a next question, Wi-Fi going off)
+bool queue_replied(void) { return s_checking && s_replied && !ui_ask_active(); }
+const char *queue_host(void) { return s_host; }
+const char *queue_status(void) { return s_status; }
+
+void queue_set_interval(int minutes)
+{
+    s_interval_min = minutes < 1 ? 1 : minutes;
+    settings_set_i32("q_int", s_interval_min);
+    if (s_interval_min < queue_sleep_min()) settings_set_i32("q_sleep", 0);  // only with 15 min or more (1 in Developer mode)
+}
+
+int queue_interval(void) { return settings_get_i32("q_int", 1); }  // also before queue_init (menu build)
