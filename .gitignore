@@ -16,7 +16,7 @@ secrets.h
 main/secrets.h
 
 # Mac helpers: compiled binaries, Python cache
-mac/saat_dinle
+mac/watch_listen
 __pycache__/
 *.pyc
 

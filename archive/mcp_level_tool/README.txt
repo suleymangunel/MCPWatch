@@ -1,0 +1,1 @@
+Spirit level MCP tools (get_level, get_level_trend) - replaced by ask_choice/ask_text on 2026-11-19. The old mcp_server.c (the version after archive/home_guard) is not in git; level_service.c is here.

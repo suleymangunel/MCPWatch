@@ -6,10 +6,10 @@ watch looks at the queue whenever it wakes up (wrist raise / BOOT), shows the
 question and writes the answer back. Questions are kept in a file, so they
 survive a restart of this script.
 
-  saat_kuyruk.py serve          run the queue (the hook starts it when needed)
-  saat_kuyruk.py hook           Claude Code PermissionRequest hook (stdin -> stdout)
-  saat_kuyruk.py ask "msg" B1 [B2 ...]   ask from the shell, prints the button
-  saat_kuyruk.py status         list waiting questions
+  watch_queue.py serve          run the queue (the hook starts it when needed)
+  watch_queue.py hook           Claude Code PermissionRequest hook (stdin -> stdout)
+  watch_queue.py ask "msg" B1 [B2 ...]   ask from the shell, prints the button
+  watch_queue.py status         list waiting questions
 
 Discovery: the watch broadcasts "SAAT-KUYRUK?" to UDP 8766, we answer "SAAT-KUYRUK 8765".
 

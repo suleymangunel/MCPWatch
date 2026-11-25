@@ -6,4 +6,4 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 add_compile_options(-Wno-format)
 set(PROJECT_VER "1.00")
-project(amoled_saat)
+project(mcpwatch)

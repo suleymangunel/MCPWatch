@@ -1,7 +1,7 @@
-// saat_dinle: live listening to the watch microphone without a browser.
+// watch_listen: live listening to the watch microphone without a browser.
 // Built-in macOS only (Foundation + AVFoundation): nothing to install.
 //
-//   saat_dinle <watch-ip> <pin> [--gain 3] [--record file.wav]
+//   watch_listen <watch-ip> <pin> [--gain 3] [--record file.wav]
 //
 // Connects to ws://<ip>/ws/audio (HTTP Basic auth watch:<pin>), plays the 16 kHz
 // mono 16-bit PCM frames on the Mac's speaker, optionally also writes them to a WAV
@@ -12,7 +12,7 @@ import Foundation
 
 let args = CommandLine.arguments
 guard args.count >= 3 else {
-    FileHandle.standardError.write("usage: saat_dinle <watch-ip> <pin> [--gain 3] [--record file.wav]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: watch_listen <watch-ip> <pin> [--gain 3] [--record file.wav]\n".data(using: .utf8)!)
     exit(2)
 }
 let ip = args[1], pin = args[2]
