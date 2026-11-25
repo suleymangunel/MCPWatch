@@ -210,7 +210,10 @@ no settings (Wi-Fi is not affected).
 Cleanup (2026-11-25): with the watch migrated, the migration code (`settings.c`), the Mac helpers' copy of the
 legacy `~/.saat_*` files and the queue's reply to the legacy discovery query were removed.
 
-## 9. Next steps
+## 9. Maybe someday
+
+Ideas, not promises. Some of these will happen, some will quietly stay on this list forever,
+and the watch has no opinion either way. Please don't set an alarm for them.
 
 - [ ] LaunchAgent: start the queue server at login
 - [ ] Fix the tearing on the Level transition (remove shadows, pause updates during the transition)
