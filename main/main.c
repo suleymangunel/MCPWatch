@@ -1,7 +1,7 @@
 // amoled_saat - Waveshare ESP32-S3-Touch-AMOLED-2.06
 //
-// Sleep/wake comes from the shared wrist_wake library
-// (~/esp/kutuphaneler/wrist_wake): deep sleep with raise-to-wake.
+// Sleep/wake comes from the wrist_wake component
+// (components/wrist_wake): deep sleep with raise-to-wake.
 // This file only adds the board's display and the watch UI.
 #include <stdio.h>
 

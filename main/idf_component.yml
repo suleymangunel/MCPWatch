@@ -15,6 +15,4 @@ dependencies:
     version: "^2.0.0"
   espressif/cjson: "^1.7.19"
   espressif/mdns: "^1.8.0"
-  # shared library: deep sleep + raise-to-wake (~/esp/kutuphaneler/wrist_wake)
-  wrist_wake:
-    path: ../../../kutuphaneler/wrist_wake
+  # wrist_wake (deep sleep + raise-to-wake) lives in components/wrist_wake, found automatically

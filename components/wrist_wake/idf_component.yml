@@ -1,0 +1,8 @@
+version: "1.0.0"
+description: "Deep sleep + wake by wrist gesture (raise to wake) for ESP32-S3 watches with a QMI8658"
+targets:
+  - esp32s3
+dependencies:
+  idf: ">=5.3"
+  waveshare/qmi8658:
+    version: "2.0.1"
