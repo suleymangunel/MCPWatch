@@ -24,7 +24,7 @@ if let i = args.firstIndex(of: "--gain"), i + 1 < args.count, let g = Float(args
 
 let rate = 16000.0
 setvbuf(stdout, nil, _IOLBF, 0)
-func log(_ s: String) { print("[saat_dinle] \(s)") }
+func log(_ s: String) { print("[watch_listen] \(s)") }
 
 // ---------- playback ----------
 let engine = AVAudioEngine()

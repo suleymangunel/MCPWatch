@@ -31,7 +31,7 @@ static void token_store(bool fresh)
 {
     nvs_handle_t h;
     size_t len = sizeof(s_token);
-    if (nvs_open("saat", NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_open(SETTINGS_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     if (fresh || nvs_get_str(h, "mcp_tok", s_token, &len) != ESP_OK) {
         snprintf(s_token, sizeof(s_token), "%08lx%04lx", (unsigned long)esp_random(),
                  (unsigned long)(esp_random() & 0xffff));
@@ -262,8 +262,8 @@ typedef struct {
 static const tool_t TOOLS[] = {
     {"ask_choice", "Question + buttons",
      "{\"name\":\"ask_choice\",\"description\":\"Ask the user on their wrist watch: shows the message and 1-4 "
-     "buttons with the captions you give (e.g. [\\\"Evet\\\",\\\"Hay\\u0131r\\\"] or [\\\"Evet\\\",\\\"Hay\\u0131r\\\","
-     "\\\"\\u0130ptal\\\"]), vibrates, and waits until the user taps one. Returns the caption and index of the "
+     "buttons with the captions you give (e.g. [\\\"Yes\\\",\\\"No\\\"] or [\\\"Yes\\\",\\\"No\\\","
+     "\\\"Cancel\\\"]; write them in the user's language), vibrates, and waits until the user taps one. Returns the caption and index of the "
      "button pressed, or status timeout. Turkish letters are supported. Keep the message short (watch screen).\","
      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"question, "
      "a few short sentences\"},\"buttons\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,"
@@ -351,8 +351,8 @@ static cJSON *dispatch(const cJSON *req)
         cJSON_AddStringToObject(info, "name", "amoled-watch");
         cJSON_AddStringToObject(info, "version", FW_VERSION);
         cJSON_AddStringToObject(result, "instructions",
-                                "The user's ESP32-S3 wrist watch. Use it to ask them something when they are away from "
-                                "the computer: ask_choice for a decision with buttons, ask_text for a short written "
+                                "The user's ESP32-S3 wrist watch. Use it to ask the user something when they are away "
+                                "from the computer: ask_choice for a decision with buttons, ask_text for a short written "
                                 "answer. Each call waits until they answer on the watch (or times out). "
                                 "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
                                 "listening in a browser, silently.");
@@ -501,7 +501,7 @@ static void hook_message(const cJSON *in, char *msg, size_t len)
         if (str_of(ti, "description")) utf8_copy(b, sizeof(b), str_of(ti, "description"), 100);
     } else if (!strcmp(tool, "Edit") || !strcmp(tool, "MultiEdit") || !strcmp(tool, "Write") ||
                !strcmp(tool, "NotebookEdit")) {
-        what = !strcmp(tool, "Write") ? "Dosya yazılsın mı?" : "Dosya değiştirilsin mi?";
+        what = !strcmp(tool, "Write") ? "Write this file?" : "Edit this file?";
         const char *f = str_of(ti, "file_path") ? str_of(ti, "file_path") : str_of(ti, "notebook_path");
         if (f) utf8_copy(a, sizeof(a), base_name(f), 80);
     } else if (!strcmp(tool, "WebFetch")) {

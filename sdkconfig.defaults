@@ -1,5 +1,5 @@
 # This file was generated using idf.py save-defconfig. It can be edited manually.
-# amoled_saat - based on the Waveshare 02_lvgl_demo_v9 defaults
+# MCPWatch - based on the Waveshare 02_lvgl_demo_v9 defaults
 #
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

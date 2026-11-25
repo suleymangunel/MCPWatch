@@ -367,7 +367,7 @@ void queue_init(void)
     s_interval_min = settings_get_i32("q_int", 1);
     nvs_handle_t h;
     size_t len = sizeof(s_host);
-    if (nvs_open("saat", NVS_READONLY, &h) == ESP_OK) {
+    if (nvs_open(SETTINGS_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         nvs_get_str(h, "q_host", s_host, &len);
         nvs_close(h);
     }

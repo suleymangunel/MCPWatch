@@ -32,7 +32,8 @@ RTC_KEEP static bool s_sw_run;
 /* ---------- persistence ---------- */
 
 #ifndef TK_HOST_TEST
-static const char *NS = "saat";
+#include "settings.h"
+static const char *NS = SETTINGS_NVS_NS;
 
 static void save_blob(const char *key, const void *d, size_t n)
 {

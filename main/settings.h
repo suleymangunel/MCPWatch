@@ -4,7 +4,11 @@
 #include <stdint.h>
 #include "wrist_gesture.h"
 
-// Persistent user settings (NVS namespace "saat").
+// NVS namespace for all stored settings (MCP token, queue host, user settings, timers).
+// "saat" is a legacy name (Turkish for "watch"), kept so stored settings survive updates.
+#define SETTINGS_NVS_NS "saat"
+
+// Persistent user settings (NVS namespace SETTINGS_NVS_NS).
 void settings_load(void);
 
 wrist_gesture_t settings_get_gesture(void);

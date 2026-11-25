@@ -6,7 +6,7 @@
 #include "wrist_wake.h"
 
 static const char *TAG = "settings";
-static const char *NS = "saat";
+static const char *NS = SETTINGS_NVS_NS;
 
 static wrist_gesture_t s_gesture = WRIST_GESTURE_RAISE;
 static uint8_t s_brightness = 60;

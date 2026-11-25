@@ -1,64 +1,64 @@
-# MCPWatch — İlerleme Kaydı
+# MCPWatch — Progress Log
 
-Son güncelleme: 2026-11-25 · Firmware sürümü: `v1.00` (`main/version.h`)
+Last updated: 2026-11-25 · Firmware version: `v1.00` (`main/version.h`)
 
-## 1. Projenin amacı
+## 1. Project goal
 
-Waveshare **ESP32-S3-Touch-AMOLED-2.06** akıllı saat için özel firmware. Ana fikir **"Bilekteki onay"**:
-Claude (Claude Code / Claude Desktop), bir karar ya da kısa cevap gerektiğinde kullanıcıya bileğindeki
-saatten ulaşır. Saat, içinde çalışan bir **MCP (Model Context Protocol) sunucusu** ile Claude'a araç sunar;
-kullanıcı soruyu saatte görür, butonla ya da klavyeyle cevaplar.
+Custom firmware for the Waveshare **ESP32-S3-Touch-AMOLED-2.06** smart watch. The core idea is
+**"approval on the wrist"**: when Claude (Claude Code / Claude Desktop) needs a decision or a short answer,
+it reaches the user through the watch on their wrist. The watch runs an **MCP (Model Context Protocol) server**
+that offers tools to Claude; the user sees the question on the watch and answers with buttons or the keyboard.
 
-Proje aynı zamanda bir makale örneği olarak geliştiriliyor (diyagram: `~/Desktop/orin2/mcp_saat_diyagram.svg/.png`).
+The project is also being developed as an example for an article (diagram: `mcp_saat_diyagram.svg/.png`).
 
-Temel kısıt: **Mac'e hiçbir şey kurulmaz, her şey saatin içindedir.** Mac tarafındaki yardımcılar yalnızca
-macOS'un yerleşik araçlarını kullanır (Python standart kütüphanesi, Swift, caffeinate).
+Core constraint: **nothing gets installed on the Mac; everything lives in the watch.** The Mac-side helpers
+use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 
-### Sistemin temel bileşenleri
-1. **MCP sunucusu** (saatte) — `POST /mcp`, HTTP üzerinden JSON-RPC 2.0, `Authorization: Bearer <token>`.
-2. **Araçlar** — `ask_choice` (mesaj + 1–4 buton), `ask_text` (mesaj + Türkçe klavye),
-   `live_listen_start(minutes)` / `live_listen_stop` (mikrofonu sessizce aç/kapat).
-3. **Kullanıcı arayüzü** — soru ekranı, butonlar, klavye; titreşim, zil, mors sesi; kadran satırı ve kule animasyonu.
-4. **Kuyruk (Mac)** — `mac/saat_kuyruk.py`; saat uykudayken soruları bekletir.
-5. **İstemciler** — Claude Code (doğrudan HTTP MCP), Claude Desktop (`mac/saat_mcp_kopru.py` stdio köprüsü).
-6. **Ağ ve güvenlik** — internete açık olmayan ev Wi-Fi'ı, Bearer token, canlı dinleme ve dosyalar için PIN.
+### Core components of the system
+1. **MCP server** (on the watch) — `POST /mcp`, JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>`.
+2. **Tools** — `ask_choice` (message + 1–4 buttons), `ask_text` (message + Turkish keyboard),
+   `live_listen_start(minutes)` / `live_listen_stop` (switch the microphone on/off silently).
+3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
+4. **Queue (Mac)** — `mac/saat_kuyruk.py`; holds questions while the watch is asleep.
+5. **Clients** — Claude Code (direct HTTP MCP), Claude Desktop (`mac/saat_mcp_kopru.py` stdio bridge).
+6. **Network and security** — home Wi-Fi not exposed to the internet, Bearer token, PIN for live listening and files.
 
-## 2. Donanım ve pin ayarları
+## 2. Hardware and pin settings
 
-| Parça | Yonga | Not |
+| Part | Chip | Note |
 |---|---|---|
 | MCU | ESP32-S3, 16 MB flash (QIO), Octal PSRAM 80 MHz | 240 MHz |
-| Ekran | 410×502 AMOLED, CO5300 / SH8601 sürücü, QSPI | köşeler ~100 px yarıçaplı (ölçüldü) |
-| Dokunmatik | FT3168 (ft5x06 sürücüsü) | |
-| PMIC | AXP2101 | XPowersLib ile |
+| Display | 410×502 AMOLED, CO5300 / SH8601 driver, QSPI | corners ~100 px radius (measured) |
+| Touch | FT3168 (ft5x06 driver) | |
+| PMIC | AXP2101 | via XPowersLib |
 | RTC | PCF85063A | |
-| IMU | QMI8658 | bilek kaldırma, su terazisi |
-| Ses çıkışı | ES8311 codec + amfi | |
-| Mikrofon | ES7210 ADC | Walkie / canlı dinleme |
-| Titreşim motoru | NPN üzerinden | |
+| IMU | QMI8658 | wrist raise, spirit level |
+| Audio out | ES8311 codec + amplifier | |
+| Microphone | ES7210 ADC | Walkie / live listening |
+| Vibration motor | through an NPN transistor | |
 
-| İşlev | GPIO |
+| Function | GPIO |
 |---|---|
 | I2C SCL / SDA | 14 / 15 |
 | I2S MCLK / SCLK / LCLK | 16 / 41 / 45 |
 | I2S DOUT / DSIN | 40 / 42 |
-| Güç amfisi (PA) | 46 |
+| Power amplifier (PA) | 46 |
 | LCD CS / PCLK | 12 / 11 |
 | LCD DATA0–3 | 4, 5, 6, 7 |
 | LCD RST | 8 |
-| Dokunmatik RST / INT | 9 / 38 |
+| Touch RST / INT | 9 / 38 |
 | SD D0 / CMD / CLK | 3 / 1 / 2 |
-| Titreşim motoru | 18 (yüksek = açık) |
-| BOOT tuşu | 0 |
-| LCD arka ışık | yok (AMOLED, parlaklık komutla) |
+| Vibration motor | 18 (high = on) |
+| BOOT button | 0 |
+| LCD backlight | none (AMOLED, brightness by command) |
 
-**Bölümleme** (`partitions.csv`): `nvs` 0x9000 (24 KB), `phy_init` 4 KB, `factory` 8 MB, `storage` (FAT) 7 MB.
+**Partitions** (`partitions.csv`): `nvs` 0x9000 (24 KB), `phy_init` 4 KB, `factory` 8 MB, `storage` (FAT) 7 MB.
 
-Orijinal fabrika flash yedeği: `backup/orijinal_flash_32MB.bin` (depoda değil, `.gitignore`).
+Original factory flash backup: `backup/orijinal_flash_32MB.bin` (not in the repository, `.gitignore`).
 
-## 3. Kullanılan kütüphaneler ve sürümler
+## 3. Libraries and versions
 
-| Bileşen | Sürüm |
+| Component | Version |
 |---|---|
 | ESP-IDF | 6.1.0 |
 | LVGL (`lvgl/lvgl`) | 9.5.0 |
@@ -71,118 +71,118 @@ Orijinal fabrika flash yedeği: `backup/orijinal_flash_32MB.bin` (depoda değil,
 | `espressif/usb` | 1.6.1 |
 | `espressif/mdns` | 1.15.1 |
 | `espressif/cjson` | 1.7.19~2 |
-| `components/XPowersLib` | depoda yerel kopya (AXP2101) |
-| `components/wrist_wake` | 1.0.0 — kendi kütüphanemiz: derin uyku, bilek kaldırma, tuş/zamanlayıcı uyanması (`waveshare/qmi8658` 2.0.1'e bağlı). Host testleri: `components/wrist_wake/test/host/run_tests.sh` |
-| Font | TeX Gyre Adventor Bold (GUST lisansı, tam Türkçe) + Montserrat simge yedeği, LVGL Tiny TTF |
+| `components/XPowersLib` | local copy in the repository (AXP2101) |
+| `components/wrist_wake` | 1.0.0 — our own library: deep sleep, wrist raise, button/timer wake (depends on `waveshare/qmi8658` 2.0.1). Host tests: `components/wrist_wake/test/host/run_tests.sh` |
+| Font | TeX Gyre Adventor Bold (GUST licence, full Turkish) + Montserrat symbol fallback, LVGL Tiny TTF |
 
-Kesin sürümler `dependencies.lock` dosyasındadır.
+Exact versions are in `dependencies.lock`.
 
-Önemli `sdkconfig` seçenekleri: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_MALLOC=y` (LVGL PSRAM'de),
-`CONFIG_LV_USE_SNAPSHOT=y` (ekran görüntüsü), `CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y` (hızlı yeniden bağlanma),
-`CONFIG_HTTPD_WS_SUPPORT=y` (Walkie WebSocket), `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y`, NimBLE açık.
+Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_MALLOC=y` (LVGL in PSRAM),
+`CONFIG_LV_USE_SNAPSHOT=y` (screenshots), `CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y` (fast reconnect),
+`CONFIG_HTTPD_WS_SUPPORT=y` (Walkie WebSocket), `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y`, NimBLE on.
 
-## 4. Özellikler (bugünkü durum)
+## 4. Features (current state)
 
-- **Kadran "STATION LOG"** (`directives_face.c`): ad/değer sütunları; arka planda Wardenclyffe kulesi mavi
-  kopya çizimi (`face_bg565.c`, `face_bg_lit565.c`), üstünde durum güdümlü animasyon (`tower_anim.c`).
-- **Kule animasyonu** gerçek durumu gösterir:
-  - soru geldi → yıldırım, halkalar, kırmızı noktalar merdivenden iner
-  - cevap bekleniyor → kubbe kırmızı nabız atar
-  - cevap gitti → noktalar tırmanır, halkalar uçar
-  - kuyruk kontrolü → kıvılcımlar
-  - canlı dinleme → sürekli halka yayını
-  - gerçek bağlantı sorunu → karanlık kubbe, zayıf kıvılcım (NO LINK)
-  - boşta → 15 sn'de bir yayın halkası (saat başı çift), 3–7 sn'de kıvılcım, 20 sn'de mavi şarj,
-    tarama bandı (6 sn süpürme + 8 sn ara); 18:00–06:00 yıldızlar ve uzak şimşek
-- **Masaüstü uygulamaları**: Time (alarm, kronometre, geri sayım, hatırlatıcı; üstte SS:DD:ss), Info, Settings,
-  Files (SD + flash gezgini, BMP önizleme, PIN'li web dosya sunucusu), Walkie (saat mikrofonu → tarayıcı),
-  Level (mavi cam su terazisi), MCP.
-- **İkonlar**: ARGB8888 doğal renkli; yarı saydam cam daire + sol üst parlama; gölge yok.
-- **MCP menüsü**: Server, Connection, Tools, Recent calls, Check messages (aralık 1/3/5/10/15/30/60 dk),
+- **Watch face "STATION LOG"** (`directives_face.c`): name/value columns; a blueprint drawing of the Wardenclyffe
+  tower in the background (`face_bg565.c`, `face_bg_lit565.c`), with a state-driven animation on top (`tower_anim.c`).
+- **The tower animation** shows the real state:
+  - question arrived → lightning, rings, red dots run down the ladder
+  - awaiting a reply → the dome pulses red
+  - reply sent → the dots climb up, rings fly out
+  - checking the queue → sparks
+  - live listening → a steady stream of rings
+  - real connection problem → dark dome, weak sparks (NO LINK)
+  - idle → a beacon ring every 15 s (two on the hour), sparks every 3–7 s, a blue charge every 20 s,
+    a scan band (6 s sweep + 8 s rest); 18:00–06:00 stars and far-off sheet lightning
+- **Desktop apps**: Time (alarm, stopwatch, countdown, reminders; HH:MM:ss on top), Info, Settings,
+  Files (SD + flash browser, BMP preview, PIN-protected web file server), Walkie (watch microphone → browser),
+  Level (blue-glass spirit level), MCP.
+- **Icons**: natural-colour ARGB8888; translucent glass circle + top-left glare; no shadow.
+- **MCP menu**: Server, Connection, Tools, Recent calls, Check messages (interval 1/3/5/10/15/30/60 min),
   Check messages now, Sleep between checks, Set timer / Cancel timer, New token.
-- **Zamanlı sessiz uyanma**: derin uykudan zamanlayıcıyla karanlık ekranla uyanır, kuyruğa bakar,
-  mesaj yoksa hemen geri uyur (~5,6 sn uyanık, Wi-Fi ~4,1 sn).
-- **System Sounds**: ana ses, sistem sesleri, ekran görüntüsü sesi, MCP sesleri (kontrol sırasında mors "CQ",
-  mesaj gelince zil), zamanlı kontrollerde mors (varsayılan kapalı), Test.
-- **Ekran görüntüsü**: BOOT 2 sn basılı → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flaş + deklanşör sesi.
-- **Developer mode** (Settings): 15 dk altı zamanlı kontrollere izin verir.
-- **Mac yardımcıları** (`mac/`):
-  - `saat_kuyruk.py` — kuyruk sunucusu, HTTP 8765 (`/ask`, `/pending`, `/answer`), UDP 8766 keşif,
+- **Timed silent wake**: wakes from deep sleep on a timer with the screen dark, checks the queue,
+  and goes straight back to sleep if there is no message (~5.6 s awake, Wi-Fi in ~4.1 s).
+- **System Sounds**: master volume, system sounds, screenshot sound, MCP sounds (Morse "CQ" while checking,
+  a chime when a message arrives), Morse on timed checks (off by default), Test.
+- **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
+- **Developer mode** (Settings): allows timed checks below 15 min.
+- **Mac helpers** (`mac/`):
+  - `saat_kuyruk.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`), UDP 8766 discovery,
     token `~/.saat_kuyruk_token`, log `~/.saat_kuyruk.log`.
-  - `saat_mcp_kopru.py` — Claude Desktop için stdio↔HTTP köprüsü; saati ağda bulur, canlı sesi Mac'te çalar.
-  - `saat_dinle.swift` — canlı dinleme oynatıcısı: `saat_dinle <ip> <pin> [--gain 3] [--record f.wav]`
-    (derlemek için: `swiftc -O saat_dinle.swift -o saat_dinle`; ikili dosya depoda yok).
-- **Arşiv** (`arsiv/`): Rüzgar Yükseliyor teması (geri dönüş: `arsiv/tema_ruzgar_yukseliyor/README.md`),
-  Wardenclyffe arka plan üreteci, ev gözcüsü (Guard, CSI hareket algılama), MCP su terazisi servisi, cetvel.
+  - `saat_mcp_kopru.py` — stdio↔HTTP bridge for Claude Desktop; finds the watch on the network, plays live sound on the Mac.
+  - `saat_dinle.swift` — live listening player: `saat_dinle <ip> <pin> [--gain 3] [--record f.wav]`
+    (build: `swiftc -O saat_dinle.swift -o saat_dinle`; the binary is not in the repository).
+- **Archive** (`arsiv/`): The Wind Rises theme (switching back: `arsiv/tema_ruzgar_yukseliyor/README.md`),
+  the Wardenclyffe background generator, the home guard (Wi-Fi CSI motion detection), the MCP spirit-level service, a ruler.
 
-## 5. Alınan kararlar ve nedenleri
+## 5. Decisions and reasons
 
-| Karar | Neden |
+| Decision | Reason |
 |---|---|
-| MCP sunucusu saatin içinde, HTTP JSON-RPC | Mac'e kurulum yok; Claude Code doğrudan bağlanır |
-| Bearer token, saatte üretilir (NVS) | Ağdaki herhangi bir cihaz saati sorulamaz/dinleyemez; koda gömülü sır yok |
-| Wi-Fi bilgisi saatten girilir (NVS) | Depoda şifre yok; `secrets.h` gerekmiyor (`main/secrets.example.h` yalnızca şablon) |
-| Mac'te kuyruk sunucusu | Saat çoğu zaman derin uykuda; soru kaybolmasın diye bekletilir |
-| Mac keşfi UDP broadcast ile | Router mDNS'i iletmiyor |
-| Claude Desktop için yerel stdio köprüsü | Desktop özel bağlayıcıları 443'te herkese açık HTTPS istiyor; saati internete açmak istemedik |
-| Canlı dinleme onaysız, sessiz, ekran kapalı | Mikrofon arazide/ormanda kullanılabilir; ses ya da ışık hayvanları ürkütür |
-| Canlı dinleme Mac'te Swift ile çalınır | Tarayıcı şartı kalksın; kurulum gerektirmeyen yerleşik araç |
-| 15 dk altı zamanlı uyku yalnızca Developer mode'da | Sık uyanma pili tüketir; test için açık kapı |
-| Set timer butonu ile onay | Seçimler beklemede kalsın, ne zaman kurulduğu net olsun (toast + log) |
-| Kendiliğinden (alarm) uyanışta kuyruk kontrolü yok | Kullanıcı uyandırmadıysa gereksiz Wi-Fi/ses olmasın |
-| BMP ekran görüntüsü | Dönüştürme/sıkıştırma gerektirmez, saatte önizlemesi kolay |
-| Tek font TeX Gyre Adventor Bold | İstenen logo stiline (Avant Garde) en yakın, tam Türkçe karakter, açık lisans |
-| İkon dairelerinde gölge/glow yok | Bulanık gölge kaydırmada yırtılmaya yol açıyordu |
-| Arka plan LVGL alt katmanında sabit | Kaydırırken arka plan yerinde kalsın, ikonlar cam gibi üstünden geçsin |
-| STATION LOG / Wardenclyffe teması | Tesla'nın kablosuz iletim kulesi MCP konseptine uyuyor; animasyon gerçek durumu anlatıyor |
-| Eski tema silinmedi, arşivlendi | Geri dönme ihtimali |
-| File Server ve Walkie bağımsız | Biri açılınca diğeri açılmasın; kapalıyken çıkışta soru sorulmasın |
-| `wrist_wake` ayrı bileşen, depoda `components/` altında | Depo tek başına derlensin (2026-11-25'te `~/esp/kutuphaneler/`'den taşındı; yedek: `~/esp/kutuphaneler/wrist_wake.yedek_20261125`). İkinci bir proje isterse ayrı depo + submodule |
+| MCP server inside the watch, HTTP JSON-RPC | Nothing to install on the Mac; Claude Code connects directly |
+| Bearer token, generated on the watch (NVS) | No other device on the network can query or listen to the watch; no secret in the code |
+| Wi-Fi credentials entered on the watch (NVS) | No password in the repository; no `secrets.h` needed (`main/secrets.example.h` is only a template) |
+| Queue server on the Mac | The watch is in deep sleep most of the time; questions wait so they are not lost |
+| Mac discovery by UDP broadcast | The router does not forward mDNS |
+| Local stdio bridge for Claude Desktop | Desktop custom connectors require public HTTPS on port 443; we did not want to expose the watch to the internet |
+| Live listening without confirmation, silent, screen off | The microphone may be used outdoors / in a forest; sound or light would scare animals |
+| Live listening played on the Mac with Swift | No browser needed; a built-in tool that needs no install |
+| Timed sleep below 15 min only in Developer mode | Frequent wakes drain the battery; an open door for testing |
+| Confirmation with a Set timer button | Choices stay pending, and it is clear when the timer was set (toast + log) |
+| No queue check on a spontaneous (alarm) wake | No needless Wi-Fi/sound if the user did not wake the watch |
+| BMP screenshots | No conversion/compression needed, easy to preview on the watch |
+| A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
+| No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
+| Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
+| STATION LOG / Wardenclyffe theme | Tesla's wireless transmission tower fits the MCP concept; the animation tells the real state |
+| The old theme was archived, not deleted | We may want to switch back |
+| File Server and Walkie are independent | Turning one on does not turn the other on; no prompt on exit when it is off |
+| `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved from `~/esp/kutuphaneler/` on 2026-11-25; backup: `~/esp/kutuphaneler/wrist_wake.yedek_20261125`). If a second project needs it: separate repository + submodule |
 
-## 6. Çözülen önemli hatalar
+## 6. Important bugs fixed
 
-- **Wi-Fi init'te boot loop** — dahili RAM yetmiyordu → LVGL ve mbedTLS ayırmaları PSRAM'e (`lv_mem_psram.c`).
-- **LVGL `wait_for_flushing` kilitlenmesi** — esp_lcd SPI işlem sayacı thread-safe değil → panel komutları
-  (parlaklık, DISPON/OFF, SLPIN) yalnızca LVGL kilidi tutularak gönderiliyor.
-- **WebSocket el sıkışmasında handler çağrılmıyordu (IDF v6)** → `ws_pre/post_handshake_cb`.
-- **MCP isteği içinden `file_server_stop` sunucuyu kilitliyordu** → başlat/durdur ana döngüde.
-- **XPowersLib hatası** — `setChargerTerminationCurr()` REG 63 yerine REG 62'ye (şarj akımı) yazıyor →
-  REG 62/63 doğrudan yazılıyor (200 mA şarj, 25 mA bitiş). Pil yüzdesi voltajdan hesaplanıyor.
-- **Tuşa basmak hareket uyanması sayılıyordu** → `wrist_wake` jest kontrolünde tuşu da okuyor.
-- **Zamanlayıcıyla uyanınca ekran parlıyordu** — BSP init paneli açıyordu → `display_start(dark)` init'ten
-  hemen sonra parlaklık 0 + DISPOFF gönderiyor.
-- **Sessiz uyanışta mesaj çekilmeden uyuyordu** → `s_round` meşgul bayrağı; ilk beklemede `!s_now` koşulu.
-- **Mors sesi derin uykuyla kesiliyordu** → `alert_sys_busy()` bitene kadar bekleniyor.
-- **Deklanşör sesi duyulmuyordu** → amfi için 120 ms sessiz ısınma, daha uzun ses, daha yüksek seviye.
-- **Wi-Fi kapalıyken periyodik kontrol hiç çalışmıyordu** → aralık dolunca Wi-Fi açılıyor.
-- **"Check on every wake-up" kapalıyken zamanlı uyku başlamıyordu** → zamanlı kontroller bağımsız yapıldı.
-- **Kasıtlı Wi-Fi kapalıyken NO LINK görünüyordu** → yalnızca gerçek bağlantı sorununda.
-- **Walkie dosya sunucusu ayrılınca sessiz kaldı** (`/api/info` 503) → `/api/auth`.
-- **Göz kırpma yaması boştu** — üreteç onluk sayı yazıyor, ayrıştırıcı 0x bekliyordu.
-- **Ayarlar sayfası taşması** — `page()` içinde `pad_all`, `pad_bottom`'dan sonra gelip sıfırlıyordu.
-- **Depo tek başına derlenmiyordu** — `wrist_wake` depo dışındaydı → `components/wrist_wake`'e taşındı.
-- **Saat IP'si değişti (.108 → .109)** → `~/.claude.json` güncellendi; köprü IP'yi kendisi buluyor.
-- **Ekran görüntüsü** — `lv_obj_get_ext_draw_size` özel API → kaydırma snapshot boyutundan hesaplanıyor.
+- **Boot loop in Wi-Fi init** — internal RAM ran out → LVGL and mbedTLS allocations moved to PSRAM (`lv_mem_psram.c`).
+- **LVGL `wait_for_flushing` deadlock** — the esp_lcd SPI transaction counter is not thread-safe → panel commands
+  (brightness, DISPON/OFF, SLPIN) are sent only while holding the LVGL lock.
+- **The handler was not called during the WebSocket handshake (IDF v6)** → `ws_pre/post_handshake_cb`.
+- **Calling `file_server_stop` from inside an MCP request locked up the server** → start/stop in the main loop.
+- **XPowersLib bug** — `setChargerTerminationCurr()` writes to REG 62 (charge current) instead of REG 63 →
+  REG 62/63 are written directly (200 mA charge, 25 mA termination). Battery percentage is computed from voltage.
+- **Pressing the button counted as a motion wake** → `wrist_wake` also reads the button during the gesture check.
+- **The screen flashed on a timer wake** — the BSP init turned the panel on → `display_start(dark)` sends
+  brightness 0 + DISPOFF right after init.
+- **A silent wake went back to sleep before fetching messages** → `s_round` busy flag; `!s_now` condition in the first wait.
+- **The Morse sound was cut off by deep sleep** → wait until `alert_sys_busy()` is done.
+- **The shutter sound was inaudible** → 120 ms of silence to warm up the amplifier, a longer sound, a higher level.
+- **The periodic check never ran with Wi-Fi off** → Wi-Fi is turned on when the interval is up.
+- **Timed sleep did not start with "Check on every wake-up" off** → timed checks made independent.
+- **NO LINK showed while Wi-Fi was off on purpose** → only on a real connection problem.
+- **Walkie went silent after the file server was split off** (`/api/info` 503) → `/api/auth`.
+- **The eye-blink patch was empty** — the generator writes decimal numbers, the parser expected 0x.
+- **Settings page overflow** — in `page()`, `pad_all` came after `pad_bottom` and reset it.
+- **The repository did not build on its own** — `wrist_wake` was outside the repository → moved to `components/wrist_wake`.
+- **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
+- **Screenshot** — `lv_obj_get_ext_draw_size` is a private API → the offset is computed from the snapshot size.
 
-## 7. Bilinen sorunlar
+## 7. Known issues
 
-- **Level ekranına geçişte yırtılma** (kısmi 50 satırlık tampon + pahalı gölgeler).
-- **Kaydırma parmağı takip etmiyor**; hareket bitince sayfa birden kayıyor.
-- **Mac uyuyunca kuyruk teslimatı duruyor** (`sleep 1`, `womp 0`); testlerde `caffeinate` kullanıldı.
-- **Kuyruk sunucusu Mac açılışında kendiliğinden başlamıyor.**
-- **Saat IP'si DHCP ile değişebiliyor** (son: 192.168.1.50); Claude Code yapılandırması sabit IP kullanıyor.
-- Pil kapasitesi ve tüketimi ölçülmedi.
-- Çift sallama jesti deneysel (FIFO + jiroskop gerekir).
+- **Tearing when switching to the Level screen** (partial 50-line buffer + expensive shadows).
+- **Scrolling does not follow the finger**; the page jumps once the gesture ends.
+- **Queue delivery stops while the Mac sleeps** (`sleep 1`, `womp 0`); `caffeinate` was used for tests.
+- **The queue server does not start by itself when the Mac logs in.**
+- **The watch IP can change via DHCP** (last: 192.168.1.50); the Claude Code configuration uses a fixed IP.
+- Battery capacity and consumption not measured.
+- The double-shake gesture is experimental (needs the FIFO + gyroscope).
 
-## 8. Sıradaki işler
+## 8. Next steps
 
-- [x] `wrist_wake`'i depoya dahil et (derlenebilir depo) — 2026-11-25
-- [ ] LaunchAgent: kuyruk sunucusu oturum açılışında başlasın
-- [ ] Level geçişindeki yırtılmayı düzelt (gölgeleri kaldır, geçişte güncellemeyi durdur)
-- [ ] Parmağı izleyen kaydırma (tileview)
-- [ ] Gece / arazi kırmızı modu
-- [ ] Router'da saat için DHCP rezervasyonu
-- [ ] Makale diyagramının İngilizce sürümü
-- [ ] Radar kadranına takvim (önce saatteki alarmlar, sonra Google Takvim)
-- [ ] ESP-NOW ile router'sız telsiz
-- [ ] Pil kapasitesi ve tüketim ölçümü
+- [x] Include `wrist_wake` in the repository (buildable repository) — 2026-11-25
+- [ ] LaunchAgent: start the queue server at login
+- [ ] Fix the tearing on the Level transition (remove shadows, pause updates during the transition)
+- [ ] Finger-following scrolling (tileview)
+- [ ] Night / field red mode
+- [ ] DHCP reservation for the watch on the router
+- [ ] English version of the article diagram
+- [ ] Calendar on the radar face (first the watch's own alarms, then Google Calendar)
+- [ ] Router-less walkie-talkie over ESP-NOW
+- [ ] Measure battery capacity and consumption

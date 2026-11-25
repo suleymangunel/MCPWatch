@@ -1,4 +1,4 @@
-// amoled_saat - Waveshare ESP32-S3-Touch-AMOLED-2.06
+// MCPWatch - Waveshare ESP32-S3-Touch-AMOLED-2.06
 //
 // Sleep/wake comes from the wrist_wake component
 // (components/wrist_wake): deep sleep with raise-to-wake.
@@ -37,7 +37,7 @@
 #include "ui.h"
 #include "wrist_wake.h"
 
-static const char *TAG = "saat";
+static const char *TAG = "watch";
 
 static char s_wake_info[160];
 static bool s_display_on;

@@ -46,7 +46,7 @@ LIVE_START_DESC = ("Switch the watch microphone on and play it live on this Mac'
 LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this Mac."
 
 INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). ask_choice / ask_text ask "
-                "them something on the watch and wait for the answer; live_listen_start / live_listen_stop "
+                "the user something on the watch and wait for the answer; live_listen_start / live_listen_stop "
                 "switch the watch microphone on/off; the sound plays on this Mac's speaker by itself (no "
                 "browser). The watch "
                 "must be awake with its MCP server on; otherwise calls answer that it is not reachable.")
@@ -57,7 +57,7 @@ watch_ip = None
 
 
 def log(msg):
-    print("[saat-bridge] " + msg, file=sys.stderr, flush=True)
+    print("[watch-bridge] " + msg, file=sys.stderr, flush=True)
 
 
 def send(obj):
@@ -218,7 +218,7 @@ def handle(msg):
         pv = (msg.get("params") or {}).get("protocolVersion", "2025-06-18")
         send({"jsonrpc": "2.0", "id": msg_id, "result": {
             "protocolVersion": pv, "capabilities": {"tools": {}},
-            "serverInfo": {"name": "saat-bridge", "version": "1.0"}, "instructions": INSTRUCTIONS}})
+            "serverInfo": {"name": "watch-bridge", "version": "1.0"}, "instructions": INSTRUCTIONS}})
         threading.Thread(target=find_watch, daemon=True).start()  # look for it meanwhile
         return
     if msg_id is None:  # notification: nothing to answer

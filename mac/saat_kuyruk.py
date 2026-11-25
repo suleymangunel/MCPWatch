@@ -156,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
             "id": uuid.uuid4().hex[:12],
             "type": "text" if req.get("type") == "text" else "choice",
             "message": str(req.get("message", ""))[:600],
-            "buttons": [str(b)[:24] for b in (req.get("buttons") or ["Evet", "Hayır"])][:4],
+            "buttons": [str(b)[:24] for b in (req.get("buttons") or ["Yes", "No"])][:4],
             "placeholder": str(req.get("placeholder", ""))[:60],
             "created": time.time(),
             "expires": time.time() + wait,
@@ -241,7 +241,7 @@ def permission_message(inp):
     if tool == "Bash":
         what, a, b = "Komut çalıştırılsın mı?", short(ti.get("command"), 160), short(ti.get("description"), 100)
     elif tool in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
-        what = "Dosya yazılsın mı?" if tool == "Write" else "Dosya değiştirilsin mi?"
+        what = "Write this file?" if tool == "Write" else "Edit this file?"
         a, b = os.path.basename(ti.get("file_path") or ti.get("notebook_path") or ""), ""
     elif tool == "WebFetch":
         what, a, b = "Web sayfası açılsın mı?", short(ti.get("url"), 120), ""
@@ -278,7 +278,7 @@ def main():
     elif cmd == "hook":
         hook()
     elif cmd == "ask":
-        msg, buttons = sys.argv[2], sys.argv[3:] or ["Evet", "Hayır"]
+        msg, buttons = sys.argv[2], sys.argv[3:] or ["Yes", "No"]
         print(json.dumps(post_ask({"type": "choice", "message": msg, "buttons": buttons, "timeout_s": 600}),
                          ensure_ascii=False))
     elif cmd == "status":
