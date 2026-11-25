@@ -9,7 +9,7 @@ Custom firmware for the Waveshare **ESP32-S3-Touch-AMOLED-2.06** smart watch. Th
 it reaches the user through the watch on their wrist. The watch runs an **MCP (Model Context Protocol) server**
 that offers tools to Claude; the user sees the question on the watch and answers with buttons or the keyboard.
 
-The project is also being developed as an example for an article (diagram: `mcp_saat_diyagram.svg/.png`).
+The project is also being developed as an example for an article (the article diagram is kept outside the repository).
 
 Core constraint: **nothing gets installed on the Mac; everything lives in the watch.** The Mac-side helpers
 use only macOS built-in tools (the Python standard library, Swift, caffeinate).
@@ -19,8 +19,8 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 2. **Tools** — `ask_choice` (message + 1–4 buttons), `ask_text` (message + Turkish keyboard),
    `live_listen_start(minutes)` / `live_listen_stop` (switch the microphone on/off silently).
 3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
-4. **Queue (Mac)** — `mac/saat_kuyruk.py`; holds questions while the watch is asleep.
-5. **Clients** — Claude Code (direct HTTP MCP), Claude Desktop (`mac/saat_mcp_kopru.py` stdio bridge).
+4. **Queue (Mac)** — `mac/watch_queue.py`; holds questions while the watch is asleep.
+5. **Clients** — Claude Code (direct HTTP MCP), Claude Desktop (`mac/watch_mcp_bridge.py` stdio bridge).
 6. **Network and security** — home Wi-Fi not exposed to the internet, Bearer token, PIN for live listening and files.
 
 ## 2. Hardware and pin settings
@@ -54,7 +54,7 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 
 **Partitions** (`partitions.csv`): `nvs` 0x9000 (24 KB), `phy_init` 4 KB, `factory` 8 MB, `storage` (FAT) 7 MB.
 
-Original factory flash backup: `backup/orijinal_flash_32MB.bin` (not in the repository, `.gitignore`).
+Original factory flash backup: a 32 MB dump in `backup/` (not in the repository, `.gitignore`).
 
 ## 3. Libraries and versions
 
@@ -107,13 +107,16 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
 - **Developer mode** (Settings): allows timed checks below 15 min.
 - **Mac helpers** (`mac/`):
-  - `saat_kuyruk.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`), UDP 8766 discovery,
-    token `~/.saat_kuyruk_token`, log `~/.saat_kuyruk.log`.
-  - `saat_mcp_kopru.py` — stdio↔HTTP bridge for Claude Desktop; finds the watch on the network, plays live sound on the Mac.
-  - `saat_dinle.swift` — live listening player: `saat_dinle <ip> <pin> [--gain 3] [--record f.wav]`
-    (build: `swiftc -O saat_dinle.swift -o saat_dinle`; the binary is not in the repository).
-- **Archive** (`arsiv/`): The Wind Rises theme (switching back: `arsiv/tema_ruzgar_yukseliyor/README.md`),
-  the Wardenclyffe background generator, the home guard (Wi-Fi CSI motion detection), the MCP spirit-level service, a ruler.
+  - `watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`), UDP 8766 discovery
+    (`MCPWATCH-QUEUE?`), token `~/.mcpwatch_token`, store `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
+    Usage: `watch_queue.py serve | ask "msg" B1 [B2 ...] | status`.
+  - `watch_mcp_bridge.py` — stdio↔HTTP bridge for Claude Desktop (server name `watch`); finds the watch on the
+    network (`~/.mcpwatch_ip`), caches the tool list (`~/.mcpwatch_tools.json`), plays live sound on the Mac.
+  - `watch_listen.swift` — live listening player: `watch_listen <ip> <pin> [--gain 3] [--record f.wav]`
+    (build: `swiftc -O watch_listen.swift -o watch_listen`; the binary is not in the repository).
+- **Archive** (`archive/`): The Wind Rises theme (`theme_wind_rises/`, switching back: its `README.md`),
+  the Wardenclyffe background generators (`theme_wardenclyffe_generators/`), the home guard (`home_guard/`,
+  Wi-Fi CSI motion detection), the MCP spirit-level service (`mcp_level_tool/`), a ruler (`ruler/`).
 
 ## 5. Decisions and reasons
 
@@ -137,7 +140,9 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | STATION LOG / Wardenclyffe theme | Tesla's wireless transmission tower fits the MCP concept; the animation tells the real state |
 | The old theme was archived, not deleted | We may want to switch back |
 | File Server and Walkie are independent | Turning one on does not turn the other on; no prompt on exit when it is off |
-| `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved from `~/esp/kutuphaneler/` on 2026-11-25; backup: `~/esp/kutuphaneler/wrist_wake.yedek_20261125`). If a second project needs it: separate repository + submodule |
+| English names everywhere (2026-11-25) | The project is published on GitHub / LinkedIn for an international audience |
+| NVS namespace kept as the legacy `"saat"` (`SETTINGS_NVS_NS` in `settings.h`) | Renaming it would lose the stored token and settings; no migration code needed |
+| `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved in from a shared folder outside the repository on 2026-11-25; a backup of the old copy is kept locally). If a second project needs it: separate repository + submodule |
 
 ## 6. Important bugs fixed
 
@@ -162,6 +167,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Settings page overflow** — in `page()`, `pad_all` came after `pad_bottom` and reset it.
 - **The repository did not build on its own** — `wrist_wake` was outside the repository → moved to `components/wrist_wake`.
 - **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
+- **Tests and docs used Turkish names** → files, folders, comments, messages and Mac helpers renamed to English (`git mv`, history kept); the Mac queue still answers the legacy discovery query.
 - **Screenshot** — `lv_obj_get_ext_draw_size` is a private API → the offset is computed from the snapshot size.
 
 ## 7. Known issues
@@ -174,7 +180,27 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - Battery capacity and consumption not measured.
 - The double-shake gesture is experimental (needs the FIFO + gyroscope).
 
-## 8. Next steps
+## 8. Renamed names (2026-11-25)
+
+| Old | New |
+|---|---|
+| `arsiv/` (`gozcu`, `mcp_su_terazisi`, `olcum`, `tema_ruzgar_yukseliyor`, `tema_wardenclyffe_uretec`) | `archive/` (`home_guard`, `mcp_level_tool`, `ruler`, `theme_wind_rises`, `theme_wardenclyffe_generators`) |
+| `mac/saat_kuyruk.py`, `saat_mcp_kopru.py`, `saat_dinle.swift` | `mac/watch_queue.py`, `watch_mcp_bridge.py`, `watch_listen.swift` |
+| `~/.saat_kuyruk_token`, `~/.saat_kuyruk.json/.log`, `~/.saat_mcp_ip`, `~/.saat_mcp_tools.json`, `~/.saat_dinle.log` | `~/.mcpwatch_token`, `~/.mcpwatch_queue.json/.log`, `~/.mcpwatch_ip`, `~/.mcpwatch_tools.json`, `~/.mcpwatch_listen.log` (copied on first use, old files kept) |
+| MCP server name `saat` (Claude Code, Claude Desktop) | `watch` (tools `mcp__watch__*`) |
+| UDP discovery `SAAT-KUYRUK?` | `MCPWATCH-QUEUE?` |
+| mDNS `amoled-saat`, BLE `AMOLED-Saat` | `mcpwatch`, `MCPWatch` |
+| `project(amoled_saat)` → `amoled_saat.bin` | `project(mcpwatch)` → `mcpwatch.bin` |
+
+Kept on purpose: the NVS namespace `"saat"` (stored settings), the Turkish letters of the on-watch keyboard
+(`ui_ask.c`, a feature), and the legacy discovery reply on the Mac (older firmware).
+
+Verified on the watch after flashing (2026-11-25): Wi-Fi reconnected and the stored token was accepted
+(settings kept), MCP initialize / tools/list and 401 on a wrong token, a question through the Mac queue
+(found via `MCPWATCH-QUEUE?`), a direct `ask_choice` from Claude Code, a question from Claude Desktop through
+`watch_mcp_bridge.py`, and live listening on the Mac with `watch_listen`.
+
+## 9. Next steps
 
 - [x] Include `wrist_wake` in the repository (buildable repository) — 2026-11-25
 - [ ] LaunchAgent: start the queue server at login
@@ -183,6 +209,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - [ ] Night / field red mode
 - [ ] DHCP reservation for the watch on the router
 - [ ] English version of the article diagram
+- [ ] Optionally rename the local project folder `amoled_saat` to `mcpwatch`
 - [ ] Calendar on the radar face (first the watch's own alarms, then Google Calendar)
 - [ ] Router-less walkie-talkie over ESP-NOW
 - [ ] Measure battery capacity and consumption
