@@ -220,6 +220,5 @@ legacy `~/.saat_*` files and the queue's reply to the legacy discovery query wer
 - [ ] DHCP reservation for the watch on the router
 - [x] English version of the article diagram (`docs/mcpwatch_diagram.svg/.png`, shown in the README) — 2026-11-25
 - [x] Rename the local project folder `amoled_saat` to `mcpwatch` — 2026-11-25
-- [ ] Calendar on the radar face (first the watch's own alarms, then Google Calendar)
 - [ ] Router-less walkie-talkie over ESP-NOW
 - [ ] Measure battery capacity and consumption

@@ -385,7 +385,7 @@ cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && 
   LaunchAgent is planned).
 - The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
 - Battery capacity and consumption have not been measured.
-- Planned: night/field red mode, a calendar on the watch face, a router-less walkie-talkie over ESP-NOW.
+- Planned: night/field red mode, a router-less walkie-talkie over ESP-NOW.
 
 See [`PROGRESS.md`](PROGRESS.md) for the full log: design decisions with their reasons, the bugs that were fixed
 and how.
