@@ -215,9 +215,9 @@ legacy `~/.saat_*` files and the queue's reply to the legacy discovery query wer
 Ideas, not promises. Some of these will happen, some will quietly stay on this list forever,
 and the watch has no opinion either way. Please don't set an alarm for them.
 
+- [ ] Router-less walkie-talkie over ESP-NOW
 - [ ] LaunchAgent: start the queue server at login
 - [ ] Fix the tearing on the Level transition (remove shadows, pause updates during the transition)
 - [ ] Finger-following scrolling (tileview)
 - [ ] Night / field red mode
-- [ ] Router-less walkie-talkie over ESP-NOW
 - [ ] Measure battery capacity and consumption
