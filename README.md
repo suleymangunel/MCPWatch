@@ -1,0 +1,402 @@
+<div class="sag">
+    <th><img alt="GitHub License" src="https://img.shields.io/github/license/suleymangunel/ePaperV2?style=plastic&label=License"></th>
+    <th><img alt="Static Badge" src="https://img.shields.io/badge/Type-Firmware-gold?style=plastic"></th>
+    <th><img alt="Static Badge" src="https://img.shields.io/badge/Language-C-red?style=plastic"></th>
+    <th><img alt="Static Badge" src="https://img.shields.io/badge/Platform-ESP32%2FS3-blue?style=plastic"></th>
+    <th><img alt="Static Badge" src="https://img.shields.io/badge/Framework-ESP%E2%94%80IDF-white?style=plastic"></th>
+    <th><img alt="Static Badge" src="https://img.shields.io/badge/OS-FreeRTOS-black?style=plastic"></th>
+</div>
+
+# MCPWatch
+
+**Approval on the wrist.** MCPWatch is firmware for the Waveshare **ESP32-S3-Touch-AMOLED-2.06** smart watch
+that runs a **Model Context Protocol (MCP) server on the watch itself**. When Claude (Claude Code or Claude
+Desktop) needs a decision or a short answer, it asks you on your wrist: the watch vibrates, shows the question,
+and you answer with a button or the on-screen keyboard.
+
+The watch can also lend its hardware to the computer: `live_listen_start` turns the watch microphone into a
+silent, remote live microphone that plays on the Mac.
+
+> Core rule of the project: **nothing gets installed on the computer.** Everything lives in the watch; the Mac
+> helpers use only built-in macOS tools (the Python standard library and Swift).
+
+---
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Features](#features)
+- [Hardware](#hardware)
+- [Repository layout](#repository-layout)
+- [Building and flashing](#building-and-flashing)
+- [First-time setup](#first-time-setup)
+- [MCP tools](#mcp-tools)
+- [The Mac helpers](#the-mac-helpers)
+- [Power and wake behaviour](#power-and-wake-behaviour)
+- [Security](#security)
+- [HTTP endpoints](#http-endpoints)
+- [Tests](#tests)
+- [Troubleshooting](#troubleshooting)
+- [Known issues and roadmap](#known-issues-and-roadmap)
+- [Third-party components and licences](#third-party-components-and-licences)
+
+---
+
+## How it works
+
+```
+                         home Wi-Fi (not exposed to the internet)
+ ┌──────────────┐  HTTP MCP (JSON-RPC, Bearer token)  ┌──────────────────────────────┐
+ │ Claude Code  │ ───────────────────────────────────►│            WATCH             │
+ └──────────────┘                                     │  ESP32-S3 · AMOLED · touch   │
+ ┌──────────────┐  stdio  ┌─────────────────────┐     │                              │
+ │Claude Desktop│ ──────► │ watch_mcp_bridge.py │ ───►│  1 MCP server   POST /mcp    │
+ └──────────────┘         │  (Mac, stdlib only) │     │  2 Tools        ask_choice   │
+                          └─────────────────────┘     │                 ask_text     │
+                                                      │                 live_listen_*│
+ ┌──────────────┐  POST /ask ┌─────────────────┐ poll │  3 UI           question     │
+ │ Claude / you │ ─────────► │ watch_queue.py  │◄─────│                 screen,      │
+ │ (shell, hook)│            │ (Mac queue)     │ GET  │                 vibration,   │
+ └──────────────┘            └─────────────────┘/pending                chime, Morse │
+                                                      └──────────────────────────────┘
+```
+
+There are two ways to reach the watch:
+
+1. **Directly (MCP).** Claude Code talks HTTP MCP to the watch. Claude Desktop starts the local stdio bridge
+   `mac/watch_mcp_bridge.py`, which forwards to the watch. The answer comes back immediately, as long as the watch
+   is awake and on Wi-Fi.
+2. **Through the queue.** The watch spends most of its time in deep sleep. `mac/watch_queue.py` keeps questions on
+   the Mac; the watch picks them up whenever it wakes (wrist raise, BOOT button, or a timed silent wake), shows
+   them and posts the answer back.
+
+The six building blocks of the system:
+
+| # | Component | Where |
+|---|---|---|
+| 1 | **MCP server** — JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>` | `main/mcp_server.c` |
+| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop` | `main/mcp_server.c` |
+| 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
+| 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
+| 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
+| 6 | **Network and security** — home Wi-Fi, Bearer token, PIN for listening and files | `main/file_server.c` |
+
+---
+
+## Features
+
+**MCP and messaging**
+- MCP server on the watch with four tools (see [MCP tools](#mcp-tools)).
+- Question screen with 1–4 buttons or an on-screen keyboard with full Turkish letters.
+- Optional Mac queue with UDP discovery (`MCPWATCH-QUEUE?` on port 8766), so questions reach a sleeping watch.
+- **Check messages** on every wake or on a timer (1/3/5/10/15/30/60 min), **Check messages now**, and
+  **Sleep between checks**: the watch wakes from deep sleep on a timer with the screen dark, checks the queue and
+  goes straight back to sleep (about 5.6 s awake).
+- Optional Claude Code permission prompts on the watch (`POST /hook/permission`: Allow / Deny / Ask in terminal).
+
+**Watch face "STATION LOG"**
+- A blueprint of Tesla's Wardenclyffe tower with an animation that shows the real state:
+  lightning when a question arrives, a red pulsing dome while it waits for you, charge climbing up and rings flying
+  out when the reply is sent, sparks while checking, a dark dome only on a real connection problem.
+- Idle life: a beacon ring every 15 s, flickering static sparks, a blue charge every 20 s, a slow scan band, and
+  stars with far-off sheet lightning between 18:00 and 06:00.
+
+**Apps**
+- **Time** — alarms, stopwatch, countdown, reminders.
+- **Files** — SD card and flash browser with BMP preview, and a PIN-protected web file server.
+- **Walkie** — the watch microphone in a browser or on the Mac.
+- **Level** — two-axis spirit level with calibration.
+- **Settings** — brightness, wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
+  system sounds, screenshot sound, MCP sounds), **Developer mode**.
+- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token).
+
+**Other**
+- Screenshot: hold BOOT for 2 s → 24-bit BMP in `/sdcard/screenshots/`, with a flash and a shutter sound.
+- One font everywhere (TeX Gyre Adventor Bold, also served to the web pages as `/font.otf`).
+- Deep sleep with raise-to-wake (`components/wrist_wake`).
+
+---
+
+## Hardware
+
+**Board:** [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm)
+
+| Part | Chip | Notes |
+|---|---|---|
+| MCU | ESP32-S3, 240 MHz | 16 MB flash (QIO), 8 MB Octal PSRAM at 80 MHz |
+| Display | 410×502 AMOLED, CO5300 / SH8601 driver, QSPI | rounded corners (~100 px radius) |
+| Touch | FT3168 (ft5x06 driver) | |
+| Power | AXP2101 PMIC | via XPowersLib |
+| RTC | PCF85063A | |
+| IMU | QMI8658 | wrist raise, spirit level |
+| Audio out | ES8311 codec + amplifier | |
+| Microphone | ES7210 ADC | |
+| Vibration motor | NPN-driven | |
+
+| Function | GPIO |
+|---|---|
+| I2C SCL / SDA | 14 / 15 |
+| I2S MCLK / SCLK / LCLK | 16 / 41 / 45 |
+| I2S DOUT / DSIN | 40 / 42 |
+| Power amplifier enable | 46 |
+| LCD CS / PCLK | 12 / 11 |
+| LCD DATA0–3 | 4, 5, 6, 7 |
+| LCD RST | 8 |
+| Touch RST / INT | 9 / 38 |
+| SD D0 / CMD / CLK | 3 / 1 / 2 |
+| Vibration motor | 18 (high = on) |
+| BOOT button | 0 |
+
+**Partition table** (`partitions.csv`): `nvs` 24 KB at 0x9000, `phy_init` 4 KB, `factory` app 8 MB,
+`storage` FAT 7 MB.
+
+---
+
+## Repository layout
+
+```
+mcpwatch/
+├── main/                     firmware (ESP-IDF component "main")
+│   ├── main.c                boot, wake handling, BOOT button, sleep scheduling
+│   ├── mcp_server.c          MCP server and tools
+│   ├── queue_client.c        Mac queue client, timed checks, UDP discovery
+│   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds)
+│   ├── directives_face.c     the "STATION LOG" watch face
+│   ├── tower_anim.c          state-driven Wardenclyffe animation
+│   ├── file_server.c         HTTP server: web files, Walkie, MCP endpoints
+│   ├── walkie.c, mic.c       microphone streaming (WebSocket)
+│   ├── alert.c, audio_hw.c   vibration, chime, Morse, shutter sound
+│   ├── wifi_mgr.c            Wi-Fi with fast reconnect
+│   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
+│   ├── screenshot.c          BOOT-hold screenshots to BMP
+│   ├── *_icon.c, *565.c      generated images (icons, backgrounds)
+│   ├── fonts/                TeX Gyre Adventor, Montserrat, JetBrains Mono + licences
+│   └── www/                  web pages (file manager, Walkie)
+├── components/
+│   ├── wrist_wake/           deep sleep + raise-to-wake library (own README, host tests)
+│   └── XPowersLib/           AXP2101 driver (MIT)
+├── mac/
+│   ├── watch_queue.py        question queue server + CLI
+│   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
+│   └── watch_listen.swift    live listening player
+├── test/                     host tests (timekeeper, level math)
+├── archive/                  retired themes and features (see the READMEs inside)
+├── PROGRESS.md               detailed progress log, decisions and fixed bugs
+├── partitions.csv
+└── sdkconfig.defaults
+```
+
+---
+
+## Building and flashing
+
+**Requirements:** [ESP-IDF v6.1](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/)
+(the component manager fetches LVGL 9.5 and the board support package on the first build).
+
+```bash
+git clone git@github.com:suleymangunel/MCPWatch.git mcpwatch
+cd mcpwatch
+. $IDF_PATH/export.sh          # or your ESP-IDF export script
+idf.py set-target esp32s3      # only on the first build
+idf.py build                   # output: build/mcpwatch.bin
+idf.py -p /dev/cu.usbmodem* flash monitor
+```
+
+> While the watch is in deep sleep its USB port disappears. Press **BOOT** to wake it before flashing.
+
+Key `sdkconfig.defaults` options: Octal PSRAM with LVGL allocations in PSRAM (`CONFIG_LV_USE_CUSTOM_MALLOC`),
+`CONFIG_LV_USE_SNAPSHOT` (screenshots), `CONFIG_LWIP_DHCP_RESTORE_LAST_IP` (fast reconnect),
+`CONFIG_HTTPD_WS_SUPPORT` (Walkie), `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP` (fast wake).
+
+Exact dependency versions are pinned in `dependencies.lock`.
+
+---
+
+## First-time setup
+
+### 1. Wi-Fi
+On the watch: **Settings → Wi-Fi**, pick your network and type the password. Credentials are stored on the watch
+(ESP-IDF NVS); there are **no secrets in the source code**. `main/secrets.example.h` is only an empty template.
+
+### 2. Turn on the MCP server
+On the watch: **MCP → Server** on. **MCP → Connection** shows the watch IP, the token and the exact command for
+Claude Code. A new token can be generated with **MCP → New token**.
+
+### 3. Claude Code
+```bash
+claude mcp add --transport http watch http://<watch-ip>/mcp \
+  --header "Authorization: Bearer <token>"
+```
+The tools then appear as `mcp__watch__ask_choice`, `mcp__watch__ask_text`, and so on. Ask Claude something like
+*"ask me on the watch whether to continue"*.
+
+### 4. Claude Desktop (optional)
+Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge
+instead. Save the token in `~/.mcpwatch_token` (one line, `chmod 600`) and add this to
+`~/Library/Application Support/Claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "watch": {
+      "command": "/usr/local/bin/python3",
+      "args": ["-I", "/path/to/mcpwatch/mac/watch_mcp_bridge.py"]
+    }
+  }
+}
+```
+
+Restart Claude Desktop. The bridge finds the watch on the local /24 network by itself, answers `initialize`
+even while the watch sleeps, and plays live listening on the Mac speaker.
+
+### 5. The queue (optional)
+```bash
+python3 mac/watch_queue.py serve      # keep running on the Mac
+```
+On the watch: **MCP → Check messages** on, and pick an interval. Optionally enable **Sleep between checks** and
+press **Set timer** (intervals below 15 min need **Settings → Developer mode**).
+
+---
+
+## MCP tools
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `ask_choice` | `message`, `buttons` (1–4 captions), `timeout_seconds` (5–600, default 120) | `{"status":"answered","button":"Yes","index":0}` or `timeout` |
+| `ask_text` | `message`, `placeholder`, `timeout_seconds` (5–600, default 300) | `{"status":"answered","text":"..."}`, `cancelled` or `timeout` |
+| `live_listen_start` | `minutes` (default 30, `0` = until stopped) | URL and PIN for the browser; the Mac bridge plays it directly |
+| `live_listen_stop` | — | microphone off |
+
+- A question waits at most 10 minutes for an answer (`timeout_seconds` up to 600).
+- Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be
+  used outdoors (for example, near wildlife). It stops by itself after `minutes`.
+
+Example request:
+
+```bash
+curl -s http://<watch-ip>/mcp \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
+       "params":{"name":"ask_choice","arguments":{"message":"Deploy now?","buttons":["Yes","No"]}}}'
+```
+
+---
+
+## The Mac helpers
+
+All three use only what ships with macOS: no `pip install`, no Homebrew packages.
+
+### `mac/watch_queue.py` — question queue
+```bash
+watch_queue.py serve                       # run the queue (HTTP 8765, UDP discovery 8766)
+watch_queue.py ask "Deploy now?" Yes No    # ask from the shell; prints the answer as JSON
+watch_queue.py status                      # list waiting questions
+watch_queue.py hook                        # Claude Code PermissionRequest hook (stdin -> stdout)
+```
+Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
+
+### `mac/watch_mcp_bridge.py` — Claude Desktop bridge
+stdio ↔ HTTP bridge. Remembers the last watch IP (`~/.mcpwatch_ip`) and caches the tool list
+(`~/.mcpwatch_tools.json`) so Claude Desktop connects even while the watch sleeps.
+
+### `mac/watch_listen.swift` — live listening player
+```bash
+swiftc -O mac/watch_listen.swift -o mac/watch_listen
+mac/watch_listen <watch-ip> <pin> [--gain 3] [--record out.wav]
+```
+Plays the watch microphone (WebSocket `/ws/audio`) through AVAudioEngine with a soft limiter, and can record a WAV.
+
+---
+
+## Power and wake behaviour
+
+| Wake reason | What happens |
+|---|---|
+| Wrist raise | IMU wake-on-motion, the gesture is checked with the screen off; rejected wakes go straight back to sleep |
+| BOOT button | Wakes immediately. A short press while awake goes to sleep; holding for 2 s takes a screenshot |
+| Timer (alarm / reminder) | Shows the alarm; no queue check, so a wake you did not cause stays quiet |
+| Timer (timed check) | Silent: the screen stays dark, the queue is checked, and the watch sleeps again if there is nothing |
+
+Fast reconnect keeps the BSSID, channel and last IP in RTC memory, so Wi-Fi is up about 4 s after a wake.
+The Level screen keeps the watch awake while it moves and falls back to the normal sleep timer after one
+minute of stillness.
+
+---
+
+## Security
+
+- The watch is meant for a **home network that is not exposed to the internet**.
+- Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`.
+- The web file server and live listening need a **PIN** shown on the watch; repeated wrong PINs are rate-limited.
+- No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
+- The Claude Desktop bridge runs locally and never opens a port.
+
+---
+
+## HTTP endpoints
+
+| Endpoint | Purpose | Auth |
+|---|---|---|
+| `POST /mcp` | MCP JSON-RPC | Bearer token |
+| `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token |
+| `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN cookie |
+| `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN |
+| `GET /api/auth` | PIN check for the Walkie page | PIN |
+| `GET /font.otf` | the UI font for the web pages | — |
+
+---
+
+## Tests
+
+```bash
+# wrist_wake gesture detection: synthetic cases + 19 labelled real recordings
+components/wrist_wake/test/host/run_tests.sh
+
+# timekeeper (alarms, reminders, countdown) on the host
+cd test && cc -DTK_HOST_TEST -I../main time_test.c ../main/timekeeper.c -o /tmp/tt && /tmp/tt
+
+# spirit level maths
+cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Claude says the watch is not reachable | The watch is asleep, Wi-Fi is off, or **MCP → Server** is off. Wake it, or use the queue. |
+| Claude Code cannot connect after a while | The watch IP changed (DHCP). Update the URL with `claude mcp add`, or reserve the IP on your router. The Desktop bridge finds the new IP by itself. |
+| The queue never delivers | The Mac is asleep, or `watch_queue.py serve` is not running. Check with `watch_queue.py status`. |
+| `401` from the watch | Wrong token: compare with **MCP → Connection**. |
+| Flashing fails, port busy or missing | Close serial monitors; press BOOT to wake the watch. |
+
+---
+
+## Known issues and roadmap
+
+- Tearing during the slide to the Level screen; scrolling does not follow the finger yet.
+- The Mac stops delivering queued questions while it sleeps; the queue server does not start at login yet (a
+  LaunchAgent is planned).
+- The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
+- Battery capacity and consumption have not been measured.
+- Planned: night/field red mode, a calendar on the watch face, a router-less walkie-talkie over ESP-NOW.
+
+See [`PROGRESS.md`](PROGRESS.md) for the full log: design decisions with their reasons, the bugs that were fixed
+and how.
+
+---
+
+## Third-party components and licences
+
+| Component | Licence |
+|---|---|
+| [ESP-IDF](https://github.com/espressif/esp-idf) | Apache-2.0 |
+| [LVGL](https://github.com/lvgl/lvgl) 9.5 | MIT |
+| Waveshare board support package and drivers | see the component manager packages |
+| [XPowersLib](https://github.com/lewisxhe/XPowersLib) (`components/XPowersLib`) | MIT |
+| TeX Gyre Adventor (`main/fonts`) | GUST Font License |
+| Montserrat, JetBrains Mono (`main/fonts`) | SIL Open Font License 1.1 |
+
+The Wardenclyffe tower background is generated from a blueprint-style drawing by
+`archive/theme_wardenclyffe_generators/tower_bg.py`.
