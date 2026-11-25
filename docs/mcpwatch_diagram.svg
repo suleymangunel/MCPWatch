@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#14304a" stroke-width="1"/>
+    </pattern>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#9fdcff"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#ff7a66"/>
+    </marker>
+    <style>
+      .t  { font-family: 'Avenir Next', 'Helvetica Neue', Helvetica, Arial, sans-serif; fill: #dff2ff; }
+      .h  { font-size: 26px; font-weight: 700; letter-spacing: 1px; }
+      .s  { font-size: 19px; fill: #9fdcff; }
+      .xs { font-size: 16px; fill: #7fb8de; }
+      .n  { font-size: 20px; font-weight: 700; fill: #07101c; }
+      .box { fill: #0b1a2a; stroke: #5e9fcc; stroke-width: 2.5; }
+      .inner { fill: #0e2236; stroke: #3a7aa8; stroke-width: 1.6; }
+      .num { fill: #9fdcff; }
+      .ln { stroke: #9fdcff; stroke-width: 2.5; fill: none; }
+      .red { stroke: #ff7a66; stroke-width: 2.5; fill: none; }
+      .dash { stroke-dasharray: 9 7; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#07101c"/>
+  <rect width="1600" height="900" fill="url(#grid)"/>
+
+  <!-- title -->
+  <text class="t" x="800" y="62" text-anchor="middle" style="font-size:34px;font-weight:700;letter-spacing:2px">APPROVAL ON THE WRIST — CORE COMPONENTS</text>
+  <text class="t s" x="800" y="96" text-anchor="middle">When Claude needs a decision or an answer, it reaches the user through the watch on their wrist (Model Context Protocol)</text>
+
+  <!-- 5. clients -->
+  <rect class="box" x="60" y="190" width="330" height="400" rx="18"/>
+  <circle class="num" cx="96" cy="226" r="20"/><text class="t n" x="96" y="233" text-anchor="middle">5</text>
+  <text class="t h" x="130" y="235">CLIENTS</text>
+  <rect class="inner" x="90" y="275" width="270" height="110" rx="12"/>
+  <text class="t" x="225" y="318" text-anchor="middle" style="font-size:23px;font-weight:700">Claude Code</text>
+  <text class="t xs" x="225" y="350" text-anchor="middle">direct HTTP MCP to the watch</text>
+  <rect class="inner" x="90" y="405" width="270" height="150" rx="12"/>
+  <text class="t" x="225" y="448" text-anchor="middle" style="font-size:23px;font-weight:700">Claude Desktop</text>
+  <text class="t xs" x="225" y="480" text-anchor="middle">local bridge (stdio → HTTP)</text>
+  <text class="t xs" x="225" y="506" text-anchor="middle">finds the watch on the network</text>
+  <text class="t xs" x="225" y="532" text-anchor="middle">plays live sound on the Mac</text>
+
+  <!-- 4. queue (Mac) -->
+  <rect class="box" x="520" y="520" width="380" height="200" rx="18"/>
+  <circle class="num" cx="556" cy="556" r="20"/><text class="t n" x="556" y="563" text-anchor="middle">4</text>
+  <text class="t h" x="590" y="565">QUEUE (MAC)</text>
+  <text class="t s" x="550" y="610">Holds questions while the watch sleeps</text>
+  <text class="t xs" x="550" y="642">• the watch fetches on wake, posts the answer</text>
+  <text class="t xs" x="550" y="668">• asleep: a silent check every 15–60 min</text>
+  <text class="t xs" x="550" y="694">• Python standard library, nothing to install</text>
+
+  <!-- watch -->
+  <rect class="box" x="1030" y="150" width="500" height="570" rx="26"/>
+  <text class="t h" x="1280" y="190" text-anchor="middle">WATCH (ESP32-S3, AMOLED)</text>
+  <!-- 1. MCP server -->
+  <rect class="inner" x="1060" y="215" width="440" height="135" rx="14"/>
+  <circle class="num" cx="1092" cy="247" r="18"/><text class="t n" x="1092" y="254" text-anchor="middle">1</text>
+  <text class="t" x="1122" y="256" style="font-size:23px;font-weight:700">MCP SERVER</text>
+  <text class="t xs" x="1092" y="290">inside the watch, JSON-RPC over HTTP</text>
+  <text class="t xs" x="1092" y="316">POST /mcp · offers the tools Claude calls</text>
+  <!-- 2. tools -->
+  <rect class="inner" x="1060" y="365" width="440" height="160" rx="14"/>
+  <circle class="num" cx="1092" cy="397" r="18"/><text class="t n" x="1092" y="404" text-anchor="middle">2</text>
+  <text class="t" x="1122" y="406" style="font-size:23px;font-weight:700">TOOLS</text>
+  <text class="t xs" x="1092" y="440">ask_choice — message + 1–4 buttons</text>
+  <text class="t xs" x="1092" y="466">ask_text — message + on-screen keyboard</text>
+  <text class="t xs" x="1092" y="492">live_listen_start / _stop — microphone, silently</text>
+  <!-- 3. UI -->
+  <rect class="inner" x="1060" y="540" width="440" height="160" rx="14"/>
+  <circle class="num" cx="1092" cy="572" r="18"/><text class="t n" x="1092" y="579" text-anchor="middle">3</text>
+  <text class="t" x="1122" y="581" style="font-size:23px;font-weight:700">USER INTERFACE</text>
+  <text class="t xs" x="1092" y="615">question screen · buttons · keyboard</text>
+  <text class="t xs" x="1092" y="641">vibration · chime · Morse sound</text>
+  <text class="t xs" x="1092" y="667">state: watch-face line + tower animation</text>
+
+  <!-- user -->
+  <circle cx="1280" cy="800" r="26" fill="none" stroke="#9fdcff" stroke-width="2.5"/>
+  <path d="M1240 860 Q1280 818 1320 860" fill="none" stroke="#9fdcff" stroke-width="2.5"/>
+  <text class="t s" x="1345" y="822">User (on the wrist)</text>
+  <path class="ln" d="M1280 720 V762" marker-end="url(#arr)" marker-start="url(#arr)"/>
+
+  <!-- arrows: direct MCP -->
+  <path class="ln" d="M390 290 H1030" marker-end="url(#arr)"/>
+  <text class="t s" x="710" y="270" text-anchor="middle">Direct MCP — instant (when the watch is awake)</text>
+  <path class="ln dash" d="M390 470 C 560 470, 820 420, 1030 400" marker-end="url(#arr)"/>
+  <text class="t xs" x="640" y="492" text-anchor="middle">Claude Desktop, through the bridge</text>
+  <!-- arrows: queue -->
+  <path class="red" d="M300 590 C 300 640, 420 620, 520 620" marker-end="url(#arrRed)"/>
+  <text class="t xs" x="330" y="660" style="fill:#ff9a88">leave the question<tspan x="330" dy="21">in the queue</tspan></text>
+  <path class="red" d="M1030 640 H900" marker-end="url(#arrRed)" marker-start="url(#arrRed)"/>
+  <text class="t xs" x="965" y="625" text-anchor="middle" style="fill:#ff9a88">poll / answer</text>
+
+  <!-- 6. network & security -->
+  <rect class="box" x="60" y="770" width="840" height="95" rx="16"/>
+  <circle class="num" cx="96" cy="805" r="20"/><text class="t n" x="96" y="812" text-anchor="middle">6</text>
+  <text class="t h" x="130" y="814">NETWORK AND SECURITY</text>
+  <text class="t xs" x="130" y="846">Home Wi-Fi (not exposed to the internet) · Bearer token · PIN for live listening and files</text>
+</svg>

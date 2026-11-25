@@ -45,6 +45,10 @@ silent, remote live microphone that plays on the Mac.
 
 ## How it works
 
+![MCPWatch core components](docs/mcpwatch_diagram.png)
+
+*Core components of the system ([SVG version](docs/mcpwatch_diagram.svg)).*
+
 ```
                          home Wi-Fi (not exposed to the internet)
  ┌──────────────┐  HTTP MCP (JSON-RPC, Bearer token)  ┌──────────────────────────────┐

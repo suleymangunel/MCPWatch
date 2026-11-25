@@ -9,7 +9,7 @@ Custom firmware for the Waveshare **ESP32-S3-Touch-AMOLED-2.06** smart watch. Th
 it reaches the user through the watch on their wrist. The watch runs an **MCP (Model Context Protocol) server**
 that offers tools to Claude; the user sees the question on the watch and answers with buttons or the keyboard.
 
-The project is also being developed as an example for an article (the article diagram is kept outside the repository).
+The project is also being developed as an example for an article (diagram: `docs/mcpwatch_diagram.png`).
 
 Core constraint: **nothing gets installed on the Mac; everything lives in the watch.** The Mac-side helpers
 use only macOS built-in tools (the Python standard library, Swift, caffeinate).
@@ -218,7 +218,7 @@ legacy `~/.saat_*` files and the queue's reply to the legacy discovery query wer
 - [ ] Finger-following scrolling (tileview)
 - [ ] Night / field red mode
 - [ ] DHCP reservation for the watch on the router
-- [ ] English version of the article diagram
+- [x] English version of the article diagram (`docs/mcpwatch_diagram.svg/.png`, shown in the README) — 2026-11-25
 - [x] Rename the local project folder `amoled_saat` to `mcpwatch` — 2026-11-25
 - [ ] Calendar on the radar face (first the watch's own alarms, then Google Calendar)
 - [ ] Router-less walkie-talkie over ESP-NOW
