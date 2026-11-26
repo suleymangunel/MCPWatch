@@ -118,8 +118,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
     network (`~/.mcpwatch_ip`), caches the tool list (`~/.mcpwatch_tools.json`), plays live sound on the Mac.
   - `watch_listen.swift` — live listening player: `watch_listen <ip> <pin> [--gain 3] [--record f.wav]`
     (build: `swiftc -O watch_listen.swift -o watch_listen`; the binary is not in the repository).
-- **Archive** (`archive/`): The Wind Rises theme (`theme_wind_rises/`, switching back: its `README.md`),
-  the Wardenclyffe background generators (`theme_wardenclyffe_generators/`), the home guard (`home_guard/`,
+- **Archive** (`archive/`): the Wardenclyffe background generators (`theme_wardenclyffe_generators/`), the home guard (`home_guard/`,
   Wi-Fi CSI motion detection), the MCP spirit-level service (`mcp_level_tool/`), a ruler (`ruler/`).
 
 ## 5. Decisions and reasons
@@ -143,7 +142,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
 | STATION LOG / Wardenclyffe theme | Tesla's wireless transmission tower fits the MCP concept; the animation tells the real state |
-| The old theme was archived, not deleted | We may want to switch back |
+| The old theme was removed from the repository (and its history) | It was a personal experiment; the Wardenclyffe theme is the only one |
 | File Server and Walkie are independent | Turning one on does not turn the other on; no prompt on exit when it is off |
 | English names everywhere (2026-11-25) | The project is published on GitHub / LinkedIn for an international audience |
 | NVS namespace `"mcpwatch"` (`SETTINGS_NVS_NS` in `settings.h`) | English names everywhere; a one-time migration (since removed from the code) kept the stored token, settings and alarms and erased the legacy `"saat"` namespace |
@@ -190,7 +189,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 
 | Old | New |
 |---|---|
-| `arsiv/` (`gozcu`, `mcp_su_terazisi`, `olcum`, `tema_ruzgar_yukseliyor`, `tema_wardenclyffe_uretec`) | `archive/` (`home_guard`, `mcp_level_tool`, `ruler`, `theme_wind_rises`, `theme_wardenclyffe_generators`) |
+| `arsiv/` (`gozcu`, `mcp_su_terazisi`, `olcum`, `tema_wardenclyffe_uretec`) | `archive/` (`home_guard`, `mcp_level_tool`, `ruler`, `theme_wardenclyffe_generators`) |
 | `mac/saat_kuyruk.py`, `saat_mcp_kopru.py`, `saat_dinle.swift` | `mac/watch_queue.py`, `watch_mcp_bridge.py`, `watch_listen.swift` |
 | `~/.saat_kuyruk_token`, `~/.saat_kuyruk.json/.log`, `~/.saat_mcp_ip`, `~/.saat_mcp_tools.json`, `~/.saat_dinle.log` | `~/.mcpwatch_token`, `~/.mcpwatch_queue.json/.log`, `~/.mcpwatch_ip`, `~/.mcpwatch_tools.json`, `~/.mcpwatch_listen.log` (copied over once on 2026-11-25) |
 | MCP server name `saat` (Claude Code, Claude Desktop) | `watch` (tools `mcp__watch__*`) |

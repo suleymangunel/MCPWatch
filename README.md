@@ -24,6 +24,7 @@ silent, remote live microphone that plays on the Mac.
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Features](#features)
 - [Hardware](#hardware)
@@ -40,6 +41,30 @@ silent, remote live microphone that plays on the Mac.
 - [Known issues and roadmap](#known-issues-and-roadmap)
 - [Third-party components and licences](#third-party-components-and-licences)
 - [License](#license)
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/watch_face.jpg" width="205" alt="Watch face: the station log"><br><sub>Watch face: the station log</sub></td>
+    <td align="center"><img src="docs/screenshots/desktop.jpg" width="205" alt="Desktop"><br><sub>Desktop</sub></td>
+    <td align="center"><img src="docs/screenshots/ask_choice.jpg" width="205" alt="ask_choice: a question with buttons"><br><sub><code>ask_choice</code>: a question with buttons</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/ask_text.jpg" width="205" alt="ask_text: Turkish keyboard"><br><sub><code>ask_text</code>: Turkish keyboard</sub></td>
+    <td align="center"><img src="docs/screenshots/mcp_menu.jpg" width="205" alt="MCP menu"><br><sub>MCP menu</sub></td>
+    <td align="center"><img src="docs/screenshots/mcp_tools.jpg" width="205" alt="MCP tools, each can be switched off"><br><sub>MCP tools, each can be switched off</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/level.jpg" width="205" alt="Level (spirit level)"><br><sub>Level (spirit level)</sub></td>
+    <td align="center"><img src="docs/screenshots/time.jpg" width="205" alt="Time: alarms, stopwatch, timer, reminders"><br><sub>Time: alarms, stopwatch, timer, reminders</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.jpg" width="205" alt="Settings"><br><sub>Settings</sub></td>
+  </tr>
+</table>
+
+*Taken with the watch's own `screenshot` MCP tool (410×502 JPEG, straight from the display memory).*
 
 ---
 
@@ -174,7 +199,7 @@ mcpwatch/
 │   ├── alert.c, audio_hw.c   vibration, chime, Morse, shutter sound
 │   ├── wifi_mgr.c            Wi-Fi with fast reconnect
 │   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
-│   ├── screenshot.c          BOOT-hold screenshots to BMP
+│   ├── screenshot.c          screen capture: BOOT-hold BMP on SD, MCP screenshot as JPEG
 │   ├── *_icon.c, *565.c      generated images (icons, backgrounds)
 │   ├── fonts/                TeX Gyre Adventor, Montserrat, JetBrains Mono + licences
 │   └── www/                  web pages (file manager, Walkie)
@@ -185,6 +210,7 @@ mcpwatch/
 │   ├── watch_queue.py        question queue server + CLI
 │   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
 │   └── watch_listen.swift    live listening player
+├── docs/                     diagram and screenshots
 ├── test/                     host tests (timekeeper, level math)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
@@ -283,6 +309,8 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
   used outdoors (for example, near wildlife). It stops by itself after `minutes`.
 - `screenshot` is silent too: no sound, no flash, nothing saved on the watch. It uses the same capture code as
   the BOOT-button screenshot (`main/screenshot.c`) and encodes it as JPEG (quality 80, about 25–50 KB, ~0.5 s).
+  The watch's HTTP server handles one request at a time, so while a direct `ask_choice` / `ask_text` call waits for
+  an answer, `screenshot` waits too. A question from the queue does not block it (the watch fetches those itself).
 
 Example request:
 

@@ -994,7 +994,7 @@ void ui_init(const char *wake_info, ui_sleep_cb_t on_sleep_now)
     lv_obj_t *bimg = lv_image_create(bl);
     lv_image_set_src(bimg, &face_bg);
     lv_obj_set_pos(bimg, 0, 0);
-    tower_anim_init(bl, sky_visible);  // the tower shows the message state (old theme: archive/theme_wind_rises)
+    tower_anim_init(bl, sky_visible);  // the tower shows the message state
     build_face();
     build_desktop();
     build_info();
