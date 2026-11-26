@@ -124,24 +124,26 @@ static const char *const kb_lower[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "ı", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
     "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ş", "i", "\n",
     "ğ", "ü", "z", "x", "c", "v", "b", "n", "m", "ö", "ç", ".", "\n",
-    SP, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
+    SP, LV_SYMBOL_NEW_LINE, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
 static const char *const kb_upper[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Ş", "İ", "\n",
     "Ğ", "Ü", "Z", "X", "C", "V", "B", "N", "M", "Ö", "Ç", ",", "\n",
-    SP, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
+    SP, LV_SYMBOL_NEW_LINE, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
 static const lv_buttonmatrix_ctrl_t kb_ctrl[] = {
     KB_FLAGS | 6, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), LV_BUTTONMATRIX_CTRL_CHECKED | 5,
     KB_FLAGS | 7, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
     K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1),
     GAP, KB_FLAGS | 4, LV_BUTTONMATRIX_CTRL_CHECKED | 4, 12, LV_BUTTONMATRIX_CTRL_CHECKED | 4, KB_FLAGS | 4, GAP};
 
-// the "1#" page: LVGL's symbol layout, with the same inset bottom row
+// the "1#" page: LVGL's symbol layout, with the same inset bottom row.
+// No "hide keyboard" key on any page: in LVGL it sends CANCEL, which closed the
+// question; a new-line key (↵) takes its place, so a question ends only by an answer or the timeout.
 static const char *const kb_spec[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
     "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
-    SP, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
+    SP, LV_SYMBOL_NEW_LINE, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
 static const lv_buttonmatrix_ctrl_t kb_spec_ctrl[] = {
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, LV_BUTTONMATRIX_CTRL_CHECKED | 2,
     KB_FLAGS | 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,

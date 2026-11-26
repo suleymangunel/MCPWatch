@@ -299,7 +299,7 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 | Tool | Arguments | Result |
 |---|---|---|
 | `ask_choice` | `message`, `buttons` (1–4 captions), `timeout_seconds` (5–600, default 120) | `{"status":"answered","button":"Yes","index":0}` or `timeout` |
-| `ask_text` | `message`, `placeholder`, `timeout_seconds` (5–600, default 300) | `{"status":"answered","text":"..."}`, `cancelled` or `timeout` |
+| `ask_text` | `message`, `placeholder`, `timeout_seconds` (5–600, default 300) | `{"status":"answered","text":"..."}` or `timeout` |
 | `live_listen_start` | `minutes` (default 30, `0` = until stopped) | URL and PIN for the browser; the Mac bridge plays it directly |
 | `live_listen_stop` | — | microphone off |
 | `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |

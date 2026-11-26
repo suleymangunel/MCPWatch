@@ -329,7 +329,7 @@ static const tool_t TOOLS[] = {
     {"ask_text", "Question + text answer",
      "{\"name\":\"ask_text\",\"description\":\"Ask the user on their wrist watch for a written answer: shows the "
      "message with an on-screen keyboard (Turkish letters), vibrates, and waits until the user sends the text. Returns "
-     "the text, or status cancelled / timeout. Typing on a watch is slow: ask for short answers.\",\"inputSchema\":{"
+     "the text (it may contain line breaks), or status timeout. Typing on a watch is slow: ask for short answers.\",\"inputSchema\":{"
      "\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"placeholder\":{\"type\":\"string\","
      "\"description\":\"grey hint in the empty text box\"},\"timeout_seconds\":{\"type\":\"integer\",\"description\":"
      "\"5-600, default 300\"}},\"required\":[\"message\"]}}",
