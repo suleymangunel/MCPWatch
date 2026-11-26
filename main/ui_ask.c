@@ -16,7 +16,7 @@
 
 static const char *TAG = "ask";
 
-static lv_font_t *s_f22, *s_f26, *s_f34;
+static lv_font_t *s_f16, *s_f20, *s_f22, *s_f26, *s_f34;
 static SemaphoreHandle_t s_busy, s_done;
 static volatile bool s_active;
 static volatile int s_choice;          // button index, -2 = cancelled
@@ -31,6 +31,8 @@ static bool init_once(void)
         s_done = xSemaphoreCreateBinary();
     }
     if (!s_f26) {  // display lock held by the caller
+        s_f16 = (lv_font_t *)glass_font(16);  // mode keys "ABC", "abc"
+        s_f20 = (lv_font_t *)glass_font(20);  // mode key "1#"
         s_f22 = (lv_font_t *)glass_font(22);  // the watch's typeface (Turkish letters included)
         s_f26 = (lv_font_t *)glass_font(26);
         s_f34 = (lv_font_t *)glass_font(34);  // header
@@ -113,22 +115,58 @@ static void on_kb(lv_event_t *e)
 
 // Turkish Q layout (lower / upper); the "1#" page is LVGL's default.
 #define KB_FLAGS LV_KEYBOARD_CTRL_BUTTON_FLAGS
-#define K(w) (LV_BUTTONMATRIX_CTRL_POPOVER | (w))
+#define K(w) (w)
+// The keyboard spans almost the whole width (the upper rows are far from the round
+// corners); only the bottom row is kept inside, by an invisible key at each end.
+#define SP " "
+#define GAP (LV_BUTTONMATRIX_CTRL_HIDDEN | 1)
 static const char *const kb_lower[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "ı", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
     "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ş", "i", "\n",
     "ğ", "ü", "z", "x", "c", "v", "b", "n", "m", "ö", "ç", ".", "\n",
-    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+    SP, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
 static const char *const kb_upper[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Ş", "İ", "\n",
     "Ğ", "Ü", "Z", "X", "C", "V", "B", "N", "M", "Ö", "Ç", ",", "\n",
-    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+    SP, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
 static const lv_buttonmatrix_ctrl_t kb_ctrl[] = {
-    KB_FLAGS | 5, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), LV_BUTTONMATRIX_CTRL_CHECKED | 6,
-    KB_FLAGS | 5, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
+    KB_FLAGS | 6, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), LV_BUTTONMATRIX_CTRL_CHECKED | 5,
+    KB_FLAGS | 7, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
     K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1), K(1),
-    KB_FLAGS | 2, LV_BUTTONMATRIX_CTRL_CHECKED | 2, 6, LV_BUTTONMATRIX_CTRL_CHECKED | 2, KB_FLAGS | 2};
+    GAP, KB_FLAGS | 4, LV_BUTTONMATRIX_CTRL_CHECKED | 4, 12, LV_BUTTONMATRIX_CTRL_CHECKED | 4, KB_FLAGS | 4, GAP};
+
+// the "1#" page: LVGL's symbol layout, with the same inset bottom row
+static const char *const kb_spec[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+    "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+    SP, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, SP, ""};
+static const lv_buttonmatrix_ctrl_t kb_spec_ctrl[] = {
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, LV_BUTTONMATRIX_CTRL_CHECKED | 2,
+    KB_FLAGS | 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    GAP, KB_FLAGS | 4, LV_BUTTONMATRIX_CTRL_CHECKED | 4, 12, LV_BUTTONMATRIX_CTRL_CHECKED | 4, KB_FLAGS | 4, GAP};
+
+// The mode keys' captions ("1#", "ABC", "abc") do not fit the 22 px font: draw them smaller.
+static void on_key_draw(lv_event_t *e)
+{
+    lv_draw_task_t *t = lv_event_get_draw_task(e);
+    lv_draw_label_dsc_t *d = lv_draw_task_get_label_dsc(t);
+    if (!d || d->base.part != LV_PART_ITEMS || !s_f16 || !s_f20) return;
+    const char *txt = lv_buttonmatrix_get_button_text(lv_event_get_current_target(e), d->base.id1);
+    if (!txt) return;
+    const lv_font_t *f = !strcmp(txt, "1#") ? s_f20 : (!strcmp(txt, "ABC") || !strcmp(txt, "abc")) ? s_f16 : NULL;
+    if (!f) return;
+    // the caption's box was sized and centred for the keyboard's font: centre the
+    // smaller text inside it (horizontally by alignment, vertically by an offset)
+    d->ofs_y += (lv_font_get_line_height(d->font) - lv_font_get_line_height(f)) / 2;
+    d->align = LV_TEXT_ALIGN_CENTER;
+    d->font = f;
+}
+
+#define KB_EDGE 6   // keyboard distance from the screen edge
+#define TEXT_IN 14  // question and text box: KB_EDGE + 14 = the usual 20 px
 
 static void buzz(void)
 {
@@ -221,11 +259,16 @@ ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int ti
     ui_screen_on();
     s_ov = overlay(message);
     lv_obj_set_style_pad_row(s_ov, 8, 0);
+    // wide keyboard: the screen keeps a 6 px edge, the text above stays 20 px in
+    lv_obj_set_style_pad_hor(s_ov, KB_EDGE, 0);
     lv_obj_t *msg = lv_obj_get_child(s_ov, 1);
+    lv_obj_set_width(msg, LV_PCT(100));
+    lv_obj_set_style_pad_hor(msg, TEXT_IN, 0);
     lv_obj_set_style_max_height(msg, 120, 0);
     lv_obj_add_flag(msg, LV_OBJ_FLAG_SCROLLABLE);
     s_ta = lv_textarea_create(s_ov);
-    lv_obj_set_size(s_ta, LV_PCT(100), 96);
+    lv_obj_set_size(s_ta, 410 - 2 * (KB_EDGE + TEXT_IN), 96);
+    lv_obj_set_style_margin_left(s_ta, TEXT_IN, 0);
     lv_obj_set_style_text_font(s_ta, s_f26, 0);
     lv_textarea_set_max_length(s_ta, sizeof(s_text) - 1);
     if (placeholder && placeholder[0]) lv_textarea_set_placeholder_text(s_ta, placeholder);
@@ -235,7 +278,12 @@ ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int ti
     lv_obj_set_style_text_font(kb, s_f22, 0);
     lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, kb_lower, kb_ctrl);
     lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, kb_upper, kb_ctrl);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, kb_spec, kb_spec_ctrl);
+    lv_obj_set_style_pad_left(kb, 0, 0);   // the theme's 30 px side inset is not needed here
+    lv_obj_set_style_pad_right(kb, 0, 0);
     lv_keyboard_set_textarea(kb, s_ta);
+    lv_obj_add_flag(kb, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
+    lv_obj_add_event_cb(kb, on_key_draw, LV_EVENT_DRAW_TASK_ADDED, NULL);
     lv_obj_add_event_cb(kb, on_kb, LV_EVENT_READY, NULL);
     lv_obj_add_event_cb(kb, on_kb, LV_EVENT_CANCEL, NULL);
     lv_display_trigger_activity(NULL);

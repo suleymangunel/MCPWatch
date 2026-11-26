@@ -174,6 +174,10 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
 - **Tests and docs used Turkish names** → files, folders, comments, messages and Mac helpers renamed to English (`git mv`, history kept).
 - **Screenshot** — `lv_obj_get_ext_draw_size` is a private API → the offset is computed from the snapshot size.
+- **Question keyboard (2026-11-26)** — the "1#" / "ABC" captions overflowed their keys: the theme's 30 px keyboard
+  inset came on top of the question screen's 20 px. The keyboard now spans the screen (6 px edge), only the bottom
+  row is kept away from the round corners (an invisible key at each end), the mode keys are wider and drawn in a
+  smaller font ("1#" 20 px, "ABC"/"abc" 16 px), centred in the box LVGL sized for the 22 px font. The "1#" page uses a copy of LVGL's symbol layout with the same bottom row.
 
 ## 7. Known issues
 
