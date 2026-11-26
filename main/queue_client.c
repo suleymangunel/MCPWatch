@@ -27,7 +27,7 @@
 static const char *TAG = "queue";
 
 #define PORT          8765
-#define DEFAULT_HOST  ""
+#define DEFAULT_HOST  ""      // Mac mDNS name; empty = find the queue by UDP broadcast only
 #define FIRST_WAIT_MS 12000   // after wake-up: up to 12 s for Wi-Fi + the first look
 #define MIN_CHECK_MS  3000    // the queue answers in ~0.1 s: keep the "checking" blink visible this long
 
@@ -103,14 +103,16 @@ static bool resolve(char *ip, size_t len, bool fresh)
     char *dot = strstr(name, ".local");
     if (dot) *dot = 0;
     esp_ip4_addr_t addr = {0};
-    esp_err_t e = mdns_query_a(name, 1500, &addr);
+    // no Mac name set (the default): skip mDNS, find the queue by broadcast only
+    esp_err_t e = name[0] ? mdns_query_a(name, 1500, &addr) : ESP_ERR_NOT_FOUND;
     if ((e != ESP_OK || !addr.addr) && discover(&addr)) {
         e = ESP_OK;
         ESP_LOGI(TAG, "queue found by broadcast");
     }
     if (e != ESP_OK || !addr.addr) {
         int32_t last = settings_get_i32("q_ip", 0);
-        ESP_LOGW(TAG, "mDNS %s: %s%s", name, esp_err_to_name(e), last ? ", using the last known address" : "");
+        ESP_LOGW(TAG, "queue %s: %s%s", name[0] ? name : "(broadcast)", esp_err_to_name(e),
+                 last ? ", using the last known address" : "");
         if (!last) return false;
         addr.addr = (uint32_t)last;
         snprintf(ip, len, IPSTR, IP2STR(&addr));
@@ -119,7 +121,7 @@ static bool resolve(char *ip, size_t len, bool fresh)
     s_cached_ip = addr.addr;
     settings_set_i32("q_ip", (int32_t)addr.addr);
     snprintf(ip, len, IPSTR, IP2STR(&addr));
-    ESP_LOGI(TAG, "%s is %s", s_host, ip);
+    ESP_LOGI(TAG, "%s is %s", s_host[0] ? s_host : "queue", ip);
     return true;
 }
 
@@ -265,7 +267,7 @@ static bool check_once_inner(void)
     char ip[20];
     if (!resolve(ip, sizeof(ip), false)) {
         set_status("Mac not found (mDNS)");
-        ESP_LOGW(TAG, "Mac %s not found", s_host);
+        ESP_LOGW(TAG, "Mac %s not found", s_host[0] ? s_host : "(broadcast)");
         return false;
     }
     ESP_LOGI(TAG, "looking at the queue on %s", ip);

@@ -63,7 +63,7 @@ static void refresh(void)
                           (int)strlen(tok), w.ip[0] ? w.ip : "<ip>");
     if (queue_enabled()) lv_obj_add_state(s_q_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_q_sw, LV_STATE_CHECKED);
-    lv_label_set_text_fmt(s_q_lbl, "Mac: %s:8765\nLast check: %s", queue_host(), queue_status());
+    lv_label_set_text_fmt(s_q_lbl, "Mac: %s:8765\nLast check: %s", queue_host()[0] ? queue_host() : "auto", queue_status());
     if (s_q_slp) sync_sleep();
     mcp_call_t c[12];
     int n = mcp_recent(c, 12);
