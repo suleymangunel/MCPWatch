@@ -106,6 +106,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   and goes straight back to sleep if there is no message (~5.6 s awake, Wi-Fi in ~4.1 s).
 - **System Sounds**: master volume, system sounds, screenshot sound, MCP sounds (Morse "CQ" while checking,
   a chime when a message arrives), Morse on timed checks (off by default), Test.
+- **Charge** (Settings): Normal (100 %), Limit (stops at 4.0 V, ~80 %, for battery life), Off (runs from USB);
+  stored in NVS and applied at boot; battery percentage computed from the voltage.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
   MCP `screenshot` tool (2026-11-26): the same capture (`screenshot_capture()`), JPEG in memory, sent to Claude;
   no sound, no flash, nothing saved.
@@ -137,6 +139,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Confirmation with a Set timer button | Choices stay pending, and it is clear when the timer was set (toast + log) |
 | No queue check on a spontaneous (alarm) wake | No needless Wi-Fi/sound if the user did not wake the watch |
 | BMP screenshots | No conversion/compression needed, easy to preview on the watch |
+| Charge modes Normal / Limit (4.0 V, ~80 %) / Off (Settings → Charge) | A lithium battery wears fastest when held full at 4.2 V; the watch often sits on USB. 4.0 V is about 80 % and restarts below ~3.9 V |
+| Battery percentage from the voltage, not the PMIC gauge | The gauge jumps to 100 % when the charger reports done, which with Limit happens at 4.0 V |
 | MCP screenshot as JPEG, silent and unsaved | MCP clients need PNG/JPEG (BMP is ~600 KB); one capture function for BOOT and MCP; the user asked for no sound, flash or file |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |

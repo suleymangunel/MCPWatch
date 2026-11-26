@@ -62,6 +62,11 @@ silent, remote live microphone that plays on the Mac.
     <td align="center"><img src="docs/screenshots/time.jpg" width="205" alt="Time: alarms, stopwatch, timer, reminders"><br><sub>Time: alarms, stopwatch, timer, reminders</sub></td>
     <td align="center"><img src="docs/screenshots/settings.jpg" width="205" alt="Settings"><br><sub>Settings</sub></td>
   </tr>
+  <tr>
+    <td></td>
+    <td align="center"><img src="docs/screenshots/charge.jpg" width="205" alt="Charge: Limit keeps the battery at about 80 %"><br><sub>Charge: Limit keeps the battery at about 80 %</sub></td>
+    <td></td>
+  </tr>
 </table>
 
 *Taken with the watch's own `screenshot` MCP tool (410×502 JPEG, straight from the display memory).*
@@ -137,8 +142,17 @@ The six building blocks of the system:
 - **Walkie** — the watch microphone in a browser or on the Mac.
 - **Level** — two-axis spirit level with calibration.
 - **Settings** — brightness, wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
-  system sounds, screenshot sound, MCP sounds), **Developer mode**.
+  system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
 - **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token).
+
+**Battery care: Settings → Charge**
+- **Normal (100 %)** — charges to full (4.2 V) on USB.
+- **Limit (~80 %)** — stops at 4.0 V. A lithium battery ages fastest when it is kept full at high voltage, so a
+  watch that often sits on USB is never held at 4.2 V; it stays between about 70 and 80 % (charging restarts
+  only below ~3.9 V). This is the setting that extends the battery's life.
+- **Off** — no charging: the watch runs from USB and the battery stays where it is (it will run down if forgotten).
+- The choice is stored on the watch and applied again at every boot. The percentage is computed from the battery
+  voltage, because the PMIC's own gauge jumps to 100 % when the charger stops at the limit.
 
 **Other**
 - Screenshot: hold BOOT for 2 s → 24-bit BMP in `/sdcard/screenshots/`, with a flash and a shutter sound.
@@ -361,6 +375,11 @@ Plays the watch microphone (WebSocket `/ws/audio`) through AVAudioEngine with a 
 Fast reconnect keeps the BSSID, channel and last IP in RTC memory, so Wi-Fi is up about 4 s after a wake.
 The Level screen keeps the watch awake while it moves and falls back to the normal sleep timer after one
 minute of stillness.
+
+With **MCP → Server** on, the watch never deep-sleeps (only the screen goes dark), so Claude can reach it at any
+time; switch the server off for the longest battery life. **Sleep between checks** stops its timed wake-ups when
+the battery is below 20 % and the watch is not on USB. For a watch that lives on a charger, **Settings → Charge →
+Limit** keeps the battery at about 80 % (see Features).
 
 ---
 
