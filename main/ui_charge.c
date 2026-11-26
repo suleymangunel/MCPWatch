@@ -55,7 +55,7 @@ static void refresh(void)
                      : !p.usb_present ? "on battery"
                      : mode() == POWER_CHARGE_OFF ? "USB, charging off"
                      : "USB, not charging (full / limit reached)";
-    lv_label_set_text_fmt(s_state, "%s %d %%   %u mV   (gauge %d %%)\n%s%s\nUSB %s\nCharger %s, stops at %u mV",
+    lv_label_set_text_fmt(s_state, "%s %d %%   %u mV\nPMIC gauge %d %%\n%s%s\nUSB %s\nCharger %s, stops at %u mV",
                           LV_SYMBOL_BATTERY_FULL, p.percent, (unsigned)p.battery_mv, p.gauge_percent, p.charging ? LV_SYMBOL_CHARGE " " : "", st,
                           p.usb_present ? "connected" : "not connected", p.charger_enabled ? "on" : "off",
                           (unsigned)p.charge_target_mv);
