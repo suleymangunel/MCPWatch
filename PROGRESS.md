@@ -174,6 +174,9 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
 - **Tests and docs used Turkish names** → files, folders, comments, messages and Mac helpers renamed to English (`git mv`, history kept).
 - **Screenshot** — `lv_obj_get_ext_draw_size` is a private API → the offset is computed from the snapshot size.
+- **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
+  drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
+  lock, and clears the panel memory to black before it is shown.
 - **Question keyboard (2026-11-26)** — the "1#" / "ABC" captions overflowed their keys: the theme's 30 px keyboard
   inset came on top of the question screen's 20 px. The keyboard now spans the screen (6 px edge), only the bottom
   row is kept away from the round corners (an invisible key at each end), the mode keys are wider and drawn in a

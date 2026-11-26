@@ -1,6 +1,7 @@
 #include "display.h"
 
 #include "esp_err.h"
+#include "esp_heap_caps.h"
 #include "esp_lcd_panel_ops.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
@@ -34,6 +35,23 @@ static void rounder_cb(lv_event_t *e)
 
 static void panel_cmd(uint8_t cmd);
 
+// After deep sleep the panel memory holds leftovers (mostly white) and the init
+// sequence switches the panel on at once: fill it with black first, so a wake-up
+// shows black until LVGL draws the first frame. Runs before LVGL owns the panel.
+static void panel_clear_black(void)
+{
+    const int lines = 16;  // even: the CO5300 wants even start rows
+    size_t n = BSP_LCD_H_RES * lines * 2;
+    uint8_t *buf = heap_caps_calloc(1, n, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!buf) return;
+    for (int y = 0; y < BSP_LCD_V_RES; y += lines) {
+        int y2 = y + lines > BSP_LCD_V_RES ? BSP_LCD_V_RES : y + lines;
+        esp_lcd_panel_draw_bitmap(s_panel, 0, y, BSP_LCD_H_RES, y2, buf);
+    }
+    panel_cmd(0x00);  // NOP: a command waits until the queued pixel transfers are done
+    free(buf);
+}
+
 lv_display_t *display_start(bool dark)
 {
     const lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
@@ -43,6 +61,9 @@ lv_display_t *display_start(bool dark)
         .max_transfer_sz = BSP_LCD_H_RES * BUF_LINES * 2,
     };
     ESP_ERROR_CHECK(bsp_display_new(&dcfg, &s_panel, &s_io));
+    panel_cmd(0x28);      // DISPOFF while the panel memory is cleared
+    panel_clear_black();
+    if (!dark) panel_cmd(0x29);  // DISPON: as before, the panel is on from here (now black)
     if (dark) {
         // the panel's init sequence sets full brightness and switches it on: dark at
         // once (no LVGL yet, so the commands need no lock) - a timed wake-up must not
@@ -63,7 +84,16 @@ lv_display_t *display_start(bool dark)
         .rotation = {.swap_xy = false, .mirror_x = false, .mirror_y = false},
         .flags = {.buff_dma = true, .swap_bytes = true},
     };
+    // LVGL's first, empty screen uses the light default theme (white) and is drawn
+    // at once, while ui_init() is still building the UI: make it black before the
+    // LVGL task can draw it (the lock is recursive, lvgl_port_add_disp takes it too)
+    lvgl_port_lock(0);
     lv_display_t *disp = lvgl_port_add_disp(&disp_cfg);
+    if (disp) {
+        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_COVER, 0);
+    }
+    lvgl_port_unlock();
     if (!disp) {
         ESP_LOGE(TAG, "lvgl_port_add_disp failed");
         return NULL;
