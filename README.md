@@ -404,9 +404,15 @@ and how.
 | [ESP-IDF](https://github.com/espressif/esp-idf) | Apache-2.0 |
 | [LVGL](https://github.com/lvgl/lvgl) 9.5 | MIT |
 | Waveshare board support package and drivers | see the component manager packages |
+| [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) (JPEG encoder, prebuilt library) | ESPRESSIF MIT (free for use on Espressif chips) |
 | [XPowersLib](https://github.com/lewisxhe/XPowersLib) (`components/XPowersLib`) | MIT |
 | TeX Gyre Adventor (`main/fonts`) | GUST Font License |
 | Montserrat, JetBrains Mono (`main/fonts`) | SIL Open Font License 1.1 |
+| MCP logo (`main/mcp_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | Public domain; trademark of its owner (Model Context Protocol) |
+| Claude logo (`main/claude_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | CC0; trademark of Anthropic |
+
+The logos are rasterised into small alpha-only bitmaps and identify the services the watch talks to; this project is
+not affiliated with or endorsed by Anthropic or the Model Context Protocol project.
 
 The Wardenclyffe tower background is generated from a blueprint-style drawing by
 `archive/theme_wardenclyffe_generators/tower_bg.py`.
