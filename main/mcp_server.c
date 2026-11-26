@@ -17,6 +17,7 @@
 #include "ui_walkie.h"
 #include "nvs.h"
 #include "power.h"
+#include "screenshot.h"
 #include "settings.h"
 #include "ui.h"
 #include "version.h"
@@ -254,6 +255,60 @@ static cJSON *tool_live_listen_stop(const cJSON *args)
     return json_result(o);
 }
 
+/* screenshot: what the watch screen shows now, as a JPEG image. Silent on purpose:
+ * no sound, no flash, nothing saved on the watch (the BOOT-button screenshot does those). */
+static char *base64(const uint8_t *src, size_t n)
+{
+    static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char *out = heap_caps_malloc((n + 2) / 3 * 4 + 1, MALLOC_CAP_SPIRAM);
+    if (!out) return NULL;
+    char *d = out;
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)src[i] << 16 | (i + 1 < n ? src[i + 1] << 8 : 0) | (i + 2 < n ? src[i + 2] : 0);
+        *d++ = T[v >> 18 & 63];
+        *d++ = T[v >> 12 & 63];
+        *d++ = i + 1 < n ? T[v >> 6 & 63] : '=';
+        *d++ = i + 2 < n ? T[v & 63] : '=';
+    }
+    *d = 0;
+    return out;
+}
+
+static cJSON *error_result(const char *text)
+{
+    cJSON *r = text_result(text);
+    cJSON_AddBoolToObject(r, "isError", true);
+    return r;
+}
+
+static cJSON *tool_screenshot(const cJSON *args)
+{
+    (void)args;
+    uint8_t *jpg;
+    size_t len;
+    if (!screenshot_jpeg(&jpg, &len)) return error_result("Could not take the screenshot (out of memory).");
+    char *b64 = base64(jpg, len);
+    free(jpg);
+    if (!b64) return error_result("Could not take the screenshot (out of memory).");
+    ESP_LOGI(TAG, "screenshot: %u bytes JPEG, stack left %u", (unsigned)len,
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
+
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    char note[64];
+    snprintf(note, sizeof(note), "Watch screen (410x502) at %02d:%02d:%02d.", tm.tm_hour, tm.tm_min, tm.tm_sec);
+
+    cJSON *r = text_result(note);
+    cJSON *img = cJSON_CreateObject();
+    cJSON_AddStringToObject(img, "type", "image");
+    cJSON_AddStringToObject(img, "mimeType", "image/jpeg");
+    cJSON_AddStringToObject(img, "data", b64);
+    free(b64);
+    cJSON_InsertItemInArray(cJSON_GetObjectItem(r, "content"), 0, img);  // picture first, then the note
+    return r;
+}
+
 typedef struct {
     const char *name, *title, *schema;
     cJSON *(*fn)(const cJSON *args);
@@ -291,6 +346,12 @@ static const tool_t TOOLS[] = {
      "{\"name\":\"live_listen_stop\",\"description\":\"Switch the watch microphone off (ends live listening).\","
      "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
      tool_live_listen_stop},
+    {"screenshot", "Screenshot",
+     "{\"name\":\"screenshot\",\"description\":\"See what the watch screen shows right now: returns a JPEG "
+     "picture of the display (410x502, including any message or dialog on top). Silent on purpose: no sound, no "
+     "flash, nothing saved on the watch. Works with the screen off too (it shows what would be drawn).\","
+     "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
+     tool_screenshot},
 };
 #define TOOL_N ((int)(sizeof(TOOLS) / sizeof(TOOLS[0])))
 
@@ -355,7 +416,8 @@ static cJSON *dispatch(const cJSON *req)
                                 "from the computer: ask_choice for a decision with buttons, ask_text for a short written "
                                 "answer. Each call waits until they answer on the watch (or times out). "
                                 "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
-                                "listening in a browser, silently.");
+                                "listening in a browser, silently. screenshot returns a picture of the watch screen, "
+                                "silently.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();
     } else if (!strcmp(m, "tools/list")) {

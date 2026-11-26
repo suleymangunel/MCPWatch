@@ -16,3 +16,5 @@ dependencies:
   espressif/cjson: "^1.7.19"
   espressif/mdns: "^1.8.0"
   # wrist_wake (deep sleep + raise-to-wake) lives in components/wrist_wake, found automatically
+  # software JPEG encoder for the MCP screenshot tool
+  espressif/esp_new_jpeg: "^1.0.0"

@@ -80,7 +80,7 @@ The six building blocks of the system:
 | # | Component | Where |
 |---|---|---|
 | 1 | **MCP server** — JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>` | `main/mcp_server.c` |
-| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop` | `main/mcp_server.c` |
+| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot` | `main/mcp_server.c` |
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
 | 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
@@ -117,6 +117,7 @@ The six building blocks of the system:
 
 **Other**
 - Screenshot: hold BOOT for 2 s → 24-bit BMP in `/sdcard/screenshots/`, with a flash and a shutter sound.
+  Claude can also look at the screen with the `screenshot` MCP tool (silent, nothing saved).
 - One font everywhere (TeX Gyre Adventor Bold, also served to the web pages as `/font.otf`).
 - Deep sleep with raise-to-wake (`components/wrist_wake`).
 
@@ -271,10 +272,13 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 | `ask_text` | `message`, `placeholder`, `timeout_seconds` (5–600, default 300) | `{"status":"answered","text":"..."}`, `cancelled` or `timeout` |
 | `live_listen_start` | `minutes` (default 30, `0` = until stopped) | URL and PIN for the browser; the Mac bridge plays it directly |
 | `live_listen_stop` | — | microphone off |
+| `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |
 
 - A question waits at most 10 minutes for an answer (`timeout_seconds` up to 600).
 - Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be
   used outdoors (for example, near wildlife). It stops by itself after `minutes`.
+- `screenshot` is silent too: no sound, no flash, nothing saved on the watch. It uses the same capture code as
+  the BOOT-button screenshot (`main/screenshot.c`) and encodes it as JPEG (quality 80, about 25–50 KB, ~0.5 s).
 
 Example request:
 

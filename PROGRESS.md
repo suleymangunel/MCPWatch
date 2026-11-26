@@ -17,7 +17,8 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 ### Core components of the system
 1. **MCP server** (on the watch) — `POST /mcp`, JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>`.
 2. **Tools** — `ask_choice` (message + 1–4 buttons), `ask_text` (message + Turkish keyboard),
-   `live_listen_start(minutes)` / `live_listen_stop` (switch the microphone on/off silently).
+   `live_listen_start(minutes)` / `live_listen_stop` (switch the microphone on/off silently),
+   `screenshot` (JPEG of the screen, silent, nothing saved).
 3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
 4. **Queue (Mac)** — `mac/watch_queue.py`; holds questions while the watch is asleep.
 5. **Clients** — Claude Code (direct HTTP MCP), Claude Desktop (`mac/watch_mcp_bridge.py` stdio bridge).
@@ -71,6 +72,7 @@ Original factory flash backup: a 32 MB dump in `backup/` (not in the repository,
 | `espressif/usb` | 1.6.1 |
 | `espressif/mdns` | 1.15.1 |
 | `espressif/cjson` | 1.7.19~2 |
+| `espressif/esp_new_jpeg` | 1.0.2 — JPEG encoder for the `screenshot` MCP tool |
 | `components/XPowersLib` | local copy in the repository (AXP2101) |
 | `components/wrist_wake` | 1.0.0 — our own library: deep sleep, wrist raise, button/timer wake (depends on `waveshare/qmi8658` 2.0.1). Host tests: `components/wrist_wake/test/host/run_tests.sh` |
 | Font | TeX Gyre Adventor Bold (GUST licence, full Turkish) + Montserrat symbol fallback, LVGL Tiny TTF |
@@ -105,6 +107,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **System Sounds**: master volume, system sounds, screenshot sound, MCP sounds (Morse "CQ" while checking,
   a chime when a message arrives), Morse on timed checks (off by default), Test.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
+  MCP `screenshot` tool (2026-11-26): the same capture (`screenshot_capture()`), JPEG in memory, sent to Claude;
+  no sound, no flash, nothing saved.
 - **Developer mode** (Settings): allows timed checks below 15 min.
 - **Mac helpers** (`mac/`):
   - `watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`), UDP 8766 discovery
@@ -134,6 +138,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Confirmation with a Set timer button | Choices stay pending, and it is clear when the timer was set (toast + log) |
 | No queue check on a spontaneous (alarm) wake | No needless Wi-Fi/sound if the user did not wake the watch |
 | BMP screenshots | No conversion/compression needed, easy to preview on the watch |
+| MCP screenshot as JPEG, silent and unsaved | MCP clients need PNG/JPEG (BMP is ~600 KB); one capture function for BOOT and MCP; the user asked for no sound, flash or file |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |

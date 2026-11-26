@@ -48,7 +48,7 @@ LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this 
 INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). ask_choice / ask_text ask "
                 "the user something on the watch and wait for the answer; live_listen_start / live_listen_stop "
                 "switch the watch microphone on/off; the sound plays on this Mac's speaker by itself (no "
-                "browser). The watch "
+                "browser); screenshot returns a picture of the watch screen, silently. The watch "
                 "must be awake with its MCP server on; otherwise calls answer that it is not reachable.")
 
 out_lock = threading.Lock()

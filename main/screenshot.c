@@ -1,6 +1,8 @@
 // Screenshot: LVGL renders the three layers the user sees into memory (the panel
-// cannot be read back), they are blended into one 24-bit picture and written as
-// BMP (no conversion needed: header + pixel rows).
+// cannot be read back) and they are blended into one 24-bit picture
+// (screenshot_capture). Two users of that one capture:
+//  - BOOT held: flash + shutter sound, written as BMP to the SD card (header + pixel rows)
+//  - MCP screenshot tool: encoded as JPEG in memory, silent, nothing saved
 #include "screenshot.h"
 
 #include <stdio.h>
@@ -11,6 +13,7 @@
 #include "alert.h"
 #include "bsp/esp-bsp.h"
 #include "esp_heap_caps.h"
+#include "esp_jpeg_enc.h"
 #include "esp_log.h"
 #include "glass_theme.h"
 #include "lvgl.h"
@@ -116,16 +119,25 @@ static void flash(void)
     lv_anim_start(&a);
 }
 
-bool screenshot_take(void)
+uint8_t *screenshot_capture(void)
 {
-    uint8_t *rgb = heap_caps_calloc(1, W * H * 3, MALLOC_CAP_SPIRAM);
-    if (!rgb) return false;
-
-    // 1. capture what is on the screen now (before any flash or note)
+    // 16-byte aligned: the JPEG encoder needs it on the ESP32-S3
+    uint8_t *rgb = heap_caps_aligned_calloc(16, 1, W * H * 3, MALLOC_CAP_SPIRAM);
+    if (!rgb) return NULL;
     bsp_display_lock(0);
     blend(rgb, lv_layer_bottom());   // background picture, clouds, plane
     blend(rgb, lv_screen_active());  // face / desktop / app
     blend(rgb, lv_layer_top());      // messages and dialogs on top
+    bsp_display_unlock();
+    return rgb;
+}
+
+bool screenshot_take(void)
+{
+    // 1. capture what is on the screen now (before any flash or note)
+    uint8_t *rgb = screenshot_capture();
+    if (!rgb) return false;
+    bsp_display_lock(0);
     flash();
     bsp_display_unlock();
     alert_shutter();                 // shutter sound (~0.2 s) while the flash fades
@@ -151,4 +163,39 @@ bool screenshot_take(void)
     ui_toast(ok ? LV_SYMBOL_IMAGE "  Screenshot saved" : LV_SYMBOL_WARNING "  No SD card");
     bsp_display_unlock();
     return ok;
+}
+
+#define JPEG_QUALITY 80
+#define JPEG_OUT_MAX (256 * 1024)  // far above a real watch screen (~40-80 KB)
+
+bool screenshot_jpeg(uint8_t **out, size_t *len)
+{
+    *out = NULL;
+    *len = 0;
+    uint8_t *rgb = screenshot_capture();
+    if (!rgb) return false;
+    uint8_t *jpg = heap_caps_malloc(JPEG_OUT_MAX, MALLOC_CAP_SPIRAM);
+    jpeg_enc_config_t cfg = DEFAULT_JPEG_ENC_CONFIG();
+    cfg.width = W;
+    cfg.height = H;
+    cfg.src_type = JPEG_PIXEL_FORMAT_RGB888;
+    cfg.subsampling = JPEG_SUBSAMPLE_444;  // keep thin coloured text sharp
+    cfg.quality = JPEG_QUALITY;
+    jpeg_enc_handle_t enc = NULL;
+    int n = 0;
+    jpeg_error_t e = JPEG_ERR_NO_MEM;
+    if (jpg && (e = jpeg_enc_open(&cfg, &enc)) == JPEG_ERR_OK) {
+        e = jpeg_enc_process(enc, rgb, W * H * 3, jpg, JPEG_OUT_MAX, &n);
+        jpeg_enc_close(enc);
+    }
+    free(rgb);
+    if (e != JPEG_ERR_OK || n <= 0) {
+        ESP_LOGW(TAG, "JPEG failed (%d)", (int)e);
+        free(jpg);
+        return false;
+    }
+    ESP_LOGI(TAG, "JPEG %d bytes", n);
+    *out = jpg;
+    *len = (size_t)n;
+    return true;
 }
