@@ -196,8 +196,11 @@ mcpwatch/
 
 ## Building and flashing
 
-**Requirements:** [ESP-IDF v6.1](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/)
-(the component manager fetches LVGL 9.5 and the board support package on the first build).
+**Requirements:**
+- [ESP-IDF v6.1](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/) (the component manager
+  fetches LVGL 9.5 and the board support package on the first build).
+- On the Mac: Apple's Command Line Tools (`xcode-select --install`). They provide `git`, `python3`
+  (`/usr/bin/python3`) and `swiftc`; the Mac helpers need nothing else.
 
 ```bash
 git clone git@github.com:suleymangunel/MCPWatch.git mcpwatch
@@ -245,7 +248,7 @@ instead. Save the token in `~/.mcpwatch_token` (one line, `chmod 600`) and add t
 {
   "mcpServers": {
     "watch": {
-      "command": "/usr/local/bin/python3",
+      "command": "/usr/bin/python3",
       "args": ["-I", "/path/to/mcpwatch/mac/watch_mcp_bridge.py"]
     }
   }
@@ -256,6 +259,7 @@ Restart Claude Desktop. The bridge finds the watch on the local /24 network by i
 even while the watch sleeps, and plays live listening on the Mac speaker.
 
 ### 5. The queue (optional)
+The queue uses the same token file as the bridge: `~/.mcpwatch_token` (one line, `chmod 600`).
 ```bash
 python3 mac/watch_queue.py serve      # keep running on the Mac
 ```
@@ -362,10 +366,10 @@ minute of stillness.
 components/wrist_wake/test/host/run_tests.sh
 
 # timekeeper (alarms, reminders, countdown) on the host
-cd test && cc -DTK_HOST_TEST -I../main time_test.c ../main/timekeeper.c -o /tmp/tt && /tmp/tt
+(cd test && cc -DTK_HOST_TEST -I../main time_test.c ../main/timekeeper.c -o /tmp/tt && /tmp/tt)
 
 # spirit level maths
-cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt
+(cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt)
 ```
 
 ---
