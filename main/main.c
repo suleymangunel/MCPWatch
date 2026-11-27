@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "display.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -225,13 +226,33 @@ void app_main(void)
         queue_gate_wifi();
         queue_gate_mcp();
     }
-    if (settings_get_bt()) {
-        ble_set_enabled(true);
-    }
+    // Bluetooth starts after Wi-Fi has joined (or is not wanted / gave up): the two share
+    // the radio, and with Bluetooth up the Wi-Fi association and WPA handshake time out
+    bool bt_pending = settings_get_bt();
+    int64_t bt_wait_from = esp_timer_get_time();
 
     xTaskCreate(boot_button_task, "bootbtn", 12288, NULL, 3, NULL);  // big: renders the screenshot (LVGL) and writes the SD
     while (true) {
         mcp_tick();  // MCP server follows its switch and Wi-Fi
+        static int64_t mem_t;  // internal RAM (Wi-Fi + Bluetooth need it): debug log every 10 s
+        if (esp_timer_get_time() - mem_t > 10000000) {
+            mem_t = esp_timer_get_time();
+            ESP_LOGD(TAG, "internal RAM free %u, largest %u, min %u; DMA free %u",
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+        }
+        if (bt_pending) {
+            wifi_mgr_status_t ws;
+            wifi_mgr_get_status(&ws);
+            bool wifi_settled = !settings_get_wifi() || ws.state == WIFI_MGR_CONNECTED ||
+                                ws.state == WIFI_MGR_FAILED || ws.state == WIFI_MGR_IDLE;
+            if (wifi_settled || esp_timer_get_time() - bt_wait_from > 30000000) {  // 30 s at most
+                bt_pending = false;
+                if (settings_get_bt()) ble_set_enabled(true);
+            }
+        }
         float up = wrist_wake_face_up();
         bool sleep_now = s_sleep_requested;
         if (silent) {

@@ -192,6 +192,16 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   ("deviceStatus failed to pass validation") and the app's validator. Also: notifications capped at 180 bytes (macOS
   drops longer ones), the TX CCCD needs encryption and the watch initiates security on connect (writes without
   response to an encrypted-only characteristic are dropped silently and never start pairing).
+- **Wi-Fi fails while Bluetooth is on (2026-11-28)** — not airtime but internal RAM: ~8 KB free, DMA-capable
+  67-503 bytes, Wi-Fi could not allocate frames (`wifi:m f probe req`, `bcn_timeout`, reasons 2/4/200). Fixed by
+  static Wi-Fi buffers 10 RX / 8 TX (was 16 / 16) and the buddy receive buffer in PSRAM, smaller buddy stacks:
+  ~44 KB internal free, ~30 KB with Bluetooth connected. Also: Bluetooth starts after Wi-Fi joined, slow
+  advertising, a relaxed connection interval, and the Wi-Fi disconnect reason is logged.
+  Tried and reverted: LVGL draw buffers in PSRAM with `psram_dma_direct` on our own panel setup: the first
+  transfer failed (`recycle spi transactions failed`) and LVGL hung (task watchdog).
+- **Hardware Buddy phase 3 (2026-11-28)** — face line `5:BT` (OFF / ON / PAIRING / DESKTOP / WORKING / APPROVE),
+  the tower crackles while a desktop session works, MCP > Claude Desktop page (sessions, now, tokens today,
+  recent lines, decisions, answer time).
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.

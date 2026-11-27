@@ -6,6 +6,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "ble.h"
+#include "buddy.h"
 #include "esp_log.h"
 
 #include "mcp_server.h"
@@ -21,6 +23,7 @@ static lv_obj_t *s_conn, *s_conn_lbl, *s_conn_tok, *s_conn_cmd;
 static lv_obj_t *s_tools;
 static lv_obj_t *s_log, *s_log_lbl;
 static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl;
+static lv_obj_t *s_bd, *s_bd_lbl;  // Claude Desktop (Bluetooth, Hardware Buddy)
 static bool s_tok_armed;
 static lv_obj_t *s_q, *s_q_sw, *s_q_lbl, *s_q_dd, *s_q_slp, *s_q_slp_note, *s_q_set, *s_q_timer, *s_q_cancel;
 // interval and "Sleep between checks" are chosen first and take effect only with
@@ -44,6 +47,31 @@ static const char *state_text(void)
 }
 
 static void sync_sleep(void);
+
+// Claude Desktop page: the Hardware Buddy link and what the desktop session reports
+static void bd_refresh(void)
+{
+    if (!s_bd_lbl) return;
+    buddy_view_t v;
+    buddy_view(&v);
+    char buf[900];
+    int n;
+    if (!ble_is_enabled()) n = snprintf(buf, sizeof(buf), "Bluetooth is off (Settings > Bluetooth).");
+    else if (!ble_connected()) n = snprintf(buf, sizeof(buf), "Waiting for Claude Desktop\nas %s", ble_name());
+    else if (!ble_encrypted()) n = snprintf(buf, sizeof(buf), "Pairing...");
+    else if (!v.linked) n = snprintf(buf, sizeof(buf), "Connected, no news from the desktop yet.");
+    else {
+        n = snprintf(buf, sizeof(buf), "Sessions: %d  (%d working, %d waiting)\nNow: %s\nTokens today: %.0f", v.total,
+                     v.running, v.waiting, v.msg[0] ? v.msg : "-", v.tokens_today);
+        if (v.n_entries) n += snprintf(buf + n, sizeof(buf) - n, "\n\nRecent:");
+        for (int i = 0; i < v.n_entries && n < (int)sizeof(buf); i++)
+            n += snprintf(buf + n, sizeof(buf) - n, "\n- %s", v.entries[i]);
+    }
+    if (n < (int)sizeof(buf))
+        snprintf(buf + n, sizeof(buf) - n, "\n\nOn the watch: %lu allowed, %lu denied\nAnswer time (median): %lu s",
+                 (unsigned long)v.approved, (unsigned long)v.denied, (unsigned long)v.velocity_s);
+    lv_label_set_text(s_bd_lbl, buf);
+}
 
 static void refresh(void)
 {
@@ -246,6 +274,12 @@ static void on_m_srv(lv_event_t *e) { (void)e; open_page(s_srv); }
 static void on_m_conn(lv_event_t *e) { (void)e; open_page(s_conn); }
 static void on_m_tools(lv_event_t *e) { (void)e; open_page(s_tools); }
 static void on_m_log(lv_event_t *e) { (void)e; open_page(s_log); }
+static void on_m_bd(lv_event_t *e)
+{
+    (void)e;
+    bd_refresh();
+    open_page(s_bd);
+}
 static void on_m_q(lv_event_t *e)
 {
     (void)e;
@@ -299,7 +333,17 @@ void ui_mcp_build(void)
     menu_button(col, LV_SYMBOL_BARS "  Recent calls", on_m_log);
     menu_button(col, LV_SYMBOL_DOWNLOAD "  Check messages", on_m_q);
     menu_button(col, LV_SYMBOL_REFRESH "  New token", on_m_tok);
+    menu_button(col, LV_SYMBOL_BLUETOOTH "  Claude Desktop", on_m_bd);
     s_menu_info = white_label(col);
+
+    s_bd = sub("Claude Desktop", &col);
+    s_bd_lbl = white_label(col);
+    lv_obj_t *bh = small_label(col);
+    lv_obj_set_width(bh, LV_PCT(100));
+    lv_label_set_long_mode(bh, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(bh, "Permission prompts from Claude Desktop over Bluetooth (Hardware Buddy). Watch: Settings > "
+                          "Bluetooth on. Claude Desktop: Developer > Open Hardware Buddy > Connect, then type the code "
+                          "shown here. Prompts appear only when the session asks for permissions.");
 
     s_srv = sub("Server", &col);
     lv_obj_t *r = row(col, "MCP server");
@@ -393,4 +437,5 @@ void ui_mcp_tick(lv_obj_t *act)
 {
     static uint32_t n;
     if ((act == s_menu || act == s_srv || act == s_log || act == s_conn || act == s_q) && ++n % 5 == 0) refresh();
+    if (act == s_bd && ++n % 5 == 0) bd_refresh();  // ~1 s
 }

@@ -109,6 +109,10 @@ static void advertise(void)
     struct ble_gap_adv_params p = {0};
     p.conn_mode = BLE_GAP_CONN_MODE_UND;
     p.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    // slow advertising (default 30-60 ms): leaves the shared radio to Wi-Fi; the
+    // desktop still finds the watch within a second or two
+    p.itvl_min = BLE_GAP_ADV_ITVL_MS(400);
+    p.itvl_max = BLE_GAP_ADV_ITVL_MS(500);
     int rc = ble_gap_adv_start(s_addr_type, NULL, BLE_HS_FOREVER, &p, gap_event, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
         ESP_LOGE(TAG, "adv start %d", rc);
@@ -121,6 +125,24 @@ static bool link_encrypted(uint16_t conn)
 {
     struct ble_gap_conn_desc d;
     return conn != BLE_HS_CONN_HANDLE_NONE && ble_gap_conn_find(conn, &d) == 0 && d.sec_state.encrypted;
+}
+
+// Wi-Fi and Bluetooth share the 2.4 GHz radio. macOS keeps a 15-30 ms connection
+// interval, which leaves Wi-Fi too little air time to join a network (association
+// and the WPA handshake time out). Once paired, ask for a relaxed interval within
+// Apple's rules: interval 60-120 ms, latency 4 (120 ms x 5 = 0.6 s <= 2 s), timeout 5 s.
+static void relax_interval(uint16_t conn)
+{
+    struct ble_gap_upd_params p = {
+        .itvl_min = 48,  // x 1.25 ms = 60 ms
+        .itvl_max = 96,  // 120 ms
+        .latency = 4,
+        .supervision_timeout = 500,  // x 10 ms = 5 s
+        .min_ce_len = 0,
+        .max_ce_len = 0,
+    };
+    int rc = ble_gap_update_params(conn, &p);
+    if (rc != 0) ESP_LOGW(TAG, "connection update request %d", rc);
 }
 
 static int gap_event(struct ble_gap_event *ev, void *arg)
@@ -156,6 +178,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
     case BLE_GAP_EVENT_ENC_CHANGE:
         ESP_LOGI(TAG, "encryption %s (%d)", ev->enc_change.status == 0 ? "on" : "failed", ev->enc_change.status);
         buddy_pairing_code(0);  // pairing finished (or failed): hide the code
+        if (ev->enc_change.status == 0) relax_interval(ev->enc_change.conn_handle);
         break;
     case BLE_GAP_EVENT_PASSKEY_ACTION:
         if (ev->passkey.params.action == BLE_SM_IOACT_DISP) {
@@ -175,6 +198,13 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         ESP_LOGD(TAG, "subscribe handle %d (TX value %d): notify %d->%d, reason %d", ev->subscribe.attr_handle,
                  s_tx_handle, ev->subscribe.prev_notify, ev->subscribe.cur_notify, ev->subscribe.reason);
         break;
+    case BLE_GAP_EVENT_CONN_UPDATE: {
+        struct ble_gap_conn_desc d;
+        if (ble_gap_conn_find(ev->conn_update.conn_handle, &d) == 0)
+            ESP_LOGI(TAG, "connection interval %d.%02d ms, latency %d (%s)", d.conn_itvl * 125 / 100,
+                     d.conn_itvl * 125 % 100, d.conn_latency, ev->conn_update.status == 0 ? "ok" : "refused");
+        break;
+    }
     case BLE_GAP_EVENT_MTU:
         ESP_LOGI(TAG, "MTU %d", ev->mtu.value);
         break;

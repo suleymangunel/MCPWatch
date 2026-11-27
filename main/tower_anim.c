@@ -9,6 +9,7 @@
 
 #include "esp_random.h"
 #include "mcp_server.h"
+#include "buddy.h"
 #include "queue_client.h"
 #include "settings.h"
 #include "ui_ask.h"
@@ -339,7 +340,7 @@ static void tick(lv_timer_t *tm)
     s_t += TICK_MS;
     stars(evening());                                 // evening sky, in every state
 
-    bool in = queue_incoming() || ui_ask_active();   // a question is on its way / on screen
+    bool in = queue_incoming() || ui_ask_active() || buddy_prompt_waiting();  // a question / prompt waits
     bool replied = queue_replied();
     if (in && !s_prev_in) { s_seq = 1; s_seq_t = 0; }
     if (replied && !s_prev_replied) { s_seq = 2; s_seq_t = 0; }
@@ -360,7 +361,8 @@ static void tick(lv_timer_t *tm)
     bool expected = settings_get_wifi() || queue_busy();
     bool no_link = st.state == WIFI_MGR_FAILED ||
                    (expected && st.state != WIFI_MGR_CONNECTED && st.state != WIFI_MGR_CONNECTING);
-    bool idle_now = !ui_walkie_active() && !in && !queue_checking() && !no_link;
+    bool working = queue_checking() || buddy_session_running();  // checking, or Claude Desktop is working
+    bool idle_now = !ui_walkie_active() && !in && !working && !no_link;
     if (!idle_now) {  // the idle life stops (and starts over) when anything else shows
         clear_moving();
         s_beacon_t = s_charge_t = -1;
@@ -376,7 +378,7 @@ static void tick(lv_timer_t *tm)
     } else if (in) {                                  // AWAIT REPLY: the dome pulses red
         dome(0.45f + 0.5f * fabsf(sinf(ph * 2 * (float)M_PI)), C_RED);
         sparks(0, 0, 0);
-    } else if (queue_checking()) {                    // CHECKING: sparks crackle on the dome
+    } else if (working) {                             // CHECKING / WORKING: sparks crackle on the dome
         dome(0.45f, C_LINE);
         sparks((s_t / TICK_MS) % 3 ? 2 : 4, 6 + (s_t / TICK_MS) % 4, 0.9f);
     } else if (no_link) {

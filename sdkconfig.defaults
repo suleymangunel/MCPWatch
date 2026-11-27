@@ -83,3 +83,8 @@ CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
 
 # Claude Desktop Hardware Buddy: keep BLE bonds across reboots
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
+
+# Wi-Fi + Bluetooth (Hardware Buddy) must fit in the internal RAM together:
+# fewer static Wi-Fi buffers (16 + 16 x 1.6 KB before) leave room for DMA
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=10
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8

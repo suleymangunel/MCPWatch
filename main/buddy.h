@@ -16,5 +16,18 @@ void buddy_link(bool up);                        // BLE connected / disconnected
 // Pairing passkey to show: code + 1000000 (so 000000 is possible), 0 = hide.
 void buddy_pairing_code(uint32_t code_plus_1e6);
 
-bool buddy_session_running(void);  // the last snapshot said a session is generating
-bool buddy_prompt_waiting(void);   // the desktop waits for a permission decision
+bool buddy_linked(void);            // paired, encrypted, and a snapshot came in the last 30 s
+bool buddy_session_running(void);  // linked and a session is generating
+bool buddy_prompt_waiting(void);   // linked and the desktop waits for a permission decision
+
+#define BUDDY_ENTRIES 4
+typedef struct {
+    bool linked;
+    int total, running, waiting;
+    double tokens_today;
+    char msg[96];
+    int n_entries;
+    char entries[BUDDY_ENTRIES][72];  // newest first
+    uint32_t approved, denied, velocity_s;
+} buddy_view_t;
+void buddy_view(buddy_view_t *v);  // what the "Claude Desktop" page shows

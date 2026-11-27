@@ -11,6 +11,7 @@
 #include <time.h>
 
 #include "ble.h"
+#include "buddy.h"
 #include "file_server.h"
 #include "mcp_server.h"
 #include "power.h"
@@ -112,8 +113,15 @@ static void make_lines(bool blink_off)
                        : "ON";
     char wbuf[16];
     const char *walk = ui_walkie_state(wbuf, sizeof(wbuf));
-    const char *val[N_LINES] = {"", NULL, NULL, batt, fsrv,
-                                ble_is_enabled() ? "ON" : "OFF", walk, wifi, mcp};
+    // BT: Bluetooth and the Claude Desktop (Hardware Buddy) session behind it
+    const char *bt = !ble_is_enabled()        ? "OFF"
+                     : !ble_connected()       ? "ON"
+                     : !ble_encrypted()       ? "PAIRING"
+                     : buddy_prompt_waiting() ? (blink_off ? "" : "APPROVE")
+                     : buddy_session_running() ? (blink_off ? "" : "WORKING")
+                     : buddy_linked()         ? "DESKTOP"
+                                              : "ON";
+    const char *val[N_LINES] = {"", NULL, NULL, batt, fsrv, bt, walk, wifi, mcp};
     char tbuf[8], dbuf[12];
     snprintf(tbuf, sizeof(tbuf), "%02d:%02d", tm.tm_hour, tm.tm_min);
     snprintf(dbuf, sizeof(dbuf), "%02d.%02d.%04d", tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900);

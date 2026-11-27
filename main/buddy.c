@@ -43,7 +43,12 @@ static char s_prompt_id[64], s_prompt_tool[48], s_prompt_hint[200];
 static char s_handled_id[64];        // last prompt we answered or gave up on: not asked again
 static bool s_asking;                // our question is on the screen
 static char s_asking_id[64];
-static volatile int s_running, s_waiting;
+static volatile int s_running, s_waiting, s_total;
+static volatile int64_t s_last_snap_us;  // 0 = none since the link came up
+static double s_tokens_today;
+static char s_msg[96];
+static char s_entries[BUDDY_ENTRIES][72];
+static int s_n_entries;
 static uint32_t s_appr, s_deny;      // decisions sent from the watch (status "stats")
 static char s_name[32], s_owner[32]; // set by the desktop ("name" / "owner")
 
@@ -205,12 +210,25 @@ static void handle_snapshot(const cJSON *j)
 {
     const cJSON *r = cJSON_GetObjectItem(j, "running");
     const cJSON *w = cJSON_GetObjectItem(j, "waiting");
+    const cJSON *t = cJSON_GetObjectItem(j, "total");
+    const cJSON *tk = cJSON_GetObjectItem(j, "tokens_today");
+    const char *m = str_of(j, "msg");
+    const cJSON *en = cJSON_GetObjectItem(j, "entries");
     s_running = cJSON_IsNumber(r) ? r->valueint : 0;
     s_waiting = cJSON_IsNumber(w) ? w->valueint : 0;
+    s_total = cJSON_IsNumber(t) ? t->valueint : 0;
+    s_last_snap_us = esp_timer_get_time();
     const cJSON *pr = cJSON_GetObjectItem(j, "prompt");
     const char *id = cJSON_IsObject(pr) ? str_of(pr, "id") : NULL;
     bool dismiss = false, wake = false;
     xSemaphoreTake(s_mux, portMAX_DELAY);
+    if (cJSON_IsNumber(tk)) s_tokens_today = tk->valuedouble;
+    copy_utf8(s_msg, sizeof(s_msg), m ? m : "");
+    s_n_entries = 0;
+    for (int i = 0; cJSON_IsArray(en) && i < cJSON_GetArraySize(en) && s_n_entries < BUDDY_ENTRIES; i++) {
+        const cJSON *e = cJSON_GetArrayItem(en, i);
+        if (cJSON_IsString(e)) copy_utf8(s_entries[s_n_entries++], sizeof(s_entries[0]), e->valuestring);
+    }
     if (id) {
         if (strcmp(id, s_prompt_id)) {  // a new prompt
             copy_utf8(s_prompt_id, sizeof(s_prompt_id), id);
@@ -397,19 +415,45 @@ void buddy_link(bool up)
     s_prompt = false;
     s_prompt_id[0] = 0;
     xSemaphoreGive(s_mux);
-    s_running = s_waiting = 0;
+    s_running = s_waiting = s_total = 0;
+    s_last_snap_us = 0;
     if (asking) ui_ask_dismiss();  // the decision could not be sent any more
 }
 
-bool buddy_session_running(void) { return ble_connected() && s_running > 0; }
-bool buddy_prompt_waiting(void) { return ble_connected() && s_waiting > 0; }
+bool buddy_linked(void)
+{
+    // REFERENCE.md: no snapshot for ~30 s = the connection is dead (keepalive every 10 s)
+    return ble_encrypted() && s_last_snap_us && esp_timer_get_time() - s_last_snap_us < 30000000;
+}
+bool buddy_session_running(void) { return buddy_linked() && s_running > 0; }
+bool buddy_prompt_waiting(void) { return buddy_linked() && s_waiting > 0; }
+
+void buddy_view(buddy_view_t *v)
+{
+    memset(v, 0, sizeof(*v));
+    v->linked = buddy_linked();
+    v->approved = s_appr;
+    v->denied = s_deny;
+    v->velocity_s = vel_median();
+    if (!v->linked || !s_mux) return;
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    v->total = s_total;
+    v->running = s_running;
+    v->waiting = s_waiting;
+    v->tokens_today = s_tokens_today;
+    strcpy(v->msg, s_msg);
+    v->n_entries = s_n_entries;
+    memcpy(v->entries, s_entries, sizeof(s_entries));
+    xSemaphoreGive(s_mux);
+}
 
 void buddy_start(void)
 {
     if (s_rx) return;
     store_load();
     s_mux = xSemaphoreCreateMutex();
-    s_rx = xStreamBufferCreate(RX_BUF, 1);
-    xTaskCreate(rx_task, "buddy_rx", 6144, NULL, 4, NULL);
-    xTaskCreate(ask_task, "buddy_ask", 6144, NULL, 3, &s_ask_task);
+    // the 8 KB receive buffer in PSRAM; stacks stay internal (both tasks write NVS)
+    s_rx = xStreamBufferCreateWithCaps(RX_BUF, 1, MALLOC_CAP_SPIRAM);
+    xTaskCreate(rx_task, "buddy_rx", 4096, NULL, 4, NULL);   // stack use measured: ask ~2.3 KB
+    xTaskCreate(ask_task, "buddy_ask", 4096, NULL, 3, &s_ask_task);
 }

@@ -385,6 +385,12 @@ desktop reports that the transfer is not supported).
 - Notifications are sent in pieces of at most 180 bytes: macOS drops longer ones even with a larger MTU.
 - Bluetooth uses only a few milliamps, but while it is on the watch does not deep-sleep (the screen goes dark), so
   that the desktop can reach it.
+- **Wi-Fi and Bluetooth together** need internal RAM: with the default Wi-Fi buffers only ~8 KB was left and Wi-Fi
+  could not even send a frame (`wifi:m f ...`, beacon timeouts). The static Wi-Fi buffers are 10 RX / 8 TX instead
+  of 16 / 16 (`sdkconfig.defaults`), leaving ~30 KB free with both running. Bluetooth starts only after Wi-Fi has
+  joined (they share the radio), advertises slowly (400-500 ms) and asks for a 60-120 ms connection interval.
+- If the Hardware Buddy window stops finding the watch and `~/Library/Logs/Claude/main.log` shows
+  `renderer hung past 20s`, quit and reopen Claude Desktop (the watch is still advertising).
 
 ---
 
@@ -485,6 +491,8 @@ components/wrist_wake/test/host/run_tests.sh
 | Flashing fails, port busy or missing | Close serial monitors; press BOOT to wake the watch. |
 | Hardware Buddy: no prompt on the watch | The session's permission mode is automatic: choose **Ask permissions**. |
 | Hardware Buddy: no pairing code after Forget | Also forget the watch in macOS **System Settings → Bluetooth**. |
+| Hardware Buddy does not find the watch | Quit and reopen Claude Desktop (its scanner can hang: `renderer hung` in `~/Library/Logs/Claude/main.log`). |
+| Wi-Fi fails with Bluetooth on | Internal RAM: keep the reduced Wi-Fi buffers in `sdkconfig.defaults`; the serial log names the disconnect reason. |
 
 ---
 

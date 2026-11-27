@@ -96,6 +96,8 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             break;
         }
         case WIFI_EVENT_STA_DISCONNECTED: {
+            const wifi_event_sta_disconnected_t *d = (const wifi_event_sta_disconnected_t *)data;
+            ESP_LOGW(TAG, "disconnected: reason %d, rssi %d", d ? d->reason : -1, d ? d->rssi : 0);
             lock();
             s_ip[0] = 0;
             bool retry = s_enabled && s_state != WIFI_MGR_OFF && s_retries < 3;
