@@ -135,8 +135,10 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
             // ask for security at once: writes without response that hit an encrypted-only
             // characteristic are dropped silently and would never start pairing. A bonded
             // desktop just re-encrypts with the stored key (no code).
-            int rc = ble_gap_security_initiate(s_conn);
-            if (rc != 0) ESP_LOGW(TAG, "security initiate %d", rc);
+            if (!link_encrypted(s_conn)) {  // a bonded desktop may have encrypted already
+                int rc = ble_gap_security_initiate(s_conn);
+                if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "security initiate %d", rc);
+            }
         } else if (s_on) {
             advertise();
         }

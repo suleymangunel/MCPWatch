@@ -359,7 +359,8 @@ Claude's own tools, Bluetooth for Claude Desktop's permission prompts.
    Connect** and pick the watch.
 3. The watch shows a **6-digit code**; type it on the computer within about 30 seconds (LE Secure Connections,
    passkey, bonded: later connections reuse the key without a code).
-4. The Hardware Buddy window then shows the watch's battery, uptime, free memory and the approve / deny counts.
+4. The Hardware Buddy window then shows the watch's battery, uptime, free memory, the approve / deny counts and how
+   fast you answer (Velocity).
 
 > **Permission mode matters.** The watch can only answer a prompt that Claude Desktop actually raises. If the session
 > runs in an automatic mode (auto-accept edits, auto, bypass permissions), tools run without asking and nothing
@@ -378,7 +379,9 @@ desktop reports that the transfer is not supported).
 **Notes from the implementation**
 - Claude Desktop validates every `status` field: `bat.pct/mV/mA/usb`, `sys.up/heap`, `stats.appr/deny/vel/nap/lvl`.
   One missing field and the whole reply is dropped ("No response" in the window). The watch sends 0 where it has no
-  value (`mA`: the AXP2101 does not measure the battery current; `vel/nap/lvl` belong to the reference desk pet).
+  value (`mA`: the AXP2101 does not measure the battery current; `nap/lvl` belong to the reference desk pet).
+- **Velocity** in the window is the median time (seconds) from a prompt on the watch to your answer, over the last
+  16 answers. The display name, the Approved / Denied counts and these times are kept in NVS across restarts.
 - Notifications are sent in pieces of at most 180 bytes: macOS drops longer ones even with a larger MTU.
 - Bluetooth uses only a few milliamps, but while it is on the watch does not deep-sleep (the screen goes dark), so
   that the desktop can reach it.

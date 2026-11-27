@@ -110,7 +110,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   Connections bonding with a passkey shown on the watch, bonds in NVS, name `Claude-MCPWatch-XXXX`) and
   `main/buddy.c` (newline JSON: heartbeat snapshots, permission prompts → question screen Allow / Deny → `once` /
   `deny`, `status`, `name`, `owner`, `unpair`; no folder push). Tested with Claude Code Desktop: Allow and Deny both
-  reached the session.
+  reached the session. Velocity = median seconds to answer (last 16); display name, Approved / Denied and the
+  answer times are kept in NVS (`bd_*` keys).
 - **Charge** (Settings): Normal (100 %), Limit (stops at 4.0 V, ~80 %, for battery life), Off (runs from USB);
   stored in NVS and applied at boot; battery percentage computed from the voltage.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.

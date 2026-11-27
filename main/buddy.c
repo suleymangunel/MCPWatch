@@ -22,7 +22,9 @@
 #include "freertos/task.h"
 #include "glass_theme.h"
 #include "lvgl.h"
+#include "nvs.h"
 #include "power.h"
+#include "settings.h"
 #include "ui.h"
 #include "ui_ask.h"
 
@@ -44,6 +46,63 @@ static char s_asking_id[64];
 static volatile int s_running, s_waiting;
 static uint32_t s_appr, s_deny;      // decisions sent from the watch (status "stats")
 static char s_name[32], s_owner[32]; // set by the desktop ("name" / "owner")
+
+// "vel": seconds from a prompt on the screen to the answer, median of the last VEL_N
+#define VEL_N 16
+static struct {
+    uint8_t n, head;
+    uint16_t s[VEL_N];
+} s_vel;
+
+/* ---------- kept in NVS: display name, decision counts, answer times ---------- */
+
+static void store_load(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(SETTINGS_NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    size_t l = sizeof(s_name);
+    if (nvs_get_str(h, "bd_name", s_name, &l) != ESP_OK) s_name[0] = 0;
+    nvs_get_u32(h, "bd_appr", &s_appr);
+    nvs_get_u32(h, "bd_deny", &s_deny);
+    l = sizeof(s_vel);
+    if (nvs_get_blob(h, "bd_vel", &s_vel, &l) != ESP_OK || l != sizeof(s_vel) || s_vel.n > VEL_N || s_vel.head >= VEL_N)
+        memset(&s_vel, 0, sizeof(s_vel));
+    nvs_close(h);
+}
+
+static void store_save(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(SETTINGS_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_str(h, "bd_name", s_name);
+    nvs_set_u32(h, "bd_appr", s_appr);
+    nvs_set_u32(h, "bd_deny", s_deny);
+    nvs_set_blob(h, "bd_vel", &s_vel, sizeof(s_vel));
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void vel_add(uint32_t seconds)
+{
+    s_vel.s[s_vel.head] = seconds > 65535 ? 65535 : (uint16_t)seconds;
+    s_vel.head = (s_vel.head + 1) % VEL_N;
+    if (s_vel.n < VEL_N) s_vel.n++;
+}
+
+static uint32_t vel_median(void)
+{
+    uint16_t a[VEL_N];
+    int n = s_vel.n;
+    if (!n) return 0;
+    memcpy(a, s_vel.s, sizeof(a));  // the first n slots are filled until the ring wraps (then all VEL_N are)
+    for (int i = 1; i < n; i++) {    // insertion sort: 16 values at most
+        uint16_t v = a[i];
+        int j = i - 1;
+        for (; j >= 0 && a[j] > v; j--) a[j + 1] = a[j];
+        a[j + 1] = v;
+    }
+    return n % 2 ? a[n / 2] : (a[n / 2 - 1] + a[n / 2]) / 2u;
+}
 
 /* ---------- small helpers ---------- */
 
@@ -113,8 +172,8 @@ static void send_status(void)
     cJSON *st = cJSON_AddObjectToObject(d, "stats");
     cJSON_AddNumberToObject(st, "appr", s_appr);
     cJSON_AddNumberToObject(st, "deny", s_deny);
-    cJSON_AddNumberToObject(st, "vel", 0);  // desk-pet stats of the reference firmware: not used here
-    cJSON_AddNumberToObject(st, "nap", 0);
+    cJSON_AddNumberToObject(st, "vel", vel_median());  // median seconds to answer a prompt on the watch
+    cJSON_AddNumberToObject(st, "nap", 0);  // desk-pet stats of the reference firmware: not used here
     cJSON_AddNumberToObject(st, "lvl", 0);
     send_json(o);
 }
@@ -126,6 +185,7 @@ static void handle_cmd(const char *cmd, const cJSON *j)
     } else if (!strcmp(cmd, "name") || !strcmp(cmd, "owner")) {
         const char *n = str_of(j, "name");
         if (n) copy_utf8(!strcmp(cmd, "name") ? s_name : s_owner, sizeof(s_name), n);
+        if (n && !strcmp(cmd, "name")) store_save();  // the display name survives a restart
         ack(cmd, n != NULL, n ? NULL : "no name");
     } else if (!strcmp(cmd, "unpair")) {
         ble_forget_bonds();  // the desktop's "Forget": the next pairing shows a new code
@@ -224,7 +284,7 @@ static void rx_task(void *arg)
 
 /* ---------- permission prompts on the watch ---------- */
 
-static void send_decision(const char *id, bool allow)
+static void send_decision(const char *id, bool allow, uint32_t seconds)
 {
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "cmd", "permission");
@@ -233,6 +293,8 @@ static void send_decision(const char *id, bool allow)
     send_json(o);
     if (allow) s_appr++;
     else s_deny++;
+    vel_add(seconds);
+    store_save();
     ESP_LOGI(TAG, "permission %s: %s", id, allow ? "once" : "deny");
 }
 
@@ -257,7 +319,9 @@ static void ask_task(void *arg)
             if (!go) break;
 
             int idx = -1;
+            int64_t t0 = esp_timer_get_time();
             ui_ask_result_t r = ui_ask_choice(msg, BUTTONS, 2, ASK_TIMEOUT_S, &idx);
+            uint32_t took_s = (uint32_t)((esp_timer_get_time() - t0 + 500000) / 1000000);
 
             xSemaphoreTake(s_mux, portMAX_DELAY);
             s_asking = false;
@@ -265,7 +329,7 @@ static void ask_task(void *arg)
             if (r == UI_ASK_OK || r == UI_ASK_TIMEOUT) strcpy(s_handled_id, id);  // not asked again
             xSemaphoreGive(s_mux);
 
-            if (r == UI_ASK_OK && still) send_decision(id, idx == 0);
+            if (r == UI_ASK_OK && still) send_decision(id, idx == 0, took_s);
             else if (r == UI_ASK_BUSY) vTaskDelay(pdMS_TO_TICKS(2000));  // an MCP question is open: wait for it
             // UI_ASK_CANCELLED: dismissed because the prompt changed or went away; the loop looks again
             ESP_LOGD(TAG, "ask stack left %u", (unsigned)uxTaskGetStackHighWaterMark(NULL));  // measured: 3844 of 6144
@@ -343,6 +407,7 @@ bool buddy_prompt_waiting(void) { return ble_connected() && s_waiting > 0; }
 void buddy_start(void)
 {
     if (s_rx) return;
+    store_load();
     s_mux = xSemaphoreCreateMutex();
     s_rx = xStreamBufferCreate(RX_BUF, 1);
     xTaskCreate(rx_task, "buddy_rx", 6144, NULL, 4, NULL);
