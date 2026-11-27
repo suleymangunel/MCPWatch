@@ -1,0 +1,350 @@
+// Claude Desktop "Hardware Buddy" protocol (BLE, see buddy.h). Two tasks:
+//  - rx:  joins the NUS bytes into lines, parses the JSON, answers commands and
+//         keeps the session / permission-prompt state from the heartbeat snapshots
+//  - ask: shows a pending permission prompt on the question screen (Allow / Deny)
+//         and sends the decision; closes the question when the prompt goes away
+//         (answered on the computer, or the link dropped)
+#include "buddy.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "ble.h"
+#include "bsp/esp-bsp.h"
+#include "cJSON.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/stream_buffer.h"
+#include "freertos/task.h"
+#include "glass_theme.h"
+#include "lvgl.h"
+#include "power.h"
+#include "ui.h"
+#include "ui_ask.h"
+
+static const char *TAG = "buddy";
+
+#define RX_BUF       8192
+#define BUDDY_LINE_MAX     6144   // turn events are capped at 4 KB by the desktop
+#define ASK_TIMEOUT_S 300   // then the prompt stays answerable on the computer only
+
+static StreamBufferHandle_t s_rx;
+static SemaphoreHandle_t s_mux;  // guards the prompt state below
+static TaskHandle_t s_ask_task;
+
+static bool s_prompt;                // the last snapshot carried a permission prompt
+static char s_prompt_id[64], s_prompt_tool[48], s_prompt_hint[200];
+static char s_handled_id[64];        // last prompt we answered or gave up on: not asked again
+static bool s_asking;                // our question is on the screen
+static char s_asking_id[64];
+static volatile int s_running, s_waiting;
+static uint32_t s_appr, s_deny;      // decisions sent from the watch (status "stats")
+static char s_name[32], s_owner[32]; // set by the desktop ("name" / "owner")
+
+/* ---------- small helpers ---------- */
+
+static void copy_utf8(char *dst, size_t len, const char *src)
+{
+    size_t n = strlen(src);
+    if (n >= len) {
+        n = len - 1;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;  // do not cut a character
+    }
+    memcpy(dst, src, n);
+    dst[n] = 0;
+}
+
+static const char *str_of(const cJSON *o, const char *k)
+{
+    const cJSON *v = cJSON_GetObjectItem(o, k);
+    return cJSON_IsString(v) ? v->valuestring : NULL;
+}
+
+static void send_json(cJSON *o)
+{
+    char *s = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    if (s) {
+        ESP_LOGD(TAG, "tx: %.80s", s);
+        if (!ble_send_line(s)) ESP_LOGW(TAG, "send failed");
+        free(s);
+    }
+}
+
+static void ack(const char *cmd, bool ok, const char *error)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "ack", cmd);
+    cJSON_AddBoolToObject(o, "ok", ok);
+    cJSON_AddNumberToObject(o, "n", 0);
+    if (error) cJSON_AddStringToObject(o, "error", error);
+    send_json(o);
+}
+
+/* ---------- commands ---------- */
+
+static void send_status(void)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "ack", "status");
+    cJSON_AddBoolToObject(o, "ok", true);
+    cJSON_AddNumberToObject(o, "n", 0);  // every ack carries "n" (REFERENCE.md, and the reference firmware)
+    cJSON *d = cJSON_AddObjectToObject(o, "data");
+    cJSON_AddStringToObject(d, "name", s_name[0] ? s_name : ble_name());
+    if (s_owner[0]) cJSON_AddStringToObject(d, "owner", s_owner);
+    cJSON_AddBoolToObject(d, "sec", ble_encrypted());
+    // Claude Desktop validates every field below (bat: pct mV mA usb, sys: up heap,
+    // stats: appr deny vel nap lvl): one missing field and the whole reply is
+    // dropped ("No response"), so they are always sent
+    power_status_t p = {0};
+    bool pw = power_read(&p) == ESP_OK;
+    cJSON *b = cJSON_AddObjectToObject(d, "bat");
+    cJSON_AddNumberToObject(b, "pct", pw && p.percent >= 0 ? p.percent : 0);
+    cJSON_AddNumberToObject(b, "mV", pw ? p.battery_mv : 0);
+    cJSON_AddNumberToObject(b, "mA", 0);  // the AXP2101 does not measure the battery current
+    cJSON_AddBoolToObject(b, "usb", pw && p.usb_present);
+    cJSON *sy = cJSON_AddObjectToObject(d, "sys");
+    cJSON_AddNumberToObject(sy, "up", (double)(esp_timer_get_time() / 1000000));
+    cJSON_AddNumberToObject(sy, "heap", esp_get_free_heap_size());
+    cJSON *st = cJSON_AddObjectToObject(d, "stats");
+    cJSON_AddNumberToObject(st, "appr", s_appr);
+    cJSON_AddNumberToObject(st, "deny", s_deny);
+    cJSON_AddNumberToObject(st, "vel", 0);  // desk-pet stats of the reference firmware: not used here
+    cJSON_AddNumberToObject(st, "nap", 0);
+    cJSON_AddNumberToObject(st, "lvl", 0);
+    send_json(o);
+}
+
+static void handle_cmd(const char *cmd, const cJSON *j)
+{
+    if (!strcmp(cmd, "status")) {
+        send_status();
+    } else if (!strcmp(cmd, "name") || !strcmp(cmd, "owner")) {
+        const char *n = str_of(j, "name");
+        if (n) copy_utf8(!strcmp(cmd, "name") ? s_name : s_owner, sizeof(s_name), n);
+        ack(cmd, n != NULL, n ? NULL : "no name");
+    } else if (!strcmp(cmd, "unpair")) {
+        ble_forget_bonds();  // the desktop's "Forget": the next pairing shows a new code
+        ESP_LOGI(TAG, "bonds erased");
+        ack(cmd, true, NULL);
+    } else if (!strcmp(cmd, "char_begin") || !strcmp(cmd, "file") || !strcmp(cmd, "chunk") ||
+               !strcmp(cmd, "file_end") || !strcmp(cmd, "char_end")) {
+        // folder push is not accepted: no ack, the desktop times out and says so
+    } else {
+        ack(cmd, false, "unsupported");
+    }
+}
+
+/* ---------- heartbeat snapshot ---------- */
+
+static void handle_snapshot(const cJSON *j)
+{
+    const cJSON *r = cJSON_GetObjectItem(j, "running");
+    const cJSON *w = cJSON_GetObjectItem(j, "waiting");
+    s_running = cJSON_IsNumber(r) ? r->valueint : 0;
+    s_waiting = cJSON_IsNumber(w) ? w->valueint : 0;
+    const cJSON *pr = cJSON_GetObjectItem(j, "prompt");
+    const char *id = cJSON_IsObject(pr) ? str_of(pr, "id") : NULL;
+    bool dismiss = false, wake = false;
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    if (id) {
+        if (strcmp(id, s_prompt_id)) {  // a new prompt
+            copy_utf8(s_prompt_id, sizeof(s_prompt_id), id);
+            const char *t = str_of(pr, "tool"), *h = str_of(pr, "hint");
+            copy_utf8(s_prompt_tool, sizeof(s_prompt_tool), t ? t : "a tool");
+            copy_utf8(s_prompt_hint, sizeof(s_prompt_hint), h ? h : "");
+            wake = true;
+        }
+        s_prompt = true;
+        dismiss = s_asking && strcmp(s_asking_id, s_prompt_id);  // another prompt replaced ours
+    } else {
+        s_prompt = false;  // answered on the computer, or the session ended
+        s_prompt_id[0] = 0;
+        dismiss = s_asking;
+    }
+    xSemaphoreGive(s_mux);
+    if (dismiss) ui_ask_dismiss();
+    if (wake || dismiss) xTaskNotifyGive(s_ask_task);
+}
+
+static void handle_line(char *line)
+{
+    ESP_LOGD(TAG, "rx: %.80s", line);
+    cJSON *j = cJSON_Parse(line);
+    if (!j) {
+        ESP_LOGW(TAG, "not JSON (%u bytes)", (unsigned)strlen(line));
+        return;
+    }
+    const char *cmd = str_of(j, "cmd");
+    if (cmd) {
+        handle_cmd(cmd, j);
+    } else if (cJSON_GetObjectItem(j, "evt") || cJSON_GetObjectItem(j, "time")) {
+        // turn events are not shown yet; the clock is kept by NTP / the RTC chip
+    } else if (cJSON_GetObjectItem(j, "total") || cJSON_GetObjectItem(j, "prompt")) {
+        handle_snapshot(j);
+    }
+    cJSON_Delete(j);
+}
+
+static void rx_task(void *arg)
+{
+    (void)arg;
+    char *line = heap_caps_malloc(BUDDY_LINE_MAX, MALLOC_CAP_SPIRAM);
+    if (!line) ESP_LOGE(TAG, "no line buffer");
+    size_t n = 0;
+    bool skip = false;  // the current line is too long: drop it up to its '\n'
+    uint8_t buf[256];
+    for (;;) {
+        size_t got = xStreamBufferReceive(s_rx, buf, sizeof(buf), portMAX_DELAY);
+        for (size_t i = 0; i < got && line; i++) {
+            char c = (char)buf[i];
+            if (c == '\n') {
+                if (!skip && n) {
+                    line[n] = 0;
+                    handle_line(line);
+                }
+                n = 0;
+                skip = false;
+            } else if (!skip) {
+                if (n < BUDDY_LINE_MAX - 1) {
+                    line[n++] = c;
+                } else {
+                    ESP_LOGW(TAG, "line over %d bytes dropped", BUDDY_LINE_MAX);
+                    skip = true;
+                    n = 0;
+                }
+            }
+        }
+    }
+}
+
+/* ---------- permission prompts on the watch ---------- */
+
+static void send_decision(const char *id, bool allow)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "cmd", "permission");
+    cJSON_AddStringToObject(o, "id", id);
+    cJSON_AddStringToObject(o, "decision", allow ? "once" : "deny");
+    send_json(o);
+    if (allow) s_appr++;
+    else s_deny++;
+    ESP_LOGI(TAG, "permission %s: %s", id, allow ? "once" : "deny");
+}
+
+static void ask_task(void *arg)
+{
+    (void)arg;
+    static const char *const BUTTONS[] = {"Allow", "Deny"};
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        for (;;) {
+            char id[64], msg[320];
+            xSemaphoreTake(s_mux, portMAX_DELAY);
+            bool go = s_prompt && strcmp(s_prompt_id, s_handled_id) && ble_encrypted();
+            if (go) {
+                strcpy(id, s_prompt_id);
+                snprintf(msg, sizeof(msg), "Claude Desktop: allow %s?%s%s", s_prompt_tool, s_prompt_hint[0] ? "\n\n" : "",
+                         s_prompt_hint);
+                s_asking = true;
+                strcpy(s_asking_id, id);
+            }
+            xSemaphoreGive(s_mux);
+            if (!go) break;
+
+            int idx = -1;
+            ui_ask_result_t r = ui_ask_choice(msg, BUTTONS, 2, ASK_TIMEOUT_S, &idx);
+
+            xSemaphoreTake(s_mux, portMAX_DELAY);
+            s_asking = false;
+            bool still = s_prompt && !strcmp(s_prompt_id, id);
+            if (r == UI_ASK_OK || r == UI_ASK_TIMEOUT) strcpy(s_handled_id, id);  // not asked again
+            xSemaphoreGive(s_mux);
+
+            if (r == UI_ASK_OK && still) send_decision(id, idx == 0);
+            else if (r == UI_ASK_BUSY) vTaskDelay(pdMS_TO_TICKS(2000));  // an MCP question is open: wait for it
+            // UI_ASK_CANCELLED: dismissed because the prompt changed or went away; the loop looks again
+            ESP_LOGD(TAG, "ask stack left %u", (unsigned)uxTaskGetStackHighWaterMark(NULL));  // measured: 3844 of 6144
+        }
+    }
+}
+
+/* ---------- pairing code on the screen ---------- */
+
+static lv_obj_t *s_code_ov;
+
+void buddy_pairing_code(uint32_t code_plus_1e6)
+{
+    if (!bsp_display_lock(500)) return;
+    if (s_code_ov) {
+        lv_obj_delete(s_code_ov);
+        s_code_ov = NULL;
+    }
+    if (code_plus_1e6) {
+        uint32_t code = code_plus_1e6 - 1000000u;
+        ui_screen_on();
+        lv_obj_t *o = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(o);
+        lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_style_bg_color(o, lv_color_hex(GL_BG), 0);
+        lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_all(o, 24, 0);
+        lv_obj_set_style_pad_row(o, 18, 0);
+        lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);  // nothing below reacts
+        lv_obj_t *t = lv_label_create(o);
+        lv_obj_set_style_text_font(t, glass_font(30), 0);
+        lv_obj_set_style_text_color(t, lv_color_hex(GL_TEXT), 0);
+        lv_label_set_text(t, LV_SYMBOL_BLUETOOTH "  Pairing");
+        lv_obj_t *c = lv_label_create(o);
+        lv_obj_set_style_text_font(c, glass_font(64), 0);
+        lv_obj_set_style_text_color(c, lv_color_hex(0xe0f4ff), 0);
+        lv_label_set_text_fmt(c, "%03u %03u", (unsigned)(code / 1000), (unsigned)(code % 1000));
+        lv_obj_t *h = lv_label_create(o);
+        lv_obj_set_width(h, LV_PCT(100));
+        lv_label_set_long_mode(h, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(h, glass_font(22), 0);
+        lv_obj_set_style_text_color(h, lv_color_hex(GL_TEXT), 0);
+        lv_label_set_text(h, "Enter this code on the computer (Claude Desktop, Hardware Buddy).");
+        s_code_ov = o;
+        lv_display_trigger_activity(NULL);
+    }
+    bsp_display_unlock();
+}
+
+/* ---------- link and setup ---------- */
+
+void buddy_rx(const uint8_t *data, size_t len)
+{
+    if (s_rx && xStreamBufferSend(s_rx, data, len, 0) != len) ESP_LOGW(TAG, "rx buffer full: bytes dropped");
+}
+
+void buddy_link(bool up)
+{
+    if (up || !s_mux) return;
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    bool asking = s_asking;
+    s_prompt = false;
+    s_prompt_id[0] = 0;
+    xSemaphoreGive(s_mux);
+    s_running = s_waiting = 0;
+    if (asking) ui_ask_dismiss();  // the decision could not be sent any more
+}
+
+bool buddy_session_running(void) { return ble_connected() && s_running > 0; }
+bool buddy_prompt_waiting(void) { return ble_connected() && s_waiting > 0; }
+
+void buddy_start(void)
+{
+    if (s_rx) return;
+    s_mux = xSemaphoreCreateMutex();
+    s_rx = xStreamBufferCreate(RX_BUF, 1);
+    xTaskCreate(rx_task, "buddy_rx", 6144, NULL, 4, NULL);
+    xTaskCreate(ask_task, "buddy_ask", 6144, NULL, 3, &s_ask_task);
+}

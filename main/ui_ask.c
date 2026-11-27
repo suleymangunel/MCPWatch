@@ -300,3 +300,10 @@ ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int ti
 }
 
 bool ui_ask_active(void) { return s_active; }
+
+void ui_ask_dismiss(void)
+{
+    if (!s_active) return;
+    s_choice = -2;  // reported as UI_ASK_CANCELLED
+    xSemaphoreGive(s_done);
+}

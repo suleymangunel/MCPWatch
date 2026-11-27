@@ -32,6 +32,7 @@ silent, remote live microphone that plays on the Mac.
 - [Building and flashing](#building-and-flashing)
 - [First-time setup](#first-time-setup)
 - [MCP tools](#mcp-tools)
+- [Claude Desktop over Bluetooth (Hardware Buddy)](#claude-desktop-over-bluetooth-hardware-buddy)
 - [The Mac helpers](#the-mac-helpers)
 - [Power and wake behaviour](#power-and-wake-behaviour)
 - [Security](#security)
@@ -105,7 +106,7 @@ There are two ways to reach the watch:
    the Mac; the watch picks them up whenever it wakes (wrist raise, BOOT button, or a timed silent wake), shows
    them and posts the answer back.
 
-The six building blocks of the system:
+The seven building blocks of the system:
 
 | # | Component | Where |
 |---|---|---|
@@ -115,13 +116,17 @@ The six building blocks of the system:
 | 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
 | 6 | **Network and security** — home Wi-Fi, Bearer token, PIN for listening and files | `main/file_server.c` |
+| 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch | `main/ble.c`, `main/buddy.c` |
 
 ---
 
 ## Features
 
 **MCP and messaging**
-- MCP server on the watch with four tools (see [MCP tools](#mcp-tools)).
+- MCP server on the watch with five tools (see [MCP tools](#mcp-tools)).
+- **Claude Desktop over Bluetooth:** the watch also speaks Anthropic's Hardware Buddy BLE protocol, so permission
+  prompts from Claude Desktop (Cowork, Claude Code Desktop) are approved or denied on the wrist
+  (see [below](#claude-desktop-over-bluetooth-hardware-buddy)).
 - Question screen with 1–4 buttons or an on-screen keyboard with full Turkish letters.
 - Optional Mac queue with UDP discovery (`MCPWATCH-QUEUE?` on port 8766), so questions reach a sleeping watch.
 - **Check messages** on every wake or on a timer (1/3/5/10/15/30/60 min), **Check messages now**, and
@@ -204,6 +209,7 @@ mcpwatch/
 ├── main/                     firmware (ESP-IDF component "main")
 │   ├── main.c                boot, wake handling, BOOT button, sleep scheduling
 │   ├── mcp_server.c          MCP server and tools
+│   ├── ble.c, buddy.c        Bluetooth: Claude Desktop Hardware Buddy protocol
 │   ├── queue_client.c        Mac queue client, timed checks, UDP discovery
 │   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds)
 │   ├── directives_face.c     the "STATION LOG" watch face
@@ -337,6 +343,48 @@ curl -s http://<watch-ip>/mcp \
 
 ---
 
+## Claude Desktop over Bluetooth (Hardware Buddy)
+
+Claude Desktop for macOS and Windows can talk to maker devices over Bluetooth LE
+([anthropics/claude-desktop-buddy](https://github.com/anthropics/claude-desktop-buddy), `REFERENCE.md`). MCPWatch
+implements that protocol next to its MCP server: when a Claude Desktop session (Cowork or Claude Code Desktop)
+needs a permission, the watch shows **"Claude Desktop: allow <tool>?"** with **Allow / Deny**, and the decision goes
+back to the session. The two paths complement each other: MCP over Wi-Fi for Claude Code in the terminal and for
+Claude's own tools, Bluetooth for Claude Desktop's permission prompts.
+
+**Setup**
+1. On the watch: **Settings → Bluetooth** on. It advertises as `Claude-MCPWatch-XXXX` (the desktop lists only names
+   starting with `Claude`; everything else in the project stays "MCPWatch").
+2. In Claude Desktop: **Help → Troubleshooting → Enable Developer Mode**, then **Developer → Open Hardware Buddy… →
+   Connect** and pick the watch.
+3. The watch shows a **6-digit code**; type it on the computer within about 30 seconds (LE Secure Connections,
+   passkey, bonded: later connections reuse the key without a code).
+4. The Hardware Buddy window then shows the watch's battery, uptime, free memory and the approve / deny counts.
+
+> **Permission mode matters.** The watch can only answer a prompt that Claude Desktop actually raises. If the session
+> runs in an automatic mode (auto-accept edits, auto, bypass permissions), tools run without asking and nothing
+> appears on the watch. Choose **Ask permissions** (the default) in the session's permission-mode picker. Read-only
+> commands such as `ls` are allowed without a prompt even then.
+
+**Pairing again.** **Forget** in the Hardware Buddy window erases the bond on the watch, but macOS keeps its own copy:
+also remove `Claude-MCPWatch-XXXX` in **System Settings → Bluetooth** (ⓘ → Forget This Device), otherwise the next
+connection fails at encryption and no code is shown.
+
+**What is implemented:** heartbeat snapshots and permission prompts (closed on the watch when they are answered on the
+computer), `status` (battery, uptime, heap, decision counts), `name`, `owner`, `unpair`. Not (yet): showing turn
+events and the session state on the watch face, and folder push (the watch does not acknowledge `char_begin`, so the
+desktop reports that the transfer is not supported).
+
+**Notes from the implementation**
+- Claude Desktop validates every `status` field: `bat.pct/mV/mA/usb`, `sys.up/heap`, `stats.appr/deny/vel/nap/lvl`.
+  One missing field and the whole reply is dropped ("No response" in the window). The watch sends 0 where it has no
+  value (`mA`: the AXP2101 does not measure the battery current; `vel/nap/lvl` belong to the reference desk pet).
+- Notifications are sent in pieces of at most 180 bytes: macOS drops longer ones even with a larger MTU.
+- Bluetooth uses only a few milliamps, but while it is on the watch does not deep-sleep (the screen goes dark), so
+  that the desktop can reach it.
+
+---
+
 ## The Mac helpers
 
 All three use only what ships with macOS: no `pip install`, no Homebrew packages.
@@ -376,7 +424,7 @@ Fast reconnect keeps the BSSID, channel and last IP in RTC memory, so Wi-Fi is u
 The Level screen keeps the watch awake while it moves and falls back to the normal sleep timer after one
 minute of stillness.
 
-With **MCP → Server** on, the watch never deep-sleeps (only the screen goes dark), so Claude can reach it at any
+With **MCP → Server** or **Bluetooth** on, the watch never deep-sleeps (only the screen goes dark), so Claude can reach it at any
 time; switch the server off for the longest battery life. **Sleep between checks** stops its timed wake-ups when
 the battery is below 20 % and the watch is not on USB. For a watch that lives on a charger, **Settings → Charge →
 Limit** keeps the battery at about 80 % (see Features).
@@ -390,6 +438,8 @@ Limit** keeps the battery at about 80 % (see Features).
 - The web file server and live listening need a **PIN** shown on the watch; repeated wrong PINs are rate-limited.
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
 - The Claude Desktop bridge runs locally and never opens a port.
+- Bluetooth: the Hardware Buddy link carries transcript snippets and tool hints, so it requires **LE Secure
+  Connections bonding** with a passkey shown on the watch; the watch sends nothing over an unencrypted link.
 
 ---
 
@@ -430,6 +480,8 @@ components/wrist_wake/test/host/run_tests.sh
 | The queue never delivers | The Mac is asleep, or `watch_queue.py serve` is not running. Check with `watch_queue.py status`. |
 | `401` from the watch | Wrong token: compare with **MCP → Connection**. |
 | Flashing fails, port busy or missing | Close serial monitors; press BOOT to wake the watch. |
+| Hardware Buddy: no prompt on the watch | The session's permission mode is automatic: choose **Ask permissions**. |
+| Hardware Buddy: no pairing code after Forget | Also forget the watch in macOS **System Settings → Bluetooth**. |
 
 ---
 

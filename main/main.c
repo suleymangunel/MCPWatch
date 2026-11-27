@@ -253,7 +253,8 @@ void app_main(void)
                 lv_display_trigger_activity(NULL);
             } else if (lv_display_get_inactive_time(NULL) > settings_get_sleep_s() * 1000u) {
                 if (ui_files_keep_awake() || ui_walkie_active() || event_soon() || mcp_keep_awake() ||
-                    file_server_running()) {  // any web server user (Files, Walkie, MCP): no deep sleep
+                    file_server_running() || ble_is_enabled()) {  // web server users (Files, Walkie, MCP) and
+                                                                    // Bluetooth (Claude Desktop): no deep sleep
                     ui_screen_off();  // web server / long job keeps running, only the screen goes dark
                 } else {
                     sleep_now = true;
@@ -262,7 +263,8 @@ void app_main(void)
             bsp_display_unlock();
         }
         if (sleep_now) {
-            if (event_soon() || mcp_keep_awake() || (queue_busy() && !silent) || file_server_running()) {
+            if (event_soon() || mcp_keep_awake() || (queue_busy() && !silent) || file_server_running() ||
+                ble_is_enabled()) {
                 bsp_display_lock(0);
                 ui_screen_off();  // alarm under a minute away, or MCP on: stay awake, screen dark
                 bsp_display_unlock();

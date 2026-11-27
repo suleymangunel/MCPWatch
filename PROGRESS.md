@@ -106,6 +106,11 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   and goes straight back to sleep if there is no message (~5.6 s awake, Wi-Fi in ~4.1 s).
 - **System Sounds**: master volume, system sounds, screenshot sound, MCP sounds (Morse "CQ" while checking,
   a chime when a message arrives), Morse on timed checks (off by default), Test.
+- **Claude Desktop Hardware Buddy (Bluetooth, 2026-11-28)**: `main/ble.c` (Nordic UART Service, LE Secure
+  Connections bonding with a passkey shown on the watch, bonds in NVS, name `Claude-MCPWatch-XXXX`) and
+  `main/buddy.c` (newline JSON: heartbeat snapshots, permission prompts → question screen Allow / Deny → `once` /
+  `deny`, `status`, `name`, `owner`, `unpair`; no folder push). Tested with Claude Code Desktop: Allow and Deny both
+  reached the session.
 - **Charge** (Settings): Normal (100 %), Limit (stops at 4.0 V, ~80 %, for battery life), Off (runs from USB);
   stored in NVS and applied at boot; battery percentage computed from the voltage.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
@@ -139,6 +144,9 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Confirmation with a Set timer button | Choices stay pending, and it is clear when the timer was set (toast + log) |
 | No queue check on a spontaneous (alarm) wake | No needless Wi-Fi/sound if the user did not wake the watch |
 | BMP screenshots | No conversion/compression needed, easy to preview on the watch |
+| Hardware Buddy BLE next to MCP (not instead) | Official, but Claude Desktop only (developer mode) and only permission prompts; MCP keeps Claude Code CLI and the watch's own tools |
+| Bluetooth name `Claude-MCPWatch-XXXX`, everything else stays MCPWatch | The desktop's picker lists only names starting with "Claude" |
+| Bluetooth on keeps the watch awake (screen dark) | Deep sleep turns the radio off; the desktop could not reach the watch for a prompt |
 | Charge modes Normal / Limit (4.0 V, ~80 %) / Off (Settings → Charge) | A lithium battery wears fastest when held full at 4.2 V; the watch often sits on USB. 4.0 V is about 80 % and restarts below ~3.9 V |
 | Battery percentage from the voltage, not the PMIC gauge | The gauge jumps to 100 % when the charger reports done, which with Limit happens at 4.0 V |
 | MCP screenshot as JPEG, silent and unsaved | MCP clients need PNG/JPEG (BMP is ~600 KB); one capture function for BOOT and MCP; the user asked for no sound, flash or file |
@@ -178,6 +186,11 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
 - **Tests and docs used Turkish names** → files, folders, comments, messages and Mac helpers renamed to English (`git mv`, history kept).
 - **Screenshot** — `lv_obj_get_ext_draw_size` is a private API → the offset is computed from the snapshot size.
+- **Hardware Buddy "No response" (2026-11-28)** — Claude Desktop validates every `status` field (`bat.mA`,
+  `stats.vel/nap/lvl` too, although REFERENCE.md says fields may be omitted); found in `~/Library/Logs/Claude/main.log`
+  ("deviceStatus failed to pass validation") and the app's validator. Also: notifications capped at 180 bytes (macOS
+  drops longer ones), the TX CCCD needs encryption and the watch initiates security on connect (writes without
+  response to an encrypted-only characteristic are dropped silently and never start pairing).
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.
