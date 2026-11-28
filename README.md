@@ -64,8 +64,8 @@ silent, remote live microphone that plays on the Mac.
     <td align="center"><img src="docs/screenshots/settings.jpg" width="205" alt="Settings"><br><sub>Settings</sub></td>
   </tr>
   <tr>
-    <td></td>
     <td align="center"><img src="docs/screenshots/charge.jpg" width="205" alt="Charge: Limit keeps the battery at about 80 %"><br><sub>Charge: Limit keeps the battery at about 80 %</sub></td>
+    <td align="center"><img src="docs/screenshots/claude_desktop.jpg" width="205" alt="Buddy: Claude Desktop over Bluetooth"><br><sub>Buddy: Claude Desktop over Bluetooth</sub></td>
     <td></td>
   </tr>
 </table>
