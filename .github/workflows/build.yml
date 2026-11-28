@@ -1,0 +1,50 @@
+# Every push and pull request: build the firmware from scratch with ESP-IDF v6.1 and run
+# the host tests (no hardware needed). Runs on GitHub's servers, nothing on the Mac.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  firmware:
+    name: Firmware (ESP-IDF v6.1, ESP32-S3)
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          idf.py build
+      - name: Keep the firmware of this commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcpwatch-firmware
+          path: |
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/mcpwatch.bin
+            build/flash_args
+          retention-days: 30
+
+  host-tests:
+    name: Host tests and Mac helpers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: wrist_wake (synthetic cases + real recordings)
+        run: components/wrist_wake/test/host/run_tests.sh
+      - name: timekeeper (alarms, reminders, countdown)
+        working-directory: test
+        run: cc -DTK_HOST_TEST -I../main time_test.c ../main/timekeeper.c -o /tmp/tt && /tmp/tt
+      - name: spirit level maths
+        working-directory: test
+        run: cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt
+      - name: Mac helpers (Python and shell syntax)
+        run: |
+          python3 -m py_compile mac/*.py
+          for f in mac/*.sh; do sh -n "$f"; done

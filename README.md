@@ -626,6 +626,10 @@ Limit** keeps the battery at about 80 % (see Features).
 
 ## Tests
 
+Every push and pull request runs [`.github/workflows/build.yml`](.github/workflows/build.yml) on GitHub: a clean
+firmware build with ESP-IDF v6.1 (the `espressif/idf:v6.1` image; the binaries are kept for 30 days as an artifact)
+and the host tests below, plus a syntax check of the Mac helpers. To run the tests locally:
+
 ```bash
 # wrist_wake gesture detection: synthetic cases + 19 labelled real recordings
 components/wrist_wake/test/host/run_tests.sh
