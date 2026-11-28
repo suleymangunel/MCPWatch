@@ -253,6 +253,7 @@ static void on_open_walkie(lv_event_t *e) { (void)e; ui_walkie_open(); }
 static void on_open_level(lv_event_t *e) { (void)e; ui_level_open(); }
 static void on_open_time(lv_event_t *e) { (void)e; ui_time_open(); }
 static void on_open_mcp(lv_event_t *e) { (void)e; ui_mcp_open(); }
+static void on_open_buddy(lv_event_t *e) { (void)e; ui_mcp_open_buddy(); }
 static void on_open_charge(lv_event_t *e) { (void)e; ui_charge_open(); }
 static void on_open_sounds(lv_event_t *e) { (void)e; ui_sounds_open(); }
 static void on_dev_mode(lv_event_t *e)
@@ -360,6 +361,34 @@ static void icon_natural(lv_obj_t *box, int32_t glyph, int32_t circle_col, bool 
     }
 }
 
+// "Clawd", the pixel character Claude Code shows at start-up, drawn from rectangles
+// (crisp at any size). Terminal cells are 1:2, so one unit is 4 x 8 px: body 14 x 4
+// units, arms beside row 1, eyes in columns 3 and 10, four legs below.
+static void clawd(lv_obj_t *circle)
+{
+    static const struct { uint8_t x, y, w, h; bool eye; } R[] = {
+        {4, 0, 56, 32, false},                         // body
+        {0, 8, 4, 8, false},   {60, 8, 4, 8, false},   // arms
+        {16, 8, 4, 8, true},   {44, 8, 4, 8, true},    // eyes
+        {4, 34, 4, 6, false},  {12, 34, 4, 6, false},  // legs
+        {48, 34, 4, 6, false}, {56, 34, 4, 6, false},
+    };
+    lv_obj_t *box = lv_obj_create(circle);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, 64, 40);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(box);
+    for (size_t i = 0; i < sizeof(R) / sizeof(R[0]); i++) {
+        lv_obj_t *r = lv_obj_create(box);
+        lv_obj_remove_style_all(r);
+        lv_obj_set_pos(r, R[i].x, R[i].y);
+        lv_obj_set_size(r, R[i].w, R[i].h);
+        lv_obj_set_style_bg_color(r, lv_color_hex(R[i].eye ? 0x000000 : 0xd97757), 0);  // Claude orange
+        lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
 static void build_desktop(void)
 {
     s_desktop = new_screen();
@@ -376,6 +405,7 @@ static void build_desktop(void)
         app_icon_image(s_desktop, &walkie_icon, 0, 0, "Walkie", on_open_walkie),  // capsule studio mic
         app_icon_image(s_desktop, &level_icon, 0, 0, "Level", on_open_level),  // attitude indicator
         app_icon_image(s_desktop, &mcp_logo, 0, 0, "MCP", on_open_mcp),
+        app_icon(s_desktop, "", 0, "Buddy", on_open_buddy),  // Claude Desktop (Bluetooth): Clawd, drawn below
     };
     for (int i = 0; i < (int)(sizeof(icons) / sizeof(icons[0])); i++) {
         place_in_grid(icons[i], i);
@@ -391,7 +421,8 @@ static void build_desktop(void)
     icon_natural(icons[4], -2, -1, true);        // Walkie
     icon_natural(icons[5], -2, -1, true);        // Level
     icon_natural(icons[6], 0x000000, 0xf2f2f7, false);  // MCP
-    // cells 7..8 free for future apps
+    clawd(lv_obj_get_child(icons[7], 0));  // Buddy: the Claude Code pixel character
+    // cell 8 free for a future app
 
     // tap on an empty spot -> back to the clock (icons do not bubble their clicks)
     lv_obj_add_flag(s_desktop, LV_OBJ_FLAG_CLICKABLE);

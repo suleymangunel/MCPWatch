@@ -24,6 +24,7 @@ static lv_obj_t *s_tools;
 static lv_obj_t *s_log, *s_log_lbl;
 static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl;
 static lv_obj_t *s_bd, *s_bd_lbl;  // Claude Desktop (Bluetooth, Hardware Buddy)
+static bool s_bd_from_desk;         // opened by the desktop's Buddy icon: back goes to the desktop
 static bool s_tok_armed;
 static lv_obj_t *s_q, *s_q_sw, *s_q_lbl, *s_q_dd, *s_q_slp, *s_q_slp_note, *s_q_set, *s_q_timer, *s_q_cancel;
 // interval and "Sleep between checks" are chosen first and take effect only with
@@ -277,6 +278,26 @@ static void on_m_log(lv_event_t *e) { (void)e; open_page(s_log); }
 static void on_m_bd(lv_event_t *e)
 {
     (void)e;
+    s_bd_from_desk = false;
+    bd_refresh();
+    open_page(s_bd);
+}
+static void bd_back(lv_event_t *e)
+{
+    (void)e;
+    if (s_bd_from_desk) ui_go_desktop();
+    else go(s_menu, false);
+}
+static void bd_gesture(lv_event_t *e)
+{
+    lv_indev_t *in = lv_indev_active();
+    if (!in || lv_indev_get_gesture_dir(in) != LV_DIR_RIGHT) return;
+    lv_indev_wait_release(in);
+    bd_back(e);
+}
+void ui_mcp_open_buddy(void)
+{
+    s_bd_from_desk = true;
     bd_refresh();
     open_page(s_bd);
 }
@@ -336,7 +357,9 @@ void ui_mcp_build(void)
     menu_button(col, LV_SYMBOL_BLUETOOTH "  Claude Desktop", on_m_bd);
     s_menu_info = white_label(col);
 
-    s_bd = sub("Claude Desktop", &col);
+    s_bd = new_screen();  // like sub(), but back / swipe go to where it was opened from
+    col = page(s_bd, "Claude Desktop", bd_back);
+    lv_obj_add_event_cb(s_bd, bd_gesture, LV_EVENT_GESTURE, NULL);
     s_bd_lbl = white_label(col);
     lv_obj_t *bh = small_label(col);
     lv_obj_set_width(bh, LV_PCT(100));

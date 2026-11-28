@@ -148,7 +148,9 @@ The seven building blocks of the system:
 - **Level** — two-axis spirit level with calibration.
 - **Settings** — brightness, wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
   system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
-- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token).
+- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token, Claude Desktop).
+- **Buddy** — the Claude Desktop page straight from the desktop: Bluetooth link, sessions, what Claude is doing,
+  tokens today, recent lines, your approve / deny counts. Its icon is Clawd, Claude Code's pixel character.
 
 **Battery care: Settings → Charge**
 - **Normal (100 %)** — charges to full (4.2 V) on USB.
@@ -524,9 +526,10 @@ and how.
 | Montserrat, JetBrains Mono (`main/fonts`) | SIL Open Font License 1.1 |
 | MCP logo (`main/mcp_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | Public domain; trademark of its owner (Model Context Protocol) |
 | Claude logo (`main/claude_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | CC0; trademark of Anthropic |
+| Clawd, Claude Code's pixel character (Buddy icon, drawn as rectangles in `main/ui.c`) | Character of Anthropic |
 
-The logos are rasterised into small alpha-only bitmaps and identify the services the watch talks to; this project is
-not affiliated with or endorsed by Anthropic or the Model Context Protocol project.
+The logos and the character identify the services the watch talks to; this project is not affiliated with or endorsed
+by Anthropic or the Model Context Protocol project.
 
 The Wardenclyffe tower background is generated from a blueprint-style drawing by
 `archive/theme_wardenclyffe_generators/tower_bg.py`.
