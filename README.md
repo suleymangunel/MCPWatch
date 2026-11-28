@@ -87,9 +87,12 @@ silent, remote live microphone that plays on the Mac.
  └──────────────┘                                     │  ESP32-S3 · AMOLED · touch   │
  ┌──────────────┐  stdio  ┌─────────────────────┐     │                              │
  │Claude Desktop│ ──────► │ watch_mcp_bridge.py │ ───►│  1 MCP server   POST /mcp    │
- └──────────────┘         │  (Mac, stdlib only) │     │  2 Tools        ask_choice   │
-                          └─────────────────────┘     │                 ask_text     │
-                                                      │                 live_listen_*│
+ │              │         │  (Mac, stdlib only) │     │  2 Tools        ask_choice   │
+ │              │         └─────────────────────┘     │                 ask_text     │
+ │              │                                     │                 live_listen_*│
+ │              │  Bluetooth LE (Hardware Buddy)      │                 screenshot   │
+ │              │ ═══════════════════════════════════►│  7 Buddy        permission   │
+ └──────────────┘  passkey pairing, encrypted         │                 prompts      │
  ┌──────────────┐  POST /ask ┌─────────────────┐ poll │  3 UI           question     │
  │ Claude / you │ ─────────► │ watch_queue.py  │◄─────│                 screen,      │
  │ (shell, hook)│            │ (Mac queue)     │ GET  │                 vibration,   │
@@ -97,7 +100,7 @@ silent, remote live microphone that plays on the Mac.
                                                       └──────────────────────────────┘
 ```
 
-There are two ways to reach the watch:
+There are three ways to reach the watch:
 
 1. **Directly (MCP).** Claude Code talks HTTP MCP to the watch. Claude Desktop starts the local stdio bridge
    `mac/watch_mcp_bridge.py`, which forwards to the watch. The answer comes back immediately, as long as the watch
@@ -105,6 +108,9 @@ There are two ways to reach the watch:
 2. **Through the queue.** The watch spends most of its time in deep sleep. `mac/watch_queue.py` keeps questions on
    the Mac; the watch picks them up whenever it wakes (wrist raise, BOOT button, or a timed silent wake), shows
    them and posts the answer back.
+3. **Over Bluetooth (Hardware Buddy).** Claude Desktop's own Bluetooth API sends its permission prompts to the
+   watch, which shows Allow / Deny and sends the decision back
+   (see [Claude Desktop over Bluetooth](#claude-desktop-over-bluetooth-hardware-buddy)).
 
 The seven building blocks of the system:
 
