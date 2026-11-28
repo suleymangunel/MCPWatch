@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "alert.h"
+#include "level_math.h"
+#include "wrist_wake.h"
 #include "ble.h"
 #include "buddy.h"
 #include "cli_status.h"
@@ -259,6 +261,56 @@ static cJSON *tool_live_listen_stop(const cJSON *args)
     return json_result(o);
 }
 
+static cJSON *error_result(const char *text);
+
+/* motion: the accelerometer as plain numbers, in the screen's axes (no interpretation:
+ * the README shows how to read them). right = screen right edge, up = screen top edge,
+ * out = out of the screen; +1 g on an axis = that axis points straight up. */
+static cJSON *tool_motion(const cJSON *args)
+{
+    const cJSON *w = cJSON_GetObjectItem(args, "window_ms");
+    int ms = cJSON_IsNumber(w) ? w->valueint : 500;
+    ms = ms < 100 ? 100 : ms > 3000 ? 3000 : ms;
+    const int step = 20;  // ms between samples
+    int n = 0;
+    double sx = 0, sy = 0, sz = 0, sm = 0, smm = 0;
+    for (int t = 0; t < ms; t += step) {
+        wrist_accel_t a;
+        if (wrist_wake_read_accel(&a) == ESP_OK) {
+            double m = sqrt((double)a.ax * a.ax + (double)a.ay * a.ay + (double)a.az * a.az);
+            sx += a.ax;
+            sy += a.ay;
+            sz += a.az;
+            sm += m;
+            smm += m * m;
+            n++;
+        }
+        vTaskDelay(pdMS_TO_TICKS(step));
+    }
+    if (!n) return error_result("The motion sensor is not available.");
+    level_vec_t g = {(float)(sx / n), (float)(sy / n), (float)(sz / n)};
+    float right, up, out;
+    level_to_screen(g, &right, &up, &out);
+    double mag = sm / n, var = smm / n - mag * mag;
+    double len = sqrt((double)right * right + (double)up * up + (double)out * out);
+    if (len < 1e-6) len = 1e-6;
+    const double R2D = 57.29577951308232;
+    cJSON *o = cJSON_CreateObject();
+    cJSON *gv = cJSON_AddObjectToObject(o, "gravity_g");
+    cJSON_AddNumberToObject(gv, "right", round(right * 1000) / 1000);
+    cJSON_AddNumberToObject(gv, "up", round(up * 1000) / 1000);
+    cJSON_AddNumberToObject(gv, "out", round(out * 1000) / 1000);
+    cJSON *tl = cJSON_AddObjectToObject(o, "tilt_deg");
+    cJSON_AddNumberToObject(tl, "right", round(asin(right / len) * R2D * 10) / 10);  // right edge above horizontal
+    cJSON_AddNumberToObject(tl, "up", round(asin(up / len) * R2D * 10) / 10);        // top edge above horizontal
+    cJSON_AddNumberToObject(tl, "face", round(acos(out / len) * R2D * 10) / 10);     // 0 face up, 90 standing, 180 face down
+    cJSON_AddNumberToObject(o, "magnitude_g", round(mag * 1000) / 1000);
+    cJSON_AddNumberToObject(o, "motion_g", round(sqrt(var > 0 ? var : 0) * 1000) / 1000);
+    cJSON_AddNumberToObject(o, "window_ms", ms);
+    cJSON_AddNumberToObject(o, "samples", n);
+    return json_result(o);
+}
+
 /* notify: a message on the wrist that is not waited for */
 static cJSON *tool_notify(const cJSON *args)
 {
@@ -367,6 +419,16 @@ static const tool_t TOOLS[] = {
      "{\"name\":\"live_listen_stop\",\"description\":\"Switch the watch microphone off (ends live listening).\","
      "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
      tool_live_listen_stop},
+    {"motion", "Motion sensor",
+     "{\"name\":\"motion\",\"description\":\"Read the watch's accelerometer as plain numbers, averaged over "
+     "window_ms (default 500). Axes are the watch screen's: right (screen's right edge), up (top edge), out (out of "
+     "the screen). gravity_g: +1 g on an axis means that axis points straight up, away from the ground. tilt_deg.right "
+     "/ .up: how far the right / top edge is above the horizontal (negative = below); tilt_deg.face: 0 = lying face up, "
+     "90 = standing on an edge, 180 = face down. magnitude_g is about 1.0 when still; motion_g is the spread over the "
+     "window (about 0 when still, larger when it moves). Silent: nothing shows on the watch.\",\"inputSchema\":{"
+     "\"type\":\"object\",\"properties\":{\"window_ms\":{\"type\":\"integer\",\"description\":\"100-3000, "
+     "default 500\"}}}}",
+     tool_motion},
     {"notify", "Notification",
      "{\"name\":\"notify\",\"description\":\"Tell the user something on their wrist watch without waiting for "
      "an answer (e.g. 'Build done, 3 tests failed' or 'Deploy finished'): the watch vibrates and chimes (unless quiet), "
@@ -411,6 +473,7 @@ static const struct {
     {"live_listen_start", "Start live listening", false, true},
     {"live_listen_stop", "Stop live listening", false, true},
     {"notify", "Notify on the watch", false, false},
+    {"motion", "Motion sensor (accelerometer)", true, false},
     {"screenshot", "Screenshot of the watch", true, true},
 };
 
@@ -663,7 +726,8 @@ static cJSON *dispatch(const cJSON *req)
                                 "answer. Each call waits until they answer on the watch (or times out). "
                                 "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
                                 "listening in a browser, silently. screenshot returns a picture of the watch screen, "
-                                "silently. notify tells the user something without waiting for an answer. Resources: "
+                                "silently. notify tells the user something without waiting for an answer. motion reads "
+                                "the accelerometer (numbers in the screen's axes). Resources: "
                                 "watch://status, watch://screen, watch://calls, watch://claude-code.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();

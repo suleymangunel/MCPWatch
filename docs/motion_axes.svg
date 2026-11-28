@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#14304a" stroke-width="1"/>
+    </pattern>
+    <marker id="aR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff7a66"/></marker>
+    <marker id="aU" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7ee08a"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9fdcff"/></marker>
+    <style>
+      .t  { font-family: 'Avenir Next', 'Helvetica Neue', Helvetica, Arial, sans-serif; fill: #dff2ff; }
+      .h  { font-size: 25px; font-weight: 700; letter-spacing: 1px; }
+      .s  { font-size: 18px; fill: #9fdcff; }
+      .xs { font-size: 15px; fill: #7fb8de; }
+      .v  { font-size: 15px; font-family: Menlo, 'JetBrains Mono', monospace; fill: #dff2ff; }
+      .k  { font-weight: 700; }
+      .box { fill: #0b1a2a; stroke: #5e9fcc; stroke-width: 2.5; }
+      .card { fill: #0e2236; stroke: #3a7aa8; stroke-width: 1.6; }
+      .watch { fill: #0e2236; stroke: #9fdcff; stroke-width: 3; }
+      .screen { fill: #13314d; stroke: #5e9fcc; stroke-width: 1.5; }
+      .side { fill: #0e2236; stroke: #9fdcff; stroke-width: 2.5; }
+      .glass { stroke: #ffd479; stroke-width: 4; }
+      .ground { stroke: #3a7aa8; stroke-width: 2; }
+      .grav { stroke: #9fdcff; stroke-width: 2; stroke-dasharray: 5 5; fill: none; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#07101c"/>
+  <rect width="1600" height="900" fill="url(#grid)"/>
+
+  <text class="t" x="800" y="58" text-anchor="middle" style="font-size:32px;font-weight:700;letter-spacing:2px">THE MOTION TOOL — READING THE NUMBERS</text>
+  <text class="t s" x="800" y="92" text-anchor="middle">Axes are the watch screen's. +1 g on an axis means that axis points straight up, away from the ground.</text>
+
+  <!-- axes -->
+  <rect class="box" x="40" y="130" width="520" height="730" rx="18"/>
+  <text class="t h" x="70" y="172">AXES</text>
+  <rect class="watch" x="170" y="250" width="230" height="282" rx="46"/>
+  <rect class="screen" x="190" y="270" width="190" height="242" rx="34"/>
+  <text class="t xs" x="285" y="500" text-anchor="middle">screen</text>
+  <!-- right -->
+  <path d="M285 391 H470" stroke="#ff7a66" stroke-width="4" marker-end="url(#aR)"/>
+  <text class="t k" x="482" y="397" style="fill:#ff7a66;font-size:22px">right</text>
+  <!-- up -->
+  <path d="M285 391 V205" stroke="#7ee08a" stroke-width="4" marker-end="url(#aU)"/>
+  <text class="t k" x="285" y="192" text-anchor="middle" style="fill:#7ee08a;font-size:22px">up</text>
+  <!-- out -->
+  <circle cx="285" cy="391" r="15" fill="none" stroke="#5fb4ff" stroke-width="4"/>
+  <circle cx="285" cy="391" r="5" fill="#5fb4ff"/>
+  <text class="t k" x="306" y="430" style="fill:#5fb4ff;font-size:22px">out</text>
+  <text class="t xs" x="306" y="452" style="fill:#5fb4ff">(towards you)</text>
+
+  <text class="t s" x="70" y="600">gravity_g</text>
+  <text class="t xs" x="70" y="624">right · up · out, in g; about 1 in total when still</text>
+  <text class="t s" x="70" y="664">tilt_deg</text>
+  <text class="t xs" x="70" y="688">right / up: that edge above the horizontal (+) or below (−)</text>
+  <text class="t xs" x="70" y="710">face: 0 face up · 90 standing · 180 face down</text>
+  <text class="t s" x="70" y="750">magnitude_g · motion_g</text>
+  <text class="t xs" x="70" y="774">≈ 1.0 when still · spread over the window:</text>
+  <text class="t xs" x="70" y="796">≈ 0.001 still, ≈ 0.1 and more when it moves</text>
+  <text class="t xs" x="70" y="836">window_ms (100–3000, default 500), samples</text>
+
+  <!-- poses: side views, ground at the bottom, screen glass in yellow -->
+  <rect class="box" x="590" y="130" width="970" height="730" rx="18"/>
+  <text class="t h" x="620" y="172">MEASURED ON THE WATCH</text>
+  <text class="t xs" x="1530" y="172" text-anchor="end">side view · yellow = screen glass · dashed = gravity</text>
+
+  <!-- 1 flat face up -->
+  <rect class="card" x="620" y="200" width="300" height="300" rx="14"/>
+  <text class="t k" x="640" y="232">1 · Flat, face up</text>
+  <line class="ground" x1="660" y1="340" x2="880" y2="340"/>
+  <rect class="side" x="705" y="314" width="130" height="26" rx="6"/>
+  <line class="glass" x1="712" y1="314" x2="828" y2="314"/>
+  <path class="grav" d="M770 260 V300" marker-end="url(#aG)"/>
+  <text class="t v" x="640" y="390">out   +1.05 g</text>
+  <text class="t v" x="640" y="414">face    2.6°</text>
+  <text class="t v" x="640" y="438">motion 0.002</text>
+
+  <!-- 2 standing -->
+  <rect class="card" x="940" y="200" width="300" height="300" rx="14"/>
+  <text class="t k" x="960" y="232">2 · Standing on its bottom edge</text>
+  <line class="ground" x1="980" y1="340" x2="1200" y2="340"/>
+  <g transform="rotate(-8 1090 340)"><rect class="side" x="1077" y="255" width="26" height="85" rx="6"/>
+  <line class="glass" x1="1103" y1="262" x2="1103" y2="333"/></g>
+  <text class="t xs" x="1125" y="280" style="fill:#7ee08a">up ↑</text>
+  <text class="t v" x="960" y="390">up    +0.96 g</text>
+  <text class="t v" x="960" y="414">face   82.4°</text>
+  <text class="t xs" x="960" y="440">leaning back ~8°, screen to you</text>
+
+  <!-- 3 right edge raised (front-ish view) -->
+  <rect class="card" x="1260" y="200" width="280" height="300" rx="14"/>
+  <text class="t k" x="1280" y="232">3 · Right edge raised</text>
+  <line class="ground" x1="1290" y1="340" x2="1510" y2="340"/>
+  <g transform="rotate(-19 1335 340)"><rect class="side" x="1335" y="314" width="140" height="26" rx="6"/>
+  <line class="glass" x1="1342" y1="314" x2="1468" y2="314"/></g>
+  <text class="t xs" x="1478" y="285" style="fill:#ff7a66">right</text>
+  <text class="t v" x="1280" y="390">right +0.34 g</text>
+  <text class="t v" x="1280" y="414">tilt right +18.8°</text>
+  <text class="t v" x="1280" y="438">face   19.2°</text>
+
+  <!-- 4 face down -->
+  <rect class="card" x="620" y="530" width="460" height="300" rx="14"/>
+  <text class="t k" x="640" y="562">4 · Face down</text>
+  <line class="ground" x1="660" y1="670" x2="1040" y2="670"/>
+  <rect class="side" x="785" y="644" width="130" height="26" rx="6"/>
+  <line class="glass" x1="792" y1="670" x2="908" y2="670"/>
+  <path class="grav" d="M850 590 V630" marker-end="url(#aG)"/>
+  <text class="t v" x="640" y="720">out   −0.96 g</text>
+  <text class="t v" x="640" y="744">face  176.5°</text>
+  <text class="t xs" x="640" y="770">the screen faces the table</text>
+
+  <!-- 5 moving -->
+  <rect class="card" x="1100" y="530" width="440" height="300" rx="14"/>
+  <text class="t k" x="1120" y="562">5 · In the hand, moving</text>
+  <line class="ground" x1="1140" y1="670" x2="1500" y2="670"/>
+  <g opacity="0.35"><rect class="side" x="1230" y="600" width="130" height="26" rx="6" transform="rotate(-12 1295 613)"/></g>
+  <g opacity="0.6"><rect class="side" x="1250" y="610" width="130" height="26" rx="6" transform="rotate(6 1315 623)"/></g>
+  <rect class="side" x="1270" y="604" width="130" height="26" rx="6"/>
+  <line class="glass" x1="1277" y1="604" x2="1393" y2="604"/>
+  <text class="t v" x="1120" y="720">motion 0.119 g</text>
+  <text class="t v" x="1120" y="744">magnitude 1.069 g</text>
+  <text class="t xs" x="1120" y="770">still: motion ≈ 0.001</text>
+</svg>

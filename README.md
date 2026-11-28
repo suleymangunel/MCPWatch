@@ -131,7 +131,7 @@ The seven building blocks of the system:
 | # | Component | Where |
 |---|---|---|
 | 1 | **MCP server** — JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>` | `main/mcp_server.c` |
-| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot`, `notify` | `main/mcp_server.c` |
+| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot`, `notify`, `motion` | `main/mcp_server.c` |
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
 | 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
@@ -143,8 +143,8 @@ The seven building blocks of the system:
 ## Features
 
 **MCP and messaging**
-- MCP server on the watch with six tools (see [MCP tools](#mcp-tools)), including `notify` for messages that need
-  no answer ("build done, 3 tests failed").
+- MCP server on the watch with seven tools (see [MCP tools](#mcp-tools)), including `notify` for messages that need
+  no answer ("build done, 3 tests failed") and `motion`, the accelerometer as numbers.
 - **Claude Desktop over Bluetooth:** the watch also speaks Anthropic's Hardware Buddy BLE protocol, so permission
   prompts from Claude Desktop (Cowork, Claude Code Desktop) are approved or denied on the wrist
   (see [below](#claude-desktop-over-bluetooth-hardware-buddy)).
@@ -437,6 +437,7 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 | `live_listen_stop` | — | microphone off |
 | `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |
 | `notify` | `message`, `seconds` (3–300, default 15), `quiet` | `{"status":"shown"}` at once; the watch shows the message until OK or the time is up |
+| `motion` | `window_ms` (100–3000, default 500) | accelerometer numbers in the screen's axes, silent — see [Reading the motion numbers](#reading-the-motion-numbers) |
 
 - A question waits at most 10 minutes for an answer (`timeout_seconds` up to 600).
 - Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be
@@ -454,6 +455,41 @@ curl -s http://<watch-ip>/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
        "params":{"name":"ask_choice","arguments":{"message":"Deploy now?","buttons":["Yes","No"]}}}'
 ```
+
+### Reading the motion numbers
+
+`motion` returns plain numbers and leaves the meaning to Claude. All of them are in the watch screen's axes, averaged
+over `window_ms`:
+
+![The motion tool: axes and five measured positions](docs/motion_axes.png)
+
+*Axes and five positions measured on the watch ([SVG version](docs/motion_axes.svg)).*
+
+| Field | Meaning |
+|---|---|
+| `gravity_g.right / up / out` | acceleration along the screen's right edge, top edge and out of the screen, in g. **+1 g on an axis = that axis points straight up**, away from the ground |
+| `tilt_deg.right / up` | how far the right / top edge is above the horizontal (negative: below) |
+| `tilt_deg.face` | the screen against the sky: **0** lying face up · **90** standing on an edge · **180** face down |
+| `magnitude_g` | total acceleration, about **1.0** when still |
+| `motion_g` | spread of the acceleration over the window: about **0.001** still, about **0.1** and more when it moves |
+
+Example response (the watch flat on a desk):
+
+```json
+{"gravity_g":{"right":0.022,"up":-0.042,"out":1.053},"tilt_deg":{"right":1.2,"up":-2.3,"face":2.6},
+ "magnitude_g":1.054,"motion_g":0.002,"window_ms":1000,"samples":50}
+```
+
+What Claude can do with them, and prompts to try:
+
+| Question | How the numbers answer it | Try asking |
+|---|---|---|
+| Is the watch on the wrist or lying somewhere? | still (`motion_g` < 0.005) and flat (`face` < 10 or > 170) for a while: lying on a table; a worn watch is rarely that still | *"Check the watch's motion: if it is lying still on the desk, send a notification instead of asking."* |
+| Is the user on the move? | `motion_g` above about 0.05 over a 2–3 s window | *"Read motion over 3 seconds and tell me whether I am walking."* |
+| Is this surface level? | lay the watch on it: `tilt_deg.right` and `tilt_deg.up` are the slope along the two edges, `face` the total | *"I put the watch on the shelf. Is it level? Which side is low and by how much?"* |
+| Is it standing on a stand or charger? | `face` near 70–90 and `up` close to +1 | *"Is the watch standing upright right now?"* |
+
+The numbers are raw: the Level app's calibration is not applied, so a perfectly flat watch may read a degree or two.
 
 ### Resources and prompts
 

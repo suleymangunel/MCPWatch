@@ -70,9 +70,10 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   Whisper (it would need an install): macOS's built-in speech recognition (`SFSpeechRecognizer` from Swift, on device,
   Turkish included), next to the existing `watch_listen.swift`.
 
-- 🟡 **12. Sensors as tools**
-  IMU, battery, steps, ambient sound as MCP tools: Claude sensing the physical world, which Buddy cannot. A spirit
-  level tool already exists in `archive/mcp_level_tool` and can come back.
+- 🟡 **12. Sensors as tools** — *motion done 2026-11-28*
+  `motion`: the accelerometer as numbers in the screen's axes (gravity, tilt, face angle, motion spread), explained
+  with measured examples in the README. Next: a low-battery warning ("put the watch on the charger"). Maybe later:
+  ambient sound level, steps (the QMI8658 has a pedometer, not used yet).
 
 - ✅ **13. A notification tool** — *done 2026-11-28*
   `notify(message, seconds, quiet)` shows a card with OK and returns at once; through the queue too
