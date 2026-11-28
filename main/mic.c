@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "audio_hw.h"
-#include "bsp/esp-bsp.h"
 #include "esp_codec_dev.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -52,14 +51,15 @@ static void mic_task(void *arg)
 bool mic_acquire(void)
 {
     if (s_users++ > 0) return true;
-    if (!audio_i2s_init()) goto fail;
-    if (!s_mic && !(s_mic = bsp_audio_codec_microphone_init())) {
-        ESP_LOGE(TAG, "microphone codec (ES7210) not found");
+    if (!(s_mic = audio_mic_acquire())) {  // no memory, or the speaker is busy
+        ESP_LOGE(TAG, "microphone not available");
         goto fail;
     }
     esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16};
     if (esp_codec_dev_open(s_mic, &fs) != ESP_CODEC_DEV_OK) {
         ESP_LOGE(TAG, "open failed");
+        s_mic = NULL;
+        audio_mic_release();
         goto fail;
     }
     esp_codec_dev_set_in_gain(s_mic, MIC_GAIN_DB);
@@ -79,6 +79,8 @@ void mic_release(void)
     s_stream = false;
     for (int i = 0; i < 50 && s_task; i++) vTaskDelay(pdMS_TO_TICKS(10));
     esp_codec_dev_close(s_mic);
+    s_mic = NULL;
+    audio_mic_release();  // frees the I2S channels unless the speaker plays
     s_db = -120;
     ESP_LOGI(TAG, "off");
 }

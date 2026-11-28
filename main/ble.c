@@ -131,6 +131,27 @@ static bool link_encrypted(uint16_t conn)
 // interval, which leaves Wi-Fi too little air time to join a network (association
 // and the WPA handshake time out). Once paired, ask for a relaxed interval within
 // Apple's rules: interval 60-120 ms, latency 4 (120 ms x 5 = 0.6 s <= 2 s), timeout 5 s.
+static void set_interval(uint16_t conn, bool fast)
+{
+    // fast: 15-30 ms, no latency (a folder push waits for an ack after every 256 bytes);
+    // normal: 60-120 ms, latency 4 (leaves the radio to Wi-Fi)
+    struct ble_gap_upd_params p = {
+        .itvl_min = fast ? 12 : 48,
+        .itvl_max = fast ? 24 : 96,
+        .latency = fast ? 0 : 4,
+        .supervision_timeout = 500,
+        .min_ce_len = 0,
+        .max_ce_len = 0,
+    };
+    int rc = ble_gap_update_params(conn, &p);
+    if (rc != 0) ESP_LOGW(TAG, "connection update request %d", rc);
+}
+
+void ble_set_fast(bool fast)
+{
+    if (ble_connected()) set_interval(s_conn, fast);
+}
+
 static void relax_interval(uint16_t conn)
 {
     struct ble_gap_upd_params p = {

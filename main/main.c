@@ -153,6 +153,11 @@ static void boot_button_task(void *arg)
 
 void app_main(void)
 {
+    // the vibration motor (GPIO18, high = on) keeps its level through a software reset:
+    // a crash while it vibrated left it running after the restart
+    gpio_reset_pin(GPIO_NUM_18);
+    gpio_set_direction(GPIO_NUM_18, GPIO_MODE_OUTPUT);
+    gpio_set_level(GPIO_NUM_18, 0);
     settings_load();
     i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
 
@@ -232,7 +237,7 @@ void app_main(void)
     bool bt_pending = settings_get_bt();
     int64_t bt_wait_from = esp_timer_get_time();
 
-    xTaskCreate(boot_button_task, "bootbtn", 12288, NULL, 3, NULL);  // big: renders the screenshot (LVGL) and writes the SD
+    xTaskCreate(boot_button_task, "bootbtn", 7168, NULL, 3, NULL);  // big: renders the screenshot (LVGL) and writes the SD
     while (true) {
         mcp_tick();  // MCP server follows its switch and Wi-Fi
         static int64_t bat_t;  // low-battery warning: every 30 s (and right after start)

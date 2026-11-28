@@ -289,6 +289,11 @@ bool storage_format_sd(storage_fmt_mode_t mode)
     s_fmt_running = true;
     ff_diskio_register(pdrv, &s_count_impl);
     int64_t t0 = esp_timer_get_time();
+    ESP_LOGD(TAG, "format start: internal free %u largest %u, DMA free %u largest %u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
     esp_err_t err = esp_vfs_fat_sdcard_format_cfg(STORAGE_SD_ROOT, bsp_sdcard, &cfg);
     ff_diskio_register_sdmmc(pdrv, bsp_sdcard);  // back to the normal driver
     s_fmt_running = false;

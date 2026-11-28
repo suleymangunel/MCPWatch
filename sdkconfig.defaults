@@ -88,3 +88,6 @@ CONFIG_BT_NIMBLE_NVS_PERSIST=y
 # fewer static Wi-Fi buffers (16 + 16 x 1.6 KB before) leave room for DMA
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=10
 CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
+
+# LVGL draw threads (x2): measured ~2.4 KB used of 8 KB
+CONFIG_LV_DRAW_THREAD_STACK_SIZE=4608

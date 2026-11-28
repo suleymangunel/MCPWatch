@@ -181,6 +181,43 @@ bool queue_post_notice(const char *title, const char *text)
     return code == 200;
 }
 
+// A notice waiting for Wi-Fi: sent by the queue task (no extra task, no extra RAM),
+// at once when Wi-Fi is up, otherwise when it comes back; dropped after 30 minutes.
+static portMUX_TYPE s_notice_mux = portMUX_INITIALIZER_UNLOCKED;
+static char s_notice_title[32], s_notice_text[160];
+static int64_t s_notice_at, s_notice_try;
+
+void queue_notice_later(const char *title, const char *text)
+{
+    taskENTER_CRITICAL(&s_notice_mux);
+    strlcpy(s_notice_title, title, sizeof(s_notice_title));
+    strlcpy(s_notice_text, text, sizeof(s_notice_text));
+    s_notice_at = esp_timer_get_time();
+    s_notice_try = 0;
+    taskEXIT_CRITICAL(&s_notice_mux);
+}
+
+static void notice_tick(void)
+{
+    if (!s_notice_at) return;
+    int64_t now = esp_timer_get_time();
+    if (now - s_notice_at > 30 * 60 * 1000000LL) {  // too old to be news
+        s_notice_at = 0;
+        return;
+    }
+    if (s_notice_try && now - s_notice_try < 30 * 1000000LL) return;  // a failed try: again in 30 s
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    if (st.state != WIFI_MGR_CONNECTED) return;
+    char title[32], text[160];
+    taskENTER_CRITICAL(&s_notice_mux);
+    strcpy(title, s_notice_title);
+    strcpy(text, s_notice_text);
+    taskEXIT_CRITICAL(&s_notice_mux);
+    s_notice_try = now;
+    if (queue_post_notice(title, text)) s_notice_at = 0;
+}
+
 // true when the Mac has the answer; 3 tries (Wi-Fi is at full power while asking)
 static bool answer(const char *ip, cJSON *a)
 {
@@ -336,6 +373,7 @@ static void queue_task(void *arg)
             continue;
         }
         if (!start) start = esp_timer_get_time();
+        notice_tick();
         if (timed_due() && !s_now && !s_round) {  // the timer ran out while the watch is awake
             s_now_at = esp_timer_get_time();
             s_busy = true;
@@ -366,8 +404,10 @@ static void queue_task(void *arg)
             first = false;
             // next look after the chosen interval (a changed choice counts at once)
             int64_t from = esp_timer_get_time();
-            while ((esp_timer_get_time() - from) / 60000000 < s_interval_min && !s_now && !timed_due())
+            while ((esp_timer_get_time() - from) / 60000000 < s_interval_min && !s_now && !timed_due()) {
+                notice_tick();
                 vTaskDelay(pdMS_TO_TICKS(200));
+            }
             // the interval is up. Wi-Fi was switched off after the last check (Settings has
             // it off): switch it on again for this check, like "Check messages now" - the
             // periodic check never ran before, it waited for a connection that never came
@@ -400,7 +440,7 @@ void queue_init(void)
         nvs_close(h);
     }
     // Wi-Fi and the first look wait for the watch face (queue_gate_wifi / queue_gate_mcp)
-    xTaskCreate(queue_task, "queue", 6144, NULL, 3, NULL);
+    xTaskCreate(queue_task, "queue", 4608, NULL, 3, NULL);
 }
 
 void queue_set_enabled(bool on)

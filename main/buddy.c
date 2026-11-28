@@ -24,6 +24,12 @@
 #include "lvgl.h"
 #include "nvs.h"
 #include "power.h"
+#include "storage.h"
+#include "ui_common.h"
+#include <sys/stat.h>
+#include <dirent.h>
+#include <unistd.h>
+#include "esp_heap_caps.h"
 #include "settings.h"
 #include "ui.h"
 #include "ui_ask.h"
@@ -150,14 +156,171 @@ static void send_json(cJSON *o)
     }
 }
 
-static void ack(const char *cmd, bool ok, const char *error)
+static void ack_n(const char *cmd, bool ok, const char *error, double n)
 {
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "ack", cmd);
     cJSON_AddBoolToObject(o, "ok", ok);
-    cJSON_AddNumberToObject(o, "n", 0);
+    cJSON_AddNumberToObject(o, "n", n);
     if (error) cJSON_AddStringToObject(o, "error", error);
     send_json(o);
+}
+
+static void ack(const char *cmd, bool ok, const char *error) { ack_n(cmd, ok, error, 0); }
+
+/* ---------- folder push: the Hardware Buddy drop target -> SD card ----------
+ * char_begin {name,total} -> file {path,size} -> chunk {d: base64 of 256 bytes} ... ->
+ * file_end -> ... -> char_end. Sequential (the desktop waits for each ack), so every
+ * chunk goes straight to the file. Saved under /sdcard/ClaudeBuddyFolder/<name>/. */
+
+#define PUSH_ROOT STORAGE_SD_ROOT "/ClaudeBuddyFolder"
+
+static struct {
+    bool on;
+    char dir[160];
+    char name[64];
+    FILE *fp;
+    uint32_t written;  // bytes of the current file
+    int files;
+} s_push;
+
+// a plain file or folder name: no path parts, nothing hidden, nothing odd
+static bool safe_name(const char *s)
+{
+    if (!s || !s[0] || s[0] == '.' || strlen(s) > 100) return false;
+    for (const char *p = s; *p; p++)
+        if (*p == '/' || *p == '\\' || *p == ':' || (unsigned char)*p < 32) return false;
+    return !strstr(s, "..");
+}
+
+static int b64_val(int c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+static int b64_decode(const char *in, uint8_t *out, int cap)  // -1 on bad input
+{
+    int n = 0, bits = 0;
+    uint32_t acc = 0;
+    for (; *in && *in != '='; in++) {
+        int v = b64_val((unsigned char)*in);
+        if (v < 0) return -1;
+        acc = acc << 6 | v;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            if (n >= cap) return -1;
+            out[n++] = (uint8_t)(acc >> bits);
+        }
+    }
+    return n;
+}
+
+// a folder from an earlier push with the same name: its files go first (it is flat:
+// only files, no sub-folders), so a half-finished transfer leaves nothing behind
+static void clear_dir(const char *dir)
+{
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    char p[300];
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+        unlink(p);
+    }
+    closedir(d);
+}
+
+static void push_toast(const char *text)
+{
+    if (bsp_display_lock(500)) {
+        ui_toast(text);
+        bsp_display_unlock();
+    }
+}
+
+static void push_end(bool keep_fast)
+{
+    if (s_push.fp) {
+        fclose(s_push.fp);
+        s_push.fp = NULL;
+    }
+    s_push.on = false;
+    if (!keep_fast) ble_set_fast(false);
+}
+
+static void push_cmd(const char *cmd, const cJSON *j)
+{
+    if (!strcmp(cmd, "char_begin")) {
+        push_end(true);
+        const char *name = str_of(j, "name");
+        const cJSON *t = cJSON_GetObjectItem(j, "total");
+        double total = cJSON_IsNumber(t) ? t->valuedouble : 0;
+        if (!storage_mount(VOL_SD)) return ack(cmd, false, "no SD card in the watch");
+        storage_info_t si;
+        storage_info(VOL_SD, &si);
+        if (si.free_bytes < (uint64_t)total + 64 * 1024) return ack(cmd, false, "the SD card is full");
+        copy_utf8(s_push.name, sizeof(s_push.name), safe_name(name) ? name : "folder");
+        mkdir(PUSH_ROOT, 0775);
+        snprintf(s_push.dir, sizeof(s_push.dir), PUSH_ROOT "/%s", s_push.name);
+        clear_dir(s_push.dir);
+        mkdir(s_push.dir, 0775);
+        s_push.on = true;
+        s_push.files = 0;
+        ble_set_fast(true);  // 256 bytes per round trip: the short interval makes it several times faster
+        char t2[96];
+        snprintf(t2, sizeof(t2), LV_SYMBOL_DOWNLOAD "  Receiving %s", s_push.name);
+        push_toast(t2);
+        ESP_LOGI(TAG, "folder push %s: %.0f bytes", s_push.name, total);
+        return ack(cmd, true, NULL);
+    }
+    if (!s_push.on) return ack(cmd, false, "no transfer");
+    if (!strcmp(cmd, "file")) {
+        const char *path = str_of(j, "path");
+        if (s_push.fp) fclose(s_push.fp);
+        s_push.fp = NULL;
+        if (!safe_name(path)) return ack(cmd, false, "unsafe file name");
+        char full[300];
+        snprintf(full, sizeof(full), "%s/%s", s_push.dir, path);
+        s_push.fp = fopen(full, "wb");
+        s_push.written = 0;
+        return ack(cmd, s_push.fp != NULL, s_push.fp ? NULL : "cannot create the file");
+    }
+    if (!strcmp(cmd, "chunk")) {
+        uint8_t buf[300];
+        const char *d = str_of(j, "d");
+        int n = d ? b64_decode(d, buf, sizeof(buf)) : -1;
+        if (!s_push.fp || n < 0 || (n && fwrite(buf, 1, n, s_push.fp) != (size_t)n))
+            return ack_n(cmd, false, "write failed", s_push.written);
+        s_push.written += n;
+        static uint32_t chunks;
+        if (++chunks % 200 == 0)  // ~50 KB: how the internal RAM holds up during a push
+            ESP_LOGD(TAG, "push: internal RAM free %u, min %u, stack left %u",
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        return ack_n(cmd, true, NULL, s_push.written);
+    }
+    if (!strcmp(cmd, "file_end")) {
+        bool ok = s_push.fp && fclose(s_push.fp) == 0;
+        s_push.fp = NULL;
+        if (ok) s_push.files++;
+        return ack_n(cmd, ok, ok ? NULL : "close failed", s_push.written);
+    }
+    if (!strcmp(cmd, "char_end")) {
+        char t2[120];
+        snprintf(t2, sizeof(t2), LV_SYMBOL_SD_CARD "  Saved: ClaudeBuddyFolder/%s (%d files)", s_push.name, s_push.files);
+        ESP_LOGI(TAG, "folder push done: %s, %d files", s_push.name, s_push.files);
+        push_end(false);
+        push_toast(t2);
+        return ack(cmd, true, NULL);
+    }
 }
 
 /* ---------- commands ---------- */
@@ -209,7 +372,7 @@ static void handle_cmd(const char *cmd, const cJSON *j)
         ack(cmd, true, NULL);
     } else if (!strcmp(cmd, "char_begin") || !strcmp(cmd, "file") || !strcmp(cmd, "chunk") ||
                !strcmp(cmd, "file_end") || !strcmp(cmd, "char_end")) {
-        // folder push is not accepted: no ack, the desktop times out and says so
+        push_cmd(cmd, j);  // folder push to the SD card
     } else {
         ack(cmd, false, "unsupported");
     }
@@ -426,6 +589,7 @@ void buddy_link(bool up)
     s_prompt = false;
     s_prompt_id[0] = 0;
     xSemaphoreGive(s_mux);
+    if (s_push.on) push_end(true);  // the link is gone: close a half-written file
     s_running = s_waiting = s_total = 0;
     s_last_snap_us = 0;
     if (asking) ui_ask_dismiss();  // the decision could not be sent any more
@@ -465,6 +629,6 @@ void buddy_start(void)
     s_mux = xSemaphoreCreateMutex();
     // the 8 KB receive buffer in PSRAM; stacks stay internal (both tasks write NVS)
     s_rx = xStreamBufferCreateWithCaps(RX_BUF, 1, MALLOC_CAP_SPIRAM);
-    xTaskCreate(rx_task, "buddy_rx", 4096, NULL, 4, NULL);   // stack use measured: ask ~2.3 KB
-    xTaskCreate(ask_task, "buddy_ask", 4096, NULL, 3, &s_ask_task);
+    xTaskCreate(rx_task, "buddy_rx", 4096, NULL, 4, NULL);   // writes the SD card (FAT) during a folder push
+    xTaskCreate(ask_task, "buddy_ask", 3072, NULL, 3, &s_ask_task);
 }

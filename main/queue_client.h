@@ -15,6 +15,8 @@ bool queue_checking(void);          // looking at the queue now (MCP sign blinks
 bool queue_replied(void);           // answer delivered, round finishing              // first check after wake-up still running: do not sleep yet
 // A macOS notification through the queue server (POST /notice). Blocks a few seconds.
 bool queue_post_notice(const char *title, const char *text);
+// The same, left to the queue task: sent now or when Wi-Fi is back (within 30 minutes).
+void queue_notice_later(const char *title, const char *text);
 const char *queue_host(void);       // Mac's mDNS name (e.g. my-mac.local), "" = broadcast only
 const char *queue_status(void);     // last result, for the screen
 // while awake with Wi-Fi on: look at the queue again every N minutes

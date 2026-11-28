@@ -24,3 +24,5 @@ bool ble_encrypted(void);      // the link is encrypted (paired / bonded)
 // characteristic, split at the MTU. False when not connected / not encrypted.
 bool ble_send_line(const char *json);
 void ble_forget_bonds(void);   // erase every stored bond (Hardware Buddy "Forget")
+// Ask the desktop for a fast connection interval (folder push) or back to the normal one.
+void ble_set_fast(bool fast);

@@ -1,3 +1,4 @@
+#include "esp_log.h"
 #include "ui_files.h"
 
 #include <stdio.h>
@@ -57,7 +58,7 @@ static lv_obj_t *s_confirm_return;
 
 typedef enum { JOB_NONE, JOB_FORMAT, JOB_DELETE, JOB_SEARCH } job_t;
 static volatile job_t s_job;
-static volatile bool s_job_done, s_job_ok;
+static volatile bool s_job_done, s_job_ok, s_job_nomem;
 static char s_job_arg[STORAGE_NAME_MAX];
 typedef struct { char path[STORAGE_PATH_MAX]; bool is_dir; uint32_t size; } hit_t;
 static hit_t *s_hits;                          // PSRAM
@@ -118,7 +119,15 @@ static void start_job(job_t j, const char *text)
         lv_obj_add_flag(s_busy_pct, LV_OBJ_FLAG_HIDDEN);
     }
     go(s_busy, true);
-    xTaskCreate(job_task, "files_job", 8192, NULL, 3, NULL);
+    // 5 KB is plenty (paths are on the heap); with the internal RAM fragmented an 8 KB
+    // stack could not be created, and the busy screen then waited for ever
+    s_job_nomem = false;
+    if (xTaskCreate(job_task, "files_job", 5120, NULL, 3, NULL) != pdPASS) {
+        ESP_LOGW("files", "no memory for the file job");
+        s_job_nomem = true;
+        s_job_ok = false;
+        s_job_done = true;
+    }
 }
 
 bool ui_files_block_timer(void)
@@ -936,6 +945,12 @@ static void finish_job(void)
 {
     job_t j = s_job;
     s_job = JOB_NONE;
+    if (s_job_nomem) {
+        ask_dialog(DLG_ERROR, "Not enough memory right now.\n\nNothing was changed. Try again in a moment.", NULL, NULL,
+                   j == JOB_DELETE ? s_sel_return : s_menu);
+        if (j == JOB_FORMAT) refresh_menu();
+        return;
+    }
     switch (j) {
     case JOB_FORMAT:
         refresh_menu();

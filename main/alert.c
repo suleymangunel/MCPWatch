@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "audio_hw.h"
-#include "bsp/esp-bsp.h"
 #include "driver/gpio.h"
 #include "esp_codec_dev.h"
 #include "esp_heap_caps.h"
@@ -31,6 +30,30 @@ int alert_master_volume(void) { return settings_get_i32("snd_master", 80); }
 static int codec_vol(int pct) { return pct <= 0 ? 0 : 40 + pct * 55 / 100; }
 
 static void motor(bool on) { gpio_set_level(MOTOR_GPIO, on); }
+
+// the speaker exists only while a sound plays (audio_hw.c frees it, and its DMA
+// memory, afterwards)
+static bool spk_open(int vol_pct)
+{
+    s_spk = audio_spk_acquire();
+    if (!s_spk) return false;
+    esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16};
+    if (esp_codec_dev_open(s_spk, &fs) != ESP_CODEC_DEV_OK) {
+        s_spk = NULL;
+        audio_spk_release();
+        return false;
+    }
+    esp_codec_dev_set_out_vol(s_spk, codec_vol(vol_pct));
+    return true;
+}
+
+static void spk_close(void)
+{
+    if (!s_spk) return;
+    esp_codec_dev_close(s_spk);  // also switches the amplifier off
+    s_spk = NULL;
+    audio_spk_release();
+}
 
 static void beep(int ms)
 {
@@ -73,7 +96,7 @@ static void alert_task(void *arg)
         silence(600);
     }
     motor(false);
-    if (s_spk) esp_codec_dev_close(s_spk);  // also switches the amplifier off
+    spk_close();
     s_run = false;
     s_task = NULL;
     ESP_LOGI(TAG, "stopped");
@@ -86,16 +109,7 @@ void alert_start(void)
     gpio_reset_pin(MOTOR_GPIO);
     gpio_set_direction(MOTOR_GPIO, GPIO_MODE_OUTPUT);
     motor(false);
-    if (audio_i2s_init()) {
-        if (!s_spk) s_spk = bsp_audio_codec_speaker_init();
-        esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16};
-        if (s_spk && esp_codec_dev_open(s_spk, &fs) == ESP_CODEC_DEV_OK) {
-            esp_codec_dev_set_out_vol(s_spk, codec_vol(alert_master_volume()));  // Settings > System Sounds
-        } else {
-            ESP_LOGW(TAG, "speaker not available - vibration only");
-            s_spk = NULL;
-        }
-    }
+    if (!spk_open(alert_master_volume())) ESP_LOGW(TAG, "speaker not available - vibration only");
     s_run = true;
     xTaskCreatePinnedToCore(alert_task, "alert", 4096, NULL, 5, &s_task, 1);
     ESP_LOGI(TAG, "ringing");
@@ -122,18 +136,14 @@ void alert_buzz(int ms)
 void alert_beeps(int n)
 {
     if (s_run || n <= 0) return;  // the alarm owns the speaker
-    if (!audio_i2s_init()) return;
-    if (!s_spk) s_spk = bsp_audio_codec_speaker_init();
-    esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16};
-    if (!s_spk || esp_codec_dev_open(s_spk, &fs) != ESP_CODEC_DEV_OK) return;
-    esp_codec_dev_set_out_vol(s_spk, codec_vol(alert_master_volume()));  // Settings > System Sounds
+    if (!spk_open(alert_master_volume())) return;  // Settings > System Sounds
     s_tone = true;
     for (int i = 0; i < n; i++) {
         beep(160);
         silence(i + 1 < n ? 160 : 60);
     }
     s_tone = false;
-    esp_codec_dev_close(s_spk);
+    spk_close();
 }
 
 /* ---------- system sounds (Settings > System Sounds) ---------- */
@@ -150,11 +160,7 @@ static bool sys_open(TickType_t wait)
     if (s_run || pct <= 0) return false;  // muted, or the alarm owns the speaker
     if (!s_sys_mtx) s_sys_mtx = xSemaphoreCreateMutex();
     if (xSemaphoreTake(s_sys_mtx, wait) != pdTRUE) return false;
-    if (!audio_i2s_init()) goto fail;
-    if (!s_spk) s_spk = bsp_audio_codec_speaker_init();
-    esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16};
-    if (!s_spk || esp_codec_dev_open(s_spk, &fs) != ESP_CODEC_DEV_OK) goto fail;
-    esp_codec_dev_set_out_vol(s_spk, codec_vol(pct));
+    if (!spk_open(pct)) goto fail;
     static int16_t z[AUDIO_RATE / 50 * 2];  // the amplifier needs a moment after opening
     for (int i = 0; i < 6; i++) esp_codec_dev_write(s_spk, z, sizeof(z));
     return true;
@@ -167,7 +173,7 @@ static void sys_close(void)
 {
     static int16_t z[AUDIO_RATE / 50 * 2];
     for (int i = 0; i < 3; i++) esp_codec_dev_write(s_spk, z, sizeof(z));  // let the end play out
-    esp_codec_dev_close(s_spk);
+    spk_close();
     xSemaphoreGive(s_sys_mtx);
 }
 

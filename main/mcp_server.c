@@ -16,6 +16,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "file_server.h"
 #include "freertos/FreeRTOS.h"
@@ -560,6 +561,11 @@ static cJSON *status_json(void)
     cJSON_AddStringToObject(o, "local_time", ts);
     cJSON_AddStringToObject(o, "firmware", FW_VERSION);
     cJSON_AddNumberToObject(o, "uptime_s", (double)(esp_timer_get_time() / 1000000));
+    static const char *const RR[] = {"unknown", "power_on", "external", "software", "panic", "int_watchdog",
+                                      "task_watchdog", "watchdog", "deep_sleep", "brownout", "sdio", "usb", "jtag",
+                                      "efuse", "power_glitch", "cpu_lockup"};
+    int rr = esp_reset_reason();
+    cJSON_AddStringToObject(o, "last_reset", rr >= 0 && rr < (int)(sizeof(RR) / sizeof(RR[0])) ? RR[rr] : "other");
     power_status_t p = {0};
     if (power_read(&p) == ESP_OK) {
         cJSON *b = cJSON_AddObjectToObject(o, "battery");

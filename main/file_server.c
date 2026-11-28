@@ -470,7 +470,10 @@ static esp_err_t h_format(httpd_req_t *req)
     s_fmt_task_running = true;
     s_fmt_result = 0;
     activity(s_fmt_whole ? "Erasing whole SD card (browser)..." : "Quick format of SD card (browser)...");
-    xTaskCreate(fmt_task, "web_format", 6144, NULL, 3, NULL);
+    if (xTaskCreate(fmt_task, "web_format", 5120, NULL, 3, NULL) != pdPASS) {
+        s_fmt_task_running = false;
+        return send_err(req, "503 Service Unavailable", "not enough memory on the watch, try again");
+    }
     return httpd_resp_sendstr(req, "{\"started\":true}");
 }
 
@@ -625,7 +628,7 @@ bool file_server_start(void)
     storage_mount(VOL_SD);
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.stack_size = 8192;
+    cfg.stack_size = 7680;  // measured: ~5.7 KB used by the MCP screenshot
     cfg.max_uri_handlers = 24;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
