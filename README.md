@@ -295,6 +295,30 @@ Exact dependency versions are pinned in `dependencies.lock`.
 
 ## First-time setup
 
+### Let Claude Code do it
+
+Each step below can be handed to Claude Code as a prompt. Run Claude Code in your clone of this repository, paste
+the prompt, and check what it proposes before you approve. Steps marked **on the watch** are done with your finger.
+
+| Step | Prompt for Claude Code |
+|---|---|
+| Build and flash | *Build this MCPWatch firmware with ESP-IDF v6.1 (README, "Building and flashing") and flash it to the watch on `/dev/cu.usbmodem*`. Do not install anything else on my Mac.* |
+| — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome or Edge. |
+| 1. Wi-Fi, 2. MCP server | **on the watch:** Settings → Wi-Fi, then MCP → Server on; MCP → Connection shows the IP and the token. |
+| Token and address files | *Create `~/.mcpwatch_token` with permissions 600 and open it in TextEdit so I can paste the token from my watch; write `<watch-ip>` to `~/.mcpwatch_ip`. Never print the token.* |
+| 3. Claude Code | *Add the MCPWatch MCP server to Claude Code as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* |
+| 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, and use the full path of this clone.* |
+| 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
+| Live listening on the Mac | *Build `mac/watch_listen.swift` with `swiftc -O` into `mac/watch_listen`.* |
+| 6. The queue | *Start the MCPWatch queue in the background with `/usr/bin/python3 -I mac/watch_queue.py serve` and show me `watch_queue.py status`.* |
+| Bluetooth (Claude Desktop) | **on the watch:** Settings → Bluetooth on; **in Claude Desktop:** Developer → Open Hardware Buddy → Connect, type the code from the watch. |
+| Turn the hooks off | *Remove the MCPWatch hooks from `~/.claude/settings.json` (back it up first) and keep my other settings.* |
+
+Claude Code will ask before it writes files or runs commands; the prompts above tell it not to install packages and
+not to show the token, in line with the project rule that nothing gets installed on the computer.
+
+**Or step by step:**
+
 ### 1. Wi-Fi
 On the watch: **Settings → Wi-Fi**, pick your network and type the password. Credentials are stored on the watch
 (ESP-IDF NVS); there are **no secrets in the source code**. `main/secrets.example.h` is only an empty template.
@@ -348,6 +372,12 @@ Add to `~/.claude/settings.json` (merge with any `hooks` you already have; use t
 
 New Claude Code sessions pick the hooks up. This is the terminal counterpart of Claude Desktop's Hardware Buddy:
 whichever Claude you use, the watch shows what it is doing and lets you approve from the wrist.
+
+**Turning it off.** The set-up only adds a `hooks` block to `~/.claude/settings.json`; nothing else is installed and
+the scripts stay in your clone. To remove it for good, delete those entries (or use `/hooks` inside Claude Code).
+To pause it without editing anything, switch **MCP → Server** off on the watch: both scripts then exit quietly and
+Claude Code asks in the terminal as before. The same happens whenever the watch is asleep, off, or out of reach, so
+leaving the hooks installed never blocks Claude Code.
 
 ### 5. Claude Desktop (optional)
 Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge
