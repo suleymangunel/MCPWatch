@@ -8,6 +8,7 @@
 
 #include "ble.h"
 #include "buddy.h"
+#include "cli_status.h"
 #include "esp_log.h"
 
 #include "mcp_server.h"
@@ -24,7 +25,8 @@ static lv_obj_t *s_tools;
 static lv_obj_t *s_log, *s_log_lbl;
 static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl;
 static lv_obj_t *s_bd, *s_bd_lbl;  // Claude Desktop (Bluetooth, Hardware Buddy)
-static bool s_bd_from_desk;         // opened by the desktop's Buddy icon: back goes to the desktop
+static bool s_bd_from_desk;
+static lv_obj_t *s_cc, *s_cc_lbl;   // Claude Code (terminal, via its hooks)         // opened by the desktop's Buddy icon: back goes to the desktop
 static bool s_tok_armed;
 static lv_obj_t *s_q, *s_q_sw, *s_q_lbl, *s_q_dd, *s_q_slp, *s_q_slp_note, *s_q_set, *s_q_timer, *s_q_cancel;
 // interval and "Sleep between checks" are chosen first and take effect only with
@@ -72,6 +74,27 @@ static void bd_refresh(void)
         snprintf(buf + n, sizeof(buf) - n, "\n\nOn the watch: %lu allowed, %lu denied\nAnswer time (median): %lu s",
                  (unsigned long)v.approved, (unsigned long)v.denied, (unsigned long)v.velocity_s);
     lv_label_set_text(s_bd_lbl, buf);
+}
+
+// Claude Code page: what the terminal Claude Code reports through its hooks
+static void cc_refresh(void)
+{
+    if (!s_cc_lbl) return;
+    static cli_view_t v;  // static: only the LVGL task runs this
+    cli_view(&v);
+    static char buf[900];
+    int n;
+    if (!v.seen) {
+        n = snprintf(buf, sizeof(buf), "No news from Claude Code yet.");
+    } else {
+        n = snprintf(buf, sizeof(buf), "%s\nNow: %s\nLast event: %lu s ago",
+                     v.waiting ? "Waiting for you" : v.working ? "Working" : "Idle", v.now[0] ? v.now : "-",
+                     (unsigned long)v.age_s);
+        if (v.n_entries) n += snprintf(buf + n, sizeof(buf) - n, "\n\nRecent:");
+        for (int i = 0; i < v.n_entries && n < (int)sizeof(buf); i++)
+            n += snprintf(buf + n, sizeof(buf) - n, "\n- %s", v.entries[i]);
+    }
+    lv_label_set_text(s_cc_lbl, buf);
 }
 
 static void refresh(void)
@@ -282,6 +305,12 @@ static void on_m_bd(lv_event_t *e)
     bd_refresh();
     open_page(s_bd);
 }
+static void on_m_cc(lv_event_t *e)
+{
+    (void)e;
+    cc_refresh();
+    open_page(s_cc);
+}
 static void bd_back(lv_event_t *e)
 {
     (void)e;
@@ -355,7 +384,16 @@ void ui_mcp_build(void)
     menu_button(col, LV_SYMBOL_DOWNLOAD "  Check messages", on_m_q);
     menu_button(col, LV_SYMBOL_REFRESH "  New token", on_m_tok);
     menu_button(col, LV_SYMBOL_BLUETOOTH "  Claude Desktop", on_m_bd);
+    menu_button(col, LV_SYMBOL_KEYBOARD "  Claude Code", on_m_cc);
     s_menu_info = white_label(col);
+
+    s_cc = sub("Claude Code", &col);
+    s_cc_lbl = white_label(col);
+    lv_obj_t *ch = small_label(col);
+    lv_obj_set_width(ch, LV_PCT(100));
+    lv_label_set_long_mode(ch, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(ch, "Claude Code in the terminal, through its hooks (mac/watch_event.sh posts each event to "
+                          "/hook/event). Set-up: README, Claude Code hooks.");
 
     s_bd = new_screen();  // like sub(), but back / swipe go to where it was opened from
     col = page(s_bd, "Claude Desktop", bd_back);
@@ -461,4 +499,5 @@ void ui_mcp_tick(lv_obj_t *act)
     static uint32_t n;
     if ((act == s_menu || act == s_srv || act == s_log || act == s_conn || act == s_q) && ++n % 5 == 0) refresh();
     if (act == s_bd && ++n % 5 == 0) bd_refresh();  // ~1 s
+    if (act == s_cc && ++n % 5 == 0) cc_refresh();
 }

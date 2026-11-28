@@ -10,6 +10,7 @@
 #include "esp_random.h"
 #include "mcp_server.h"
 #include "buddy.h"
+#include "cli_status.h"
 #include "queue_client.h"
 #include "settings.h"
 #include "ui_ask.h"
@@ -340,7 +341,7 @@ static void tick(lv_timer_t *tm)
     s_t += TICK_MS;
     stars(evening());                                 // evening sky, in every state
 
-    bool in = queue_incoming() || ui_ask_active() || buddy_prompt_waiting();  // a question / prompt waits
+    bool in = queue_incoming() || ui_ask_active() || buddy_prompt_waiting() || cli_waiting();  // something waits for you
     bool replied = queue_replied();
     if (in && !s_prev_in) { s_seq = 1; s_seq_t = 0; }
     if (replied && !s_prev_replied) { s_seq = 2; s_seq_t = 0; }
@@ -361,7 +362,7 @@ static void tick(lv_timer_t *tm)
     bool expected = settings_get_wifi() || queue_busy();
     bool no_link = st.state == WIFI_MGR_FAILED ||
                    (expected && st.state != WIFI_MGR_CONNECTED && st.state != WIFI_MGR_CONNECTING);
-    bool working = queue_checking() || buddy_session_running();  // checking, or Claude Desktop is working
+    bool working = queue_checking() || buddy_session_running() || cli_working();  // checking, or Claude at work
     bool idle_now = !ui_walkie_active() && !in && !working && !no_link;
     if (!idle_now) {  // the idle life stops (and starts over) when anything else shows
         clear_moving();

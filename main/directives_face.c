@@ -12,6 +12,7 @@
 
 #include "ble.h"
 #include "buddy.h"
+#include "cli_status.h"
 #include "file_server.h"
 #include "mcp_server.h"
 #include "power.h"
@@ -105,6 +106,8 @@ static void make_lines(bool blink_off)
     else if (ui_ask_active()) mcp = "AWAIT REPLY";
     else if (queue_replied()) mcp = "REPLY SENT";
     else if (online && queue_checking()) mcp = blink_off ? "" : "CHECKING";
+    else if (online && cli_waiting()) mcp = blink_off ? "" : "WAITING";  // Claude Code waits for you
+    else if (online && cli_working()) mcp = blink_off ? "" : "WORKING";  // Claude Code is at work
     else if (online) mcp = "ACTIVE";
     else mcp = "STANDBY";
 

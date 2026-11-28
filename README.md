@@ -140,7 +140,8 @@ The seven building blocks of the system:
 - **Check messages** on every wake or on a timer (1/3/5/10/15/30/60 min), **Check messages now**, and
   **Sleep between checks**: the watch wakes from deep sleep on a timer with the screen dark, checks the queue and
   goes straight back to sleep (about 5.6 s awake).
-- Optional Claude Code permission prompts on the watch (`POST /hook/permission`: Allow / Deny / Ask in terminal).
+- **Claude Code hooks** (part of the set-up): permission prompts on the watch (Allow / Deny / Ask in terminal), and
+  what Claude is doing in the terminal on the face, the tower and the **MCP → Claude Code** page.
 
 **Watch face "STATION LOG"**
 - A blueprint of Tesla's Wardenclyffe tower with an animation that shows the real state:
@@ -220,6 +221,7 @@ mcpwatch/
 │   ├── main.c                boot, wake handling, BOOT button, sleep scheduling
 │   ├── mcp_server.c          MCP server and tools
 │   ├── ble.c, buddy.c        Bluetooth: Claude Desktop Hardware Buddy protocol
+│   ├── cli_status.c          Claude Code (terminal) status from its hooks
 │   ├── queue_client.c        Mac queue client, timed checks, UDP discovery
 │   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds)
 │   ├── directives_face.c     the "STATION LOG" watch face
@@ -239,6 +241,8 @@ mcpwatch/
 ├── mac/
 │   ├── watch_queue.py        question queue server + CLI
 │   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
+│   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
+│   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch
 │   └── watch_listen.swift    live listening player
 ├── docs/                     diagram, screenshots, ROADMAP.md
 ├── test/                     host tests (timekeeper, level math)
@@ -307,7 +311,45 @@ claude mcp add --transport http watch http://<watch-ip>/mcp \
 The tools then appear as `mcp__watch__ask_choice`, `mcp__watch__ask_text`, and so on. Ask Claude something like
 *"ask me on the watch whether to continue"*.
 
-### 4. Claude Desktop (optional)
+### 4. Claude Code hooks: what Claude is doing, and permission prompts
+Two small scripts (built-in `sh` and `curl` only) connect Claude Code's
+[hooks](https://docs.claude.com/en/docs/claude-code/hooks) to the watch:
+
+- `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background.
+  The face line `8:MCP SRV` shows **WORKING** / **WAITING**, the tower reacts, and **MCP → Claude Code** lists what
+  Claude is doing.
+- `mac/watch_permission.sh` asks permission prompts on the watch: **Allow / Deny / Ask in terminal**. If the watch
+  cannot be reached it prints nothing and Claude Code asks in the terminal as usual.
+
+Both read the watch address from `~/.mcpwatch_ip` (one line; the Desktop bridge keeps it up to date) and the token
+from `~/.mcpwatch_token`, so no secret goes into the settings file:
+
+```bash
+echo 192.168.1.50 > ~/.mcpwatch_ip        # your watch's IP (MCP → Connection)
+echo <token> > ~/.mcpwatch_token && chmod 600 ~/.mcpwatch_token
+```
+
+Add to `~/.claude/settings.json` (merge with any `hooks` you already have; use the full path to your clone):
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "command", "timeout": 180,
+                            "command": "/path/to/mcpwatch/mac/watch_permission.sh" }] }],
+    "PreToolUse":        [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
+    "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
+    "Notification":      [{ "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
+    "Stop":              [{ "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
+    "SessionStart":      [{ "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
+    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }]
+  }
+}
+```
+
+New Claude Code sessions pick the hooks up. This is the terminal counterpart of Claude Desktop's Hardware Buddy:
+whichever Claude you use, the watch shows what it is doing and lets you approve from the wrist.
+
+### 5. Claude Desktop (optional)
 Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge
 instead. Save the token in `~/.mcpwatch_token` (one line, `chmod 600`) and add this to
 `~/Library/Application Support/Claude/claude_desktop_config.json`:
@@ -326,7 +368,7 @@ instead. Save the token in `~/.mcpwatch_token` (one line, `chmod 600`) and add t
 Restart Claude Desktop. The bridge finds the watch on the local /24 network by itself, answers `initialize`
 even while the watch sleeps, and plays live listening on the Mac speaker.
 
-### 5. The queue (optional)
+### 6. The queue (optional)
 The queue uses the same token file as the bridge: `~/.mcpwatch_token` (one line, `chmod 600`).
 ```bash
 python3 mac/watch_queue.py serve      # keep running on the Mac
@@ -449,6 +491,10 @@ Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mc
 stdio ↔ HTTP bridge. Remembers the last watch IP (`~/.mcpwatch_ip`) and caches the tool list
 (`~/.mcpwatch_tools.json`) so Claude Desktop connects even while the watch sleeps.
 
+### `mac/watch_event.sh`, `mac/watch_permission.sh` — Claude Code hooks
+See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `sh` and `curl` only;
+the watch address from `$MCPWATCH_HOST` or `~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`.
+
 ### `mac/watch_listen.swift` — live listening player
 ```bash
 swiftc -O mac/watch_listen.swift -o mac/watch_listen
@@ -496,6 +542,7 @@ Limit** keeps the battery at about 80 % (see Features).
 |---|---|---|
 | `POST /mcp` | MCP JSON-RPC | Bearer token |
 | `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token |
+| `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | Bearer token |
 | `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN cookie |
 | `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN |
 | `GET /api/auth` | PIN check for the Walkie page | PIN |

@@ -42,13 +42,14 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   passkey pairing, the status panel in the Hardware Buddy window, and the session state on the watch. MCP over Wi-Fi
   and Bluetooth run at the same time. Left out on purpose: folder push and the GIF desk pets.
 
-- 🟡 **6. A screen that shows what Claude is doing**
-  For Claude Desktop it exists: face line `5:BT` (WORKING / APPROVE), the tower animation, and the Buddy page ("Now:",
-  recent lines, tokens today). Missing: the same for Claude Code in the terminal, fed by its hooks.
+- ✅ **6. A screen that shows what Claude is doing** — *done 2026-11-28*
+  Claude Desktop through Bluetooth (face line `5:BT`, the tower, the Buddy page) and Claude Code in the terminal
+  through its hooks (`mac/watch_event.sh` → `/hook/event`: face line `8:MCP SRV` WORKING / WAITING, the tower, the
+  MCP → Claude Code page).
 
-- 🟡 **7. Permission prompts in the default set-up**
-  The `PermissionRequest` hook and the queue exist but are optional in the README. For Claude Desktop, Buddy covers it
-  now.
+- ✅ **7. Permission prompts in the default set-up** — *done 2026-11-28*
+  A set-up step in the README: `mac/watch_permission.sh` as the `PermissionRequest` hook (Allow / Deny / Ask in
+  terminal; the terminal prompt when the watch cannot be reached). No token in the settings file.
 
 ## 3. Make the wrist advantage real
 
