@@ -130,6 +130,16 @@ esp_err_t cli_event_handle(httpd_req_t *req)
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_sendstr(req, "");
     }
+    if (mcp_hook_covered_by_buddy(req)) {  // that Claude Desktop session is shown over Bluetooth already
+        char buf[256];
+        for (int left = req->content_len; left > 0;) {
+            int r = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
+            if (r <= 0) break;
+            left -= r;
+        }
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{}");
+    }
     char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!body) return ESP_ERR_NO_MEM;
     int got = 0;

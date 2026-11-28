@@ -865,6 +865,24 @@ static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *
     return e;
 }
 
+bool mcp_hook_covered_by_buddy(httpd_req_t *req)
+{
+    char ep[24];
+    if (httpd_req_get_hdr_value_str(req, "X-Claude-Entrypoint", ep, sizeof(ep)) != ESP_OK) return false;
+    return !strcmp(ep, "claude-desktop") && buddy_linked();
+}
+
+static void drain_body(httpd_req_t *req)
+{
+    char buf[256];
+    int left = req->content_len;
+    while (left > 0) {
+        int r = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
+        if (r <= 0) break;
+        left -= r;
+    }
+}
+
 esp_err_t mcp_hook_handle(httpd_req_t *req)
 {
     char auth[64], want[48];
@@ -880,6 +898,11 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     if (req->content_len <= 0 || req->content_len > 512 * 1024) {
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_sendstr(req, "");
+    }
+    if (mcp_hook_covered_by_buddy(req)) {  // Claude Desktop asks over Bluetooth instead
+        drain_body(req);
+        ESP_LOGI(TAG, "permission hook from Claude Desktop: left to Hardware Buddy");
+        return hook_reply(req, NULL, NULL);
     }
     char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!body) return ESP_ERR_NO_MEM;

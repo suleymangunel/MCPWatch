@@ -384,6 +384,11 @@ Add to `~/.claude/settings.json` (merge with any `hooks` you already have; use t
 }
 ```
 
+Claude Desktop's Code tab runs the same hooks. The scripts pass along `CLAUDE_CODE_ENTRYPOINT` (`cli` in the
+terminal, `claude-desktop` in the app), and while Hardware Buddy is linked over Bluetooth the watch leaves the
+Desktop sessions to it: one question per permission (Allow / Deny over Bluetooth) and no double status. Without the
+Bluetooth link the hooks serve Claude Desktop too.
+
 New Claude Code sessions pick the hooks up. This is the terminal counterpart of Claude Desktop's Hardware Buddy:
 whichever Claude you use, the watch shows what it is doing and lets you approve from the wrist.
 

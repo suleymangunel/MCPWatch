@@ -36,4 +36,8 @@ typedef struct {
     bool ok;
 } mcp_call_t;
 int mcp_recent(mcp_call_t *out, int max);
+// A Claude Code hook sent from inside Claude Desktop (header X-Claude-Entrypoint:
+// claude-desktop) while Hardware Buddy is linked: Bluetooth covers that session, so the
+// hook stays out (no second question, no double status).
+bool mcp_hook_covered_by_buddy(httpd_req_t *req);
 uint32_t mcp_call_count(void);
