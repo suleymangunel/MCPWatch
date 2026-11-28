@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         shell: bash
         run: |
@@ -21,7 +21,7 @@ jobs:
           . "$IDF_PATH/export.sh"
           idf.py build
       - name: Keep the firmware of this commit
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mcpwatch-firmware
           path: |
@@ -35,7 +35,7 @@ jobs:
     name: Host tests and Mac helpers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: wrist_wake (synthetic cases + real recordings)
         run: components/wrist_wake/test/host/run_tests.sh
       - name: timekeeper (alarms, reminders, countdown)
