@@ -96,8 +96,10 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 - ⬜ **17. Get listed**
   awesome-mcp-servers and the Espressif component registry (components.espressif.com).
 
-- ⬜ **18. CI**
-  Build and host tests on every push with GitHub Actions; a status badge in the README.
+- ✅ **18. CI** — *done 2026-11-28*
+  `.github/workflows/build.yml`: a clean firmware build in `espressif/idf:v6.1` (binaries kept as an artifact),
+  the host tests and a syntax check of the Mac helpers on every push. The status badge joins the README when the
+  repository is public.
 
 ---
 
