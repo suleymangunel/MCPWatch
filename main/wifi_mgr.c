@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_attr.h"
+#include "esp_timer.h"
 
 static const char *TAG = "wifi";
 
@@ -28,6 +29,48 @@ static int s_ap_count = -1;  // -1 = scanning / no result yet
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_lock); }
+
+// After the quick retries fail (FAILED), try again later instead of staying off the
+// network until the user steps in: 30 s, 1, 2, 4 min, then every 5 min. A lost AP,
+// a router restart or a long Bluetooth-coexistence gap then heals by itself.
+#define RETRY_FIRST_US (30 * 1000000LL)
+#define RETRY_MAX_US (300 * 1000000LL)
+static esp_timer_handle_t s_retry_timer;
+static int64_t s_retry_us = RETRY_FIRST_US;
+
+static void retry_cb(void *arg)
+{
+    (void)arg;
+    lock();
+    bool go = s_enabled && s_started && s_state == WIFI_MGR_FAILED;
+    if (go) {
+        s_state = WIFI_MGR_CONNECTING;
+        s_retries = 0;
+    }
+    unlock();
+    if (go) {
+        ESP_LOGI(TAG, "retrying after a failed connection");
+        esp_wifi_connect();
+    }
+}
+
+static void retry_later(void)
+{
+    if (!s_retry_timer) {
+        const esp_timer_create_args_t a = {.callback = retry_cb, .name = "wifi_retry"};
+        if (esp_timer_create(&a, &s_retry_timer) != ESP_OK) return;
+    }
+    esp_timer_stop(s_retry_timer);
+    esp_timer_start_once(s_retry_timer, s_retry_us);
+    ESP_LOGW(TAG, "connection failed: next try in %lld s", (long long)(s_retry_us / 1000000));
+    s_retry_us = s_retry_us * 2 > RETRY_MAX_US ? RETRY_MAX_US : s_retry_us * 2;
+}
+
+static void retry_reset(void)
+{
+    s_retry_us = RETRY_FIRST_US;
+    if (s_retry_timer) esp_timer_stop(s_retry_timer);
+}
 
 static void on_time_sync(struct timeval *tv)
 {
@@ -101,13 +144,16 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             lock();
             s_ip[0] = 0;
             bool retry = s_enabled && s_state != WIFI_MGR_OFF && s_retries < 3;
+            bool failed = false;
             if (retry) {
                 s_retries++;
                 s_state = WIFI_MGR_CONNECTING;
             } else if (s_state != WIFI_MGR_OFF) {
                 s_state = WIFI_MGR_FAILED;
+                failed = s_enabled;
             }
             unlock();
+            if (failed) retry_later();
             if (retry) {
                 if (s_hint_used) {  // the remembered AP did not answer: normal scan from now on
                     s_hint_used = false;
@@ -161,6 +207,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_state = WIFI_MGR_CONNECTED;
         s_retries = 0;
         unlock();
+        retry_reset();
         ESP_LOGI(TAG, "connected to %s, ip %s%s", s_ssid, s_ip, s_hint_used ? " (fast reconnect)" : "");
         wifi_ap_record_t ap;
         if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {  // remember the AP for the next wake-up
@@ -217,6 +264,7 @@ void wifi_mgr_set_enabled(bool on)
         s_started = true;
         esp_wifi_set_ps(s_perf ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
     } else if (s_started) {
+        retry_reset();
         lock();
         s_state = WIFI_MGR_OFF;
         s_ip[0] = 0;
