@@ -391,6 +391,20 @@ desktop reports that the transfer is not supported).
   could not even send a frame (`wifi:m f ...`, beacon timeouts). The static Wi-Fi buffers are 10 RX / 8 TX instead
   of 16 / 16 (`sdkconfig.defaults`), leaving ~30 KB free with both running. Bluetooth starts only after Wi-Fi has
   joined (they share the radio), advertises slowly (400-500 ms) and asks for a 60-120 ms connection interval.
+**Timings (measured on this watch with a MacBook)**
+
+| What | How long | Why |
+|---|---|---|
+| First pairing: from **Connect** to the code on the watch | 5–10 s | the desktop scans again, connects and discovers the services; macOS starts pairing only when it first touches an encrypted characteristic |
+| Typing the code | within ~30 s | otherwise pairing times out (`encryption failed (13)`) and has to be repeated |
+| Reconnect after the watch restarts (bonded, no code) | ~15 s | Bluetooth starts only after Wi-Fi has joined (~8–11 s), then finding and encrypting take ~3–5 s |
+| Status in the Hardware Buddy window | every 2 s | the desktop polls `status` and waits 3 s; a rare **No response** is a poll delayed by the shared radio |
+| Heartbeat from the desktop | every 10 s, or on any change | after 30 s without one the watch treats the link as gone (`5:BT` back to `ON`) |
+| A permission prompt reaching the watch | under a second | connection interval 120 ms with latency 4 |
+
+Starting Bluetooth before Wi-Fi with fast advertising cut the reconnect to ~7 s, but status polls then came 3–5 s
+late more often (frequent **No response**), so the slower, Wi-Fi-first start was kept.
+
 - If the Hardware Buddy window stops finding the watch and `~/Library/Logs/Claude/main.log` shows
   `renderer hung past 20s`, quit and reopen Claude Desktop (the watch is still advertising).
 
