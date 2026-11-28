@@ -24,9 +24,10 @@ static lv_obj_t *s_conn, *s_conn_lbl, *s_conn_tok, *s_conn_cmd;
 static lv_obj_t *s_tools;
 static lv_obj_t *s_log, *s_log_lbl;
 static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl;
+// Buddy app (desktop icon): a menu with the two pages that show what Claude is doing
+static lv_obj_t *s_buddy;
 static lv_obj_t *s_bd, *s_bd_lbl;  // Claude Desktop (Bluetooth, Hardware Buddy)
-static bool s_bd_from_desk;
-static lv_obj_t *s_cc, *s_cc_lbl;   // Claude Code (terminal, via its hooks)         // opened by the desktop's Buddy icon: back goes to the desktop
+static lv_obj_t *s_cc, *s_cc_lbl;  // Claude Code (terminal, via its hooks)
 static bool s_tok_armed;
 static lv_obj_t *s_q, *s_q_sw, *s_q_lbl, *s_q_dd, *s_q_slp, *s_q_slp_note, *s_q_set, *s_q_timer, *s_q_cancel;
 // interval and "Sleep between checks" are chosen first and take effect only with
@@ -298,38 +299,30 @@ static void on_m_srv(lv_event_t *e) { (void)e; open_page(s_srv); }
 static void on_m_conn(lv_event_t *e) { (void)e; open_page(s_conn); }
 static void on_m_tools(lv_event_t *e) { (void)e; open_page(s_tools); }
 static void on_m_log(lv_event_t *e) { (void)e; open_page(s_log); }
-static void on_m_bd(lv_event_t *e)
+// Buddy: menu -> Claude Desktop / Claude Code; back and a right swipe go one level up
+static void on_buddy_bd(lv_event_t *e)
 {
     (void)e;
-    s_bd_from_desk = false;
     bd_refresh();
     open_page(s_bd);
 }
-static void on_m_cc(lv_event_t *e)
+static void on_buddy_cc(lv_event_t *e)
 {
     (void)e;
     cc_refresh();
     open_page(s_cc);
 }
-static void bd_back(lv_event_t *e)
-{
-    (void)e;
-    if (s_bd_from_desk) ui_go_desktop();
-    else go(s_menu, false);
-}
-static void bd_gesture(lv_event_t *e)
+static void to_buddy(lv_event_t *e) { (void)e; go(s_buddy, false); }
+static void to_desktop(lv_event_t *e) { (void)e; ui_go_desktop(); }
+static void swipe_up_level(lv_event_t *e)
 {
     lv_indev_t *in = lv_indev_active();
     if (!in || lv_indev_get_gesture_dir(in) != LV_DIR_RIGHT) return;
     lv_indev_wait_release(in);
-    bd_back(e);
+    if (lv_event_get_current_target_obj(e) == s_buddy) ui_go_desktop();
+    else go(s_buddy, false);
 }
-void ui_mcp_open_buddy(void)
-{
-    s_bd_from_desk = true;
-    bd_refresh();
-    open_page(s_bd);
-}
+void ui_mcp_open_buddy(void) { go(s_buddy, true); }
 static void on_m_q(lv_event_t *e)
 {
     (void)e;
@@ -383,11 +376,22 @@ void ui_mcp_build(void)
     menu_button(col, LV_SYMBOL_BARS "  Recent calls", on_m_log);
     menu_button(col, LV_SYMBOL_DOWNLOAD "  Check messages", on_m_q);
     menu_button(col, LV_SYMBOL_REFRESH "  New token", on_m_tok);
-    menu_button(col, LV_SYMBOL_BLUETOOTH "  Claude Desktop", on_m_bd);
-    menu_button(col, LV_SYMBOL_KEYBOARD "  Claude Code", on_m_cc);
     s_menu_info = white_label(col);
 
-    s_cc = sub("Claude Code", &col);
+    s_buddy = new_screen();
+    col = page(s_buddy, "Buddy", to_desktop);
+    lv_obj_add_event_cb(s_buddy, swipe_up_level, LV_EVENT_GESTURE, NULL);
+    menu_button(col, LV_SYMBOL_KEYBOARD "  Claude Code", on_buddy_cc);
+    menu_button(col, LV_SYMBOL_BLUETOOTH "  Claude Desktop", on_buddy_bd);
+    lv_obj_t *bm = small_label(col);
+    lv_obj_set_width(bm, LV_PCT(100));
+    lv_label_set_long_mode(bm, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(bm, "What Claude is doing: Claude Code in the terminal (its hooks, over Wi-Fi) and Claude "
+                          "Desktop (Hardware Buddy, over Bluetooth).");
+
+    s_cc = new_screen();
+    col = page(s_cc, "Claude Code", to_buddy);
+    lv_obj_add_event_cb(s_cc, swipe_up_level, LV_EVENT_GESTURE, NULL);
     s_cc_lbl = white_label(col);
     lv_obj_t *ch = small_label(col);
     lv_obj_set_width(ch, LV_PCT(100));
@@ -395,9 +399,9 @@ void ui_mcp_build(void)
     lv_label_set_text(ch, "Claude Code in the terminal, through its hooks (mac/watch_event.sh posts each event to "
                           "/hook/event). Set-up: README, Claude Code hooks.");
 
-    s_bd = new_screen();  // like sub(), but back / swipe go to where it was opened from
-    col = page(s_bd, "Claude Desktop", bd_back);
-    lv_obj_add_event_cb(s_bd, bd_gesture, LV_EVENT_GESTURE, NULL);
+    s_bd = new_screen();
+    col = page(s_bd, "Claude Desktop", to_buddy);
+    lv_obj_add_event_cb(s_bd, swipe_up_level, LV_EVENT_GESTURE, NULL);
     s_bd_lbl = white_label(col);
     lv_obj_t *bh = small_label(col);
     lv_obj_set_width(bh, LV_PCT(100));

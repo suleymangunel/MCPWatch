@@ -141,7 +141,7 @@ The seven building blocks of the system:
   **Sleep between checks**: the watch wakes from deep sleep on a timer with the screen dark, checks the queue and
   goes straight back to sleep (about 5.6 s awake).
 - **Claude Code hooks** (part of the set-up): permission prompts on the watch (Allow / Deny / Ask in terminal), and
-  what Claude is doing in the terminal on the face, the tower and the **MCP → Claude Code** page.
+  what Claude is doing in the terminal on the face, the tower and the **Buddy → Claude Code** page.
 
 **Watch face "STATION LOG"**
 - A blueprint of Tesla's Wardenclyffe tower with an animation that shows the real state:
@@ -157,9 +157,10 @@ The seven building blocks of the system:
 - **Level** — two-axis spirit level with calibration.
 - **Settings** — brightness, wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
   system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
-- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token, Claude Desktop).
-- **Buddy** — the Claude Desktop page straight from the desktop: Bluetooth link, sessions, what Claude is doing,
-  tokens today, recent lines, your approve / deny counts. Its icon is Clawd, Claude Code's pixel character.
+- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token).
+- **Buddy** — what Claude is doing, from the desktop: **Claude Code** (the terminal, through its hooks: now, recent
+  steps, waiting / done) and **Claude Desktop** (Hardware Buddy over Bluetooth: link, sessions, tokens today, recent
+  lines, your approve / deny counts). Its icon is Clawd, Claude Code's pixel character.
 
 **Battery care: Settings → Charge**
 - **Normal (100 %)** — charges to full (4.2 V) on USB.
@@ -340,7 +341,7 @@ Two small scripts (built-in `sh` and `curl` only) connect Claude Code's
 [hooks](https://docs.claude.com/en/docs/claude-code/hooks) to the watch:
 
 - `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background.
-  The face line `8:MCP SRV` shows **WORKING** / **WAITING**, the tower reacts, and **MCP → Claude Code** lists what
+  The face line `8:MCP SRV` shows **WORKING** / **WAITING**, the tower reacts, and **Buddy → Claude Code** lists what
   Claude is doing.
 - `mac/watch_permission.sh` asks permission prompts on the watch: **Allow / Deny / Ask in terminal**. If the watch
   cannot be reached it prints nothing and Claude Code asks in the terminal as usual.

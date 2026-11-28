@@ -200,7 +200,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   Tried and reverted: LVGL draw buffers in PSRAM with `psram_dma_direct` on our own panel setup: the first
   transfer failed (`recycle spi transactions failed`) and LVGL hung (task watchdog).
 - **Hardware Buddy phase 3 (2026-11-28)** — face line `5:BT` (OFF / ON / PAIRING / DESKTOP / WORKING / APPROVE),
-  the tower crackles while a desktop session works, MCP > Claude Desktop page (sessions, now, tokens today,
+  the tower crackles while a desktop session works, Buddy > Claude Desktop page (sessions, now, tokens today,
   recent lines, decisions, answer time).
 - **Browser install wiped the settings (2026-11-28)** — the first install page flashed one merged image
   (`idf.py merge-bin`); merge_bin fills 0x9000-0xF000 (the NVS partition) with 0xFF, so Wi-Fi, the MCP token, the

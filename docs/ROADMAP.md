@@ -45,7 +45,7 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 - ✅ **6. A screen that shows what Claude is doing** — *done 2026-11-28*
   Claude Desktop through Bluetooth (face line `5:BT`, the tower, the Buddy page) and Claude Code in the terminal
   through its hooks (`mac/watch_event.sh` → `/hook/event`: face line `8:MCP SRV` WORKING / WAITING, the tower, the
-  MCP → Claude Code page).
+  Buddy → Claude Code page).
 
 - ✅ **7. Permission prompts in the default set-up** — *done 2026-11-28*
   A set-up step in the README: `mac/watch_permission.sh` as the `PermissionRequest` hook (Allow / Deny / Ask in
