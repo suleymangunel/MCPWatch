@@ -12,7 +12,7 @@ library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-11-28):** 13 → 9 → 1 → 16 → 11
+**Suggested order (updated 2026-11-28):** ~~13~~ → 1 → 9 → 16 → 11
 (item 5, the biggest step, is done: next comes small-but-visible, then the numbers people ask for, then reach.)
 
 ---
@@ -72,8 +72,9 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   IMU, battery, steps, ambient sound as MCP tools: Claude sensing the physical world, which Buddy cannot. A spirit
   level tool already exists in `archive/mcp_level_tool` and can come back.
 
-- ⬜ **13. A notification tool**
-  A `notify` tool that does not wait for an answer: "build done, 3 tests failed".
+- ✅ **13. A notification tool** — *done 2026-11-28*
+  `notify(message, seconds, quiet)` shows a card with OK and returns at once; through the queue too
+  (`watch_queue.py notify "Build done"`), so it reaches a sleeping watch when it next looks.
 
 - 🟡 **14. Full MCP specification**
   The watch uses Streamable HTTP with plain JSON responses (allowed by the spec). Missing: `resources` and

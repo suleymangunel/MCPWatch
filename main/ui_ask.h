@@ -11,6 +11,9 @@ ui_ask_result_t ui_ask_choice(const char *message, const char *const *buttons, i
 // Shows the message and a keyboard (Turkish letters); the typed text goes to out.
 ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len);
 bool ui_ask_active(void);   // a question is on the screen: keep the watch awake
+// Notification: the message with an OK button for `seconds`; chime + vibration unless
+// quiet. Returns at once (nothing is waited for). A newer one replaces the older.
+bool ui_ask_notify(const char *message, int seconds, bool quiet);
 // Closes the open question from outside (it returns UI_ASK_CANCELLED), e.g. when a
 // Claude Desktop permission prompt was answered on the computer.
 void ui_ask_dismiss(void);

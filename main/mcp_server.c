@@ -255,6 +255,23 @@ static cJSON *tool_live_listen_stop(const cJSON *args)
     return json_result(o);
 }
 
+/* notify: a message on the wrist that is not waited for */
+static cJSON *tool_notify(const cJSON *args)
+{
+    const cJSON *m = cJSON_GetObjectItem(args, "message");
+    if (!cJSON_IsString(m)) return NULL;
+    const cJSON *sec = cJSON_GetObjectItem(args, "seconds");
+    int s = cJSON_IsNumber(sec) ? sec->valueint : 15;
+    s = s < 3 ? 3 : s > 300 ? 300 : s;
+    bool quiet = cJSON_IsTrue(cJSON_GetObjectItem(args, "quiet"));
+    char msg[MSG_MAX * 2 + 1];
+    snprintf(msg, sizeof(msg), "%s", m->valuestring);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "status", ui_ask_notify(msg, s, quiet) ? "shown" : "error");
+    cJSON_AddNumberToObject(o, "seconds", s);
+    return json_result(o);
+}
+
 /* screenshot: what the watch screen shows now, as a JPEG image. Silent on purpose:
  * no sound, no flash, nothing saved on the watch (the BOOT-button screenshot does those). */
 static char *base64(const uint8_t *src, size_t n)
@@ -346,6 +363,15 @@ static const tool_t TOOLS[] = {
      "{\"name\":\"live_listen_stop\",\"description\":\"Switch the watch microphone off (ends live listening).\","
      "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
      tool_live_listen_stop},
+    {"notify", "Notification",
+     "{\"name\":\"notify\",\"description\":\"Tell the user something on their wrist watch without waiting for "
+     "an answer (e.g. 'Build done, 3 tests failed' or 'Deploy finished'): the watch vibrates and chimes (unless quiet), "
+     "shows the message until the user taps OK or 'seconds' pass, and this returns at once. For a decision use "
+     "ask_choice instead. Keep it short (watch screen).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{"
+     "\"message\":{\"type\":\"string\"},\"seconds\":{\"type\":\"integer\",\"description\":\"3-300, "
+     "default 15\"},\"quiet\":{\"type\":\"boolean\",\"description\":\"no sound, no vibration\"}},"
+     "\"required\":[\"message\"]}}",
+     tool_notify},
     {"screenshot", "Screenshot",
      "{\"name\":\"screenshot\",\"description\":\"See what the watch screen shows right now: returns a JPEG "
      "picture of the display (410x502, including any message or dialog on top). Silent on purpose: no sound, no "
@@ -417,7 +443,7 @@ static cJSON *dispatch(const cJSON *req)
                                 "answer. Each call waits until they answer on the watch (or times out). "
                                 "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
                                 "listening in a browser, silently. screenshot returns a picture of the watch screen, "
-                                "silently.");
+                                "silently. notify tells the user something without waiting for an answer.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();
     } else if (!strcmp(m, "tools/list")) {

@@ -93,6 +93,62 @@ static lv_obj_t *overlay(const char *message)
     return o;
 }
 
+static void buzz(void);
+
+/* ---------- notification (notify tool): shown, not waited for ---------- */
+
+static lv_obj_t *s_nov;       // the notification card (top layer)
+static lv_timer_t *s_ntimer;  // closes it after its seconds
+
+static void notify_close(void)  // display lock held
+{
+    if (s_ntimer) {
+        lv_timer_delete(s_ntimer);
+        s_ntimer = NULL;
+    }
+    if (s_nov) {
+        lv_obj_delete(s_nov);
+        s_nov = NULL;
+    }
+}
+static void on_notify_ok(lv_event_t *e) { (void)e; notify_close(); }
+static void on_notify_timer(lv_timer_t *t)
+{
+    (void)t;
+    s_ntimer = NULL;  // a one-shot timer deletes itself after this call
+    notify_close();
+}
+
+bool ui_ask_notify(const char *message, int seconds, bool quiet)
+{
+    bsp_display_lock(0);
+    bool ok = init_once();
+    if (ok) {
+        notify_close();  // a newer notification replaces the older one
+        ui_screen_on();
+        lv_obj_t *o = overlay(message);
+        lv_obj_t *b = lv_button_create(o);
+        lv_obj_set_size(b, LV_PCT(100), 64);
+        lv_obj_set_style_radius(b, 32, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(C_ACCENT), 0);
+        lv_obj_set_style_border_width(b, 2, 0);
+        lv_obj_set_style_border_color(b, lv_color_hex(GL_MARK), 0);
+        lv_obj_t *l = lv_label_create(b);
+        lv_obj_set_style_text_font(l, s_f26, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(0xe0f4ff), 0);
+        lv_label_set_text(l, "OK");
+        lv_obj_center(l);
+        lv_obj_add_event_cb(b, on_notify_ok, LV_EVENT_CLICKED, NULL);
+        s_nov = o;
+        s_ntimer = lv_timer_create(on_notify_timer, (uint32_t)seconds * 1000u, NULL);
+        lv_timer_set_repeat_count(s_ntimer, 1);
+        lv_display_trigger_activity(NULL);
+    }
+    bsp_display_unlock();
+    if (ok && !quiet) buzz();  // chime + double vibration, as for a question
+    return ok;
+}
+
 static void on_button(lv_event_t *e)
 {
     s_choice = (int)(intptr_t)lv_event_get_user_data(e);

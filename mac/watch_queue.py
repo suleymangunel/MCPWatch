@@ -9,14 +9,16 @@ survive a restart of this script.
   watch_queue.py serve          run the queue (the hook starts it when needed)
   watch_queue.py hook           Claude Code PermissionRequest hook (stdin -> stdout)
   watch_queue.py ask "msg" B1 [B2 ...]   ask from the shell, prints the button
+  watch_queue.py notify "msg" [--quiet] [--seconds N]   a notification, not waited for
   watch_queue.py status         list waiting questions
 
 Discovery: the watch broadcasts "MCPWATCH-QUEUE?" to UDP 8766, we answer "MCPWATCH-QUEUE 8765".
 
 Endpoints (port 8765):
   POST /ask      localhost only: {"type":"choice"|"text","message",...} -> waits -> answer
+                 {"type":"notify","message",...} -> queued at once (shown when the watch looks)
   GET  /pending  watch (Bearer token): oldest waiting question, 204 if none
-  POST /answer   watch (Bearer token): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true}
+  POST /answer   watch (Bearer token): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true} | {"id", "shown": true}
 """
 import json
 import os
@@ -66,7 +68,8 @@ def load():
 def prune():
     now = time.time()
     queue[:] = [q for q in queue if q["expires"] > now and
-                not (q.get("answer") and q.get("fetched_answer") and now - q.get("answered_at", 0) > 60)]
+                not (q.get("answer") and (q.get("fetched_answer") or q.get("type") == "notify") and
+                     now - q.get("answered_at", 0) > 60)]
 
 
 def log(msg):
@@ -107,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             if not waiting:
                 return self.reply(204)
             q = waiting[0]
-            item = {k: q[k] for k in ("id", "type", "message", "buttons", "placeholder") if k in q}
+            item = {k: q[k] for k in ("id", "type", "message", "buttons", "placeholder", "seconds", "quiet") if k in q}
             item["waiting"] = len(waiting)
             item["timeout_s"] = max(5, int(q["expires"] - time.time()))
             again = q.get("fetched_at")
@@ -133,7 +136,9 @@ class Handler(BaseHTTPRequestHandler):
                         # the watch did not get our first reply and sent it again: fine
                         return self.reply(200, {"ok": True, "already": True})
                     if q["id"] == a.get("id") and not q.get("answer"):
-                        if a.get("cancelled"):
+                        if a.get("shown"):
+                            q["answer"] = {"status": "shown"}
+                        elif a.get("cancelled"):
                             q["answer"] = {"status": "cancelled"}
                         elif "text" in a:
                             q["answer"] = {"status": "answered", "text": a["text"]}
@@ -151,6 +156,16 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def ask(self, req):
+        if req.get("type") == "notify":  # queued and answered at once: nobody waits for it
+            q = {"id": uuid.uuid4().hex[:12], "type": "notify", "message": str(req.get("message", ""))[:600],
+                 "seconds": max(3, min(int(req.get("seconds", 15)), 300)), "quiet": bool(req.get("quiet")),
+                 "created": time.time(), "expires": time.time() + max(60, min(int(req.get("timeout_s", 3600)), 86400))}
+            with lock:
+                prune()
+                queue.append(q)
+                save()
+            log("new notify %s: %s" % (q["id"], q["message"].replace("\n", " | ")[:120]))
+            return self.reply(200, {"status": "queued", "id": q["id"]})
         wait = max(5, min(int(req.get("timeout_s", HOOK_WAIT_S)), 3600))
         q = {
             "id": uuid.uuid4().hex[:12],
@@ -280,6 +295,16 @@ def main():
     elif cmd == "ask":
         msg, buttons = sys.argv[2], sys.argv[3:] or ["Yes", "No"]
         print(json.dumps(post_ask({"type": "choice", "message": msg, "buttons": buttons, "timeout_s": 600}),
+                         ensure_ascii=False))
+    elif cmd == "notify":
+        args = sys.argv[2:]
+        quiet = "--quiet" in args
+        sec = 15
+        if "--seconds" in args:
+            sec = int(args[args.index("--seconds") + 1])
+        words = [a for i, a in enumerate(args) if a != "--quiet" and a != "--seconds" and
+                 (i == 0 or args[i - 1] != "--seconds")]
+        print(json.dumps(post_ask({"type": "notify", "message": " ".join(words), "quiet": quiet, "seconds": sec}),
                          ensure_ascii=False))
     elif cmd == "status":
         load()

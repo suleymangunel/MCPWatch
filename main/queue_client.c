@@ -204,7 +204,13 @@ static bool handle_one(const char *ip)
     cJSON *a = cJSON_CreateObject();
     cJSON_AddStringToObject(a, "id", cJSON_IsString(id) ? id->valuestring : "");
     ui_ask_result_t r;
-    if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
+    if (cJSON_IsString(type) && !strcmp(type->valuestring, "notify")) {  // shown, not waited for
+        const cJSON *sec = cJSON_GetObjectItem(q, "seconds"), *quiet = cJSON_GetObjectItem(q, "quiet");
+        bool shown = ui_ask_notify(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsNumber(sec) ? sec->valueint : 15,
+                               cJSON_IsTrue(quiet));
+        r = shown ? UI_ASK_OK : UI_ASK_ERROR;
+        if (shown) cJSON_AddBoolToObject(a, "shown", true);
+    } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
         static char text[512];
         r = ui_ask_text(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsString(ph) ? ph->valuestring : "",
                         timeout, text, sizeof(text));

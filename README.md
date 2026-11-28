@@ -117,7 +117,7 @@ The seven building blocks of the system:
 | # | Component | Where |
 |---|---|---|
 | 1 | **MCP server** — JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>` | `main/mcp_server.c` |
-| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot` | `main/mcp_server.c` |
+| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot`, `notify` | `main/mcp_server.c` |
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
 | 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
@@ -129,7 +129,8 @@ The seven building blocks of the system:
 ## Features
 
 **MCP and messaging**
-- MCP server on the watch with five tools (see [MCP tools](#mcp-tools)).
+- MCP server on the watch with six tools (see [MCP tools](#mcp-tools)), including `notify` for messages that need
+  no answer ("build done, 3 tests failed").
 - **Claude Desktop over Bluetooth:** the watch also speaks Anthropic's Hardware Buddy BLE protocol, so permission
   prompts from Claude Desktop (Cowork, Claude Code Desktop) are approved or denied on the wrist
   (see [below](#claude-desktop-over-bluetooth-hardware-buddy)).
@@ -331,6 +332,7 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 | `live_listen_start` | `minutes` (default 30, `0` = until stopped) | URL and PIN for the browser; the Mac bridge plays it directly |
 | `live_listen_stop` | — | microphone off |
 | `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |
+| `notify` | `message`, `seconds` (3–300, default 15), `quiet` | `{"status":"shown"}` at once; the watch shows the message until OK or the time is up |
 
 - A question waits at most 10 minutes for an answer (`timeout_seconds` up to 600).
 - Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be
@@ -423,6 +425,7 @@ All three use only what ships with macOS: no `pip install`, no Homebrew packages
 ### `mac/watch_queue.py` — question queue
 ```bash
 watch_queue.py serve                       # run the queue (HTTP 8765, UDP discovery 8766)
+watch_queue.py notify "Build done" [--quiet] [--seconds N]   # a notification, returns at once
 watch_queue.py ask "Deploy now?" Yes No    # ask from the shell; prints the answer as JSON
 watch_queue.py status                      # list waiting questions
 watch_queue.py hook                        # Claude Code PermissionRequest hook (stdin -> stdout)
