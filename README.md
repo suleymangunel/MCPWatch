@@ -437,6 +437,30 @@ curl -s http://<watch-ip>/mcp \
        "params":{"name":"ask_choice","arguments":{"message":"Deploy now?","buttons":["Yes","No"]}}}'
 ```
 
+### Resources and prompts
+
+Besides tools, the watch offers **resources** (its state, read without calling a tool) and **prompts** (ready-made
+instructions; Claude Code lists them as slash commands such as `/mcp__watch__away`):
+
+| Resource | Type | Content |
+|---|---|---|
+| `watch://status` | JSON | battery, Wi-Fi, Bluetooth (and the Claude Desktop link), firmware, uptime, local time |
+| `watch://screen` | JPEG | the display now, taken silently |
+| `watch://calls` | JSON | the last tool calls |
+| `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
+
+| Prompt | What it tells Claude |
+|---|---|
+| `away` | I am away: ask every question on the watch with short buttons, ask before anything destructive, notify at milestones and when done |
+| `notify_when_done` | work as usual, then send a one-line summary to the watch |
+
+**Specification.** The server follows MCP **2025-06-18** over Streamable HTTP with plain JSON responses (also
+2025-03-26 and 2024-11-05 are accepted at `initialize`). Tools carry a title and annotations (`readOnlyHint`, …),
+and results come both as JSON text and as `structuredContent`. Requests with an `Origin` header (a web page in a
+browser) are refused with `403`, as the spec asks. Not implemented: server-to-client requests such as
+**elicitation** (the watch itself is where the user answers, and it would need an SSE stream), resource
+subscriptions and logging.
+
 ---
 
 ## Claude Desktop over Bluetooth (Hardware Buddy)
@@ -562,6 +586,7 @@ Limit** keeps the battery at about 80 % (see Features).
 - The web file server and live listening need a **PIN** shown on the watch; repeated wrong PINs are rate-limited.
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
 - The Claude Desktop bridge runs locally and never opens a port.
+- `/mcp` refuses requests that carry an `Origin` header (a page in a browser trying to reach the watch).
 - Bluetooth: the Hardware Buddy link carries transcript snippets and tool hints, so it requires **LE Secure
   Connections bonding** with a passkey shown on the watch; the watch sends nothing over an unencrypted link.
 

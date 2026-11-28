@@ -6,6 +6,9 @@
 #include <string.h>
 
 #include "alert.h"
+#include "ble.h"
+#include "buddy.h"
+#include "cli_status.h"
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -140,12 +143,13 @@ static cJSON *text_result(const char *text)
     return r;
 }
 
+// the result as JSON text (for every client) and as structuredContent (MCP 2025-06-18)
 static cJSON *json_result(cJSON *o)
 {
     char *s = cJSON_PrintUnformatted(o);
-    cJSON_Delete(o);
     cJSON *r = text_result(s ? s : "{}");
     free(s);
+    cJSON_AddItemToObject(r, "structuredContent", o);
     return r;
 }
 
@@ -396,6 +400,214 @@ void mcp_tool_set_enabled(int i, bool on)
     settings_set_i32("mcp_tools", m);
 }
 
+/* ---------- tool annotations (MCP 2025-06-18): a title and behaviour hints ---------- */
+
+static const struct {
+    const char *name, *title;
+    bool read_only, idempotent;
+} ANN[] = {
+    {"ask_choice", "Ask on the watch (buttons)", true, false},
+    {"ask_text", "Ask on the watch (written answer)", true, false},
+    {"live_listen_start", "Start live listening", false, true},
+    {"live_listen_stop", "Stop live listening", false, true},
+    {"notify", "Notify on the watch", false, false},
+    {"screenshot", "Screenshot of the watch", true, true},
+};
+
+static void annotate(cJSON *tool)
+{
+    const char *n = cJSON_GetStringValue(cJSON_GetObjectItem(tool, "name"));
+    for (size_t i = 0; n && i < sizeof(ANN) / sizeof(ANN[0]); i++) {
+        if (strcmp(n, ANN[i].name)) continue;
+        cJSON_AddStringToObject(tool, "title", ANN[i].title);
+        cJSON *a = cJSON_AddObjectToObject(tool, "annotations");
+        cJSON_AddStringToObject(a, "title", ANN[i].title);
+        cJSON_AddBoolToObject(a, "readOnlyHint", ANN[i].read_only);
+        cJSON_AddBoolToObject(a, "destructiveHint", false);
+        cJSON_AddBoolToObject(a, "idempotentHint", ANN[i].idempotent);
+        cJSON_AddBoolToObject(a, "openWorldHint", false);
+    }
+}
+
+/* ---------- resources: the watch's state, readable without calling a tool ---------- */
+
+static const struct {
+    const char *uri, *name, *title, *mime, *desc;
+} RES[] = {
+    {"watch://status", "status", "Watch status", "application/json",
+     "Battery, Wi-Fi, Bluetooth, MCP, firmware version, uptime and local time."},
+    {"watch://screen", "screen", "Watch screen", "image/jpeg", "What the display shows now (410x502 JPEG), taken silently."},
+    {"watch://calls", "calls", "Recent MCP calls", "application/json", "The last tool calls the watch answered."},
+    {"watch://claude-code", "claude-code", "Claude Code (terminal)", "application/json",
+     "What Claude Code in the terminal is doing, from its hooks."},
+};
+#define RES_N ((int)(sizeof(RES) / sizeof(RES[0])))
+
+static cJSON *resources_list(void)
+{
+    cJSON *r = cJSON_CreateObject();
+    cJSON *arr = cJSON_AddArrayToObject(r, "resources");
+    for (int i = 0; i < RES_N; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "uri", RES[i].uri);
+        cJSON_AddStringToObject(o, "name", RES[i].name);
+        cJSON_AddStringToObject(o, "title", RES[i].title);
+        cJSON_AddStringToObject(o, "description", RES[i].desc);
+        cJSON_AddStringToObject(o, "mimeType", RES[i].mime);
+        cJSON_AddItemToArray(arr, o);
+    }
+    return r;
+}
+
+static cJSON *status_json(void)
+{
+    cJSON *o = cJSON_CreateObject();
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    char ts[32];
+    strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &tm);
+    cJSON_AddStringToObject(o, "local_time", ts);
+    cJSON_AddStringToObject(o, "firmware", FW_VERSION);
+    cJSON_AddNumberToObject(o, "uptime_s", (double)(esp_timer_get_time() / 1000000));
+    power_status_t p = {0};
+    if (power_read(&p) == ESP_OK) {
+        cJSON *b = cJSON_AddObjectToObject(o, "battery");
+        cJSON_AddNumberToObject(b, "percent", p.percent);
+        cJSON_AddNumberToObject(b, "mV", p.battery_mv);
+        cJSON_AddBoolToObject(b, "usb", p.usb_present);
+        cJSON_AddBoolToObject(b, "charging", p.charging);
+    }
+    wifi_mgr_status_t w;
+    wifi_mgr_get_status(&w);
+    cJSON *wi = cJSON_AddObjectToObject(o, "wifi");
+    cJSON_AddBoolToObject(wi, "connected", w.state == WIFI_MGR_CONNECTED);
+    cJSON_AddStringToObject(wi, "ip", w.ip);
+    cJSON_AddNumberToObject(wi, "rssi", w.rssi);
+    cJSON *bt = cJSON_AddObjectToObject(o, "bluetooth");
+    cJSON_AddBoolToObject(bt, "on", ble_is_enabled());
+    cJSON_AddBoolToObject(bt, "claude_desktop_linked", buddy_linked());
+    cJSON_AddNumberToObject(o, "mcp_calls", mcp_call_count());
+    return o;
+}
+
+static cJSON *text_contents(const char *uri, const char *mime, cJSON *json)
+{
+    char *s = cJSON_PrintUnformatted(json);
+    cJSON_Delete(json);
+    cJSON *r = cJSON_CreateObject();
+    cJSON *c = cJSON_AddArrayToObject(r, "contents");
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "uri", uri);
+    cJSON_AddStringToObject(o, "mimeType", mime);
+    cJSON_AddStringToObject(o, "text", s ? s : "{}");
+    free(s);
+    cJSON_AddItemToArray(c, o);
+    return r;
+}
+
+static cJSON *resource_read(const char *uri)
+{
+    if (!strcmp(uri, "watch://status")) return text_contents(uri, "application/json", status_json());
+    if (!strcmp(uri, "watch://calls")) {
+        mcp_call_t c[12];
+        int n = mcp_recent(c, 12);
+        cJSON *a = cJSON_CreateArray();
+        for (int i = 0; i < n; i++) {
+            cJSON *o = cJSON_CreateObject();
+            char ts[24];
+            struct tm tm;
+            localtime_r(&c[i].when, &tm);
+            strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &tm);
+            cJSON_AddStringToObject(o, "time", ts);
+            cJSON_AddStringToObject(o, "tool", c[i].tool);
+            cJSON_AddBoolToObject(o, "ok", c[i].ok);
+            cJSON_AddItemToArray(a, o);
+        }
+        return text_contents(uri, "application/json", a);
+    }
+    if (!strcmp(uri, "watch://claude-code")) {
+        static cli_view_t v;  // ~700 bytes: not on the web server's stack
+        cli_view(&v);
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "state", !v.seen ? "unknown" : v.waiting ? "waiting" : v.working ? "working" : "idle");
+        cJSON_AddStringToObject(o, "now", v.now);
+        if (v.seen) cJSON_AddNumberToObject(o, "last_event_s", v.age_s);
+        cJSON *e = cJSON_AddArrayToObject(o, "recent");
+        for (int i = 0; i < v.n_entries; i++) cJSON_AddItemToArray(e, cJSON_CreateString(v.entries[i]));
+        return text_contents(uri, "application/json", o);
+    }
+    if (!strcmp(uri, "watch://screen")) {
+        uint8_t *jpg;
+        size_t len;
+        if (!screenshot_jpeg(&jpg, &len)) return NULL;
+        char *b64 = base64(jpg, len);
+        free(jpg);
+        if (!b64) return NULL;
+        cJSON *r = cJSON_CreateObject();
+        cJSON *c = cJSON_AddArrayToObject(r, "contents");
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "uri", uri);
+        cJSON_AddStringToObject(o, "mimeType", "image/jpeg");
+        cJSON_AddStringToObject(o, "blob", b64);
+        free(b64);
+        cJSON_AddItemToArray(c, o);
+        return r;
+    }
+    return NULL;
+}
+
+/* ---------- prompts: ready-made instructions (slash commands in Claude Code) ---------- */
+
+static const struct {
+    const char *name, *title, *desc, *text;
+} PROMPTS[] = {
+    {"away", "I am away from the computer",
+     "Ask every question on the watch and report progress there.",
+     "I am away from the computer and only have my watch. For every question or decision use the watch: ask_choice "
+     "with short buttons (1-2 words) or ask_text for a short answer, with messages of at most three short lines. "
+     "Before anything destructive or hard to undo, ask on the watch first. Use notify for progress at each milestone "
+     "and a one-line summary when you are done."},
+    {"notify_when_done", "Notify me when done",
+     "Carry on as usual, then send a one-line summary to the watch.",
+     "Work on the task as usual. When you are finished (or blocked), call notify on the watch with a one-line "
+     "summary, e.g. 'Done: 42 tests passed, 3 failed' or 'Blocked: need the API key'."},
+};
+#define PROMPT_N ((int)(sizeof(PROMPTS) / sizeof(PROMPTS[0])))
+
+static cJSON *prompts_list(void)
+{
+    cJSON *r = cJSON_CreateObject();
+    cJSON *arr = cJSON_AddArrayToObject(r, "prompts");
+    for (int i = 0; i < PROMPT_N; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "name", PROMPTS[i].name);
+        cJSON_AddStringToObject(o, "title", PROMPTS[i].title);
+        cJSON_AddStringToObject(o, "description", PROMPTS[i].desc);
+        cJSON_AddArrayToObject(o, "arguments");
+        cJSON_AddItemToArray(arr, o);
+    }
+    return r;
+}
+
+static cJSON *prompt_get(const char *name)
+{
+    for (int i = 0; i < PROMPT_N; i++) {
+        if (strcmp(name, PROMPTS[i].name)) continue;
+        cJSON *r = cJSON_CreateObject();
+        cJSON_AddStringToObject(r, "description", PROMPTS[i].desc);
+        cJSON *msgs = cJSON_AddArrayToObject(r, "messages");
+        cJSON *m = cJSON_CreateObject();
+        cJSON_AddStringToObject(m, "role", "user");
+        cJSON *c = cJSON_AddObjectToObject(m, "content");
+        cJSON_AddStringToObject(c, "type", "text");
+        cJSON_AddStringToObject(c, "text", PROMPTS[i].text);
+        cJSON_AddItemToArray(msgs, m);
+        return r;
+    }
+    return NULL;
+}
+
 /* ---------- JSON-RPC ---------- */
 
 static esp_err_t send_json(httpd_req_t *req, cJSON *o)
@@ -429,13 +641,21 @@ static cJSON *dispatch(const cJSON *req)
 
     cJSON *result = NULL;
     if (!strcmp(m, "initialize")) {
-        const cJSON *pv = cJSON_GetObjectItem(params, "protocolVersion");
+        // the client's version when the watch speaks it, otherwise the newest one it does
+        static const char *const VERSIONS[] = {"2025-06-18", "2025-03-26", "2024-11-05"};
+        const char *pv = cJSON_GetStringValue(cJSON_GetObjectItem(params, "protocolVersion"));
+        const char *v = VERSIONS[0];
+        for (size_t i = 0; pv && i < sizeof(VERSIONS) / sizeof(VERSIONS[0]); i++)
+            if (!strcmp(pv, VERSIONS[i])) v = VERSIONS[i];
         result = cJSON_CreateObject();
-        cJSON_AddStringToObject(result, "protocolVersion", cJSON_IsString(pv) ? pv->valuestring : "2025-06-18");
+        cJSON_AddStringToObject(result, "protocolVersion", v);
         cJSON *caps = cJSON_AddObjectToObject(result, "capabilities");
         cJSON_AddObjectToObject(caps, "tools");
+        cJSON_AddObjectToObject(caps, "resources");
+        cJSON_AddObjectToObject(caps, "prompts");
         cJSON *info = cJSON_AddObjectToObject(result, "serverInfo");
-        cJSON_AddStringToObject(info, "name", "amoled-watch");
+        cJSON_AddStringToObject(info, "name", "mcpwatch");
+        cJSON_AddStringToObject(info, "title", "MCPWatch");
         cJSON_AddStringToObject(info, "version", FW_VERSION);
         cJSON_AddStringToObject(result, "instructions",
                                 "The user's ESP32-S3 wrist watch. Use it to ask the user something when they are away "
@@ -443,15 +663,34 @@ static cJSON *dispatch(const cJSON *req)
                                 "answer. Each call waits until they answer on the watch (or times out). "
                                 "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
                                 "listening in a browser, silently. screenshot returns a picture of the watch screen, "
-                                "silently. notify tells the user something without waiting for an answer.");
+                                "silently. notify tells the user something without waiting for an answer. Resources: "
+                                "watch://status, watch://screen, watch://calls, watch://claude-code.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();
     } else if (!strcmp(m, "tools/list")) {
         result = cJSON_CreateObject();
         cJSON *arr = cJSON_AddArrayToObject(result, "tools");
         for (int i = 0; i < TOOL_N; i++) {
-            if (mcp_tool_enabled(i)) cJSON_AddItemToArray(arr, cJSON_Parse(TOOLS[i].schema));
+            if (!mcp_tool_enabled(i)) continue;
+            cJSON *t = cJSON_Parse(TOOLS[i].schema);
+            annotate(t);
+            cJSON_AddItemToArray(arr, t);
         }
+    } else if (!strcmp(m, "resources/list")) {
+        result = resources_list();
+    } else if (!strcmp(m, "resources/templates/list")) {
+        result = cJSON_CreateObject();
+        cJSON_AddArrayToObject(result, "resourceTemplates");
+    } else if (!strcmp(m, "resources/read")) {
+        const char *uri = cJSON_GetStringValue(cJSON_GetObjectItem(params, "uri"));
+        result = uri ? resource_read(uri) : NULL;
+        if (!result) return rpc_error(id, -32002, "resource not found");
+    } else if (!strcmp(m, "prompts/list")) {
+        result = prompts_list();
+    } else if (!strcmp(m, "prompts/get")) {
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(params, "name"));
+        result = name ? prompt_get(name) : NULL;
+        if (!result) return rpc_error(id, -32602, "unknown prompt");
     } else if (!strcmp(m, "tools/call")) {
         const cJSON *name = cJSON_GetObjectItem(params, "name");
         const cJSON *args = cJSON_GetObjectItem(params, "arguments");
@@ -487,6 +726,12 @@ esp_err_t mcp_handle(httpd_req_t *req)
     if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) != ESP_OK || strcmp(auth, want)) {
         httpd_resp_set_status(req, "401 Unauthorized");
         return httpd_resp_sendstr(req, "token required");
+    }
+    char origin[8];
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_ERR_NOT_FOUND) {
+        // a web page in a browser (DNS rebinding): MCP clients send no Origin (spec: validate it)
+        httpd_resp_set_status(req, "403 Forbidden");
+        return httpd_resp_sendstr(req, "browser requests are not accepted");
     }
     if (!s_enabled) {  // the web server may be up for Files / Walkie only
         httpd_resp_set_status(req, "503 Service Unavailable");

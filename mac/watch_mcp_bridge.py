@@ -215,9 +215,11 @@ def unreachable(msg_id, method):
 def handle(msg):
     method, msg_id = msg.get("method"), msg.get("id")
     if method == "initialize":  # answered here: Claude Desktop connects even if the watch sleeps
-        pv = (msg.get("params") or {}).get("protocolVersion", "2025-06-18")
+        pv = (msg.get("params") or {}).get("protocolVersion")
+        if pv not in ("2025-06-18", "2025-03-26", "2024-11-05"):  # the versions the watch speaks
+            pv = "2025-06-18"
         send({"jsonrpc": "2.0", "id": msg_id, "result": {
-            "protocolVersion": pv, "capabilities": {"tools": {}},
+            "protocolVersion": pv, "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
             "serverInfo": {"name": "watch-bridge", "version": "1.0"}, "instructions": INSTRUCTIONS}})
         threading.Thread(target=find_watch, daemon=True).start()  # look for it meanwhile
         return

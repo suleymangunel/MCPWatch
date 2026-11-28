@@ -78,9 +78,11 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   `notify(message, seconds, quiet)` shows a card with OK and returns at once; through the queue too
   (`watch_queue.py notify "Build done"`), so it reaches a sleeping watch when it next looks.
 
-- 🟡 **14. Full MCP specification**
-  The watch uses Streamable HTTP with plain JSON responses (allowed by the spec). Missing: `resources` and
-  `elicitation`. Goal: every MCP client works, and the server can be listed in the official MCP lists.
+- ✅ **14. Full MCP specification** — *done 2026-11-28*
+  MCP 2025-06-18 over Streamable HTTP (JSON responses) with version negotiation; **resources** (`watch://status`,
+  `watch://screen`, `watch://calls`, `watch://claude-code`); **prompts** (`away`, `notify_when_done`, slash
+  commands in Claude Code); tool titles and annotations; `structuredContent`; `Origin` requests refused. Left out on
+  purpose: elicitation (server-to-client; the watch is where the user answers) and resource subscriptions.
 
 ## 5. Reliability and visibility
 
