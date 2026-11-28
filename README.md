@@ -113,6 +113,19 @@ There are three ways to reach the watch:
    watch, which shows Allow / Deny and sends the decision back
    (see [Claude Desktop over Bluetooth](#claude-desktop-over-bluetooth-hardware-buddy)).
 
+**Which link for which Claude**
+
+| | Claude Desktop (Cowork, Code tab) | Claude Code (terminal) |
+|---|---|---|
+| Permission prompts (Allow / Deny) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_permission.sh` hook) |
+| What Claude is doing (face, Buddy pages) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_event.sh` hook) |
+| The watch's tools (`ask_choice`, `notify`, `screenshot`, …) | **Wi-Fi + MCP server** (through the bridge) | **Wi-Fi + MCP server** (direct) |
+| The queue (questions while the watch sleeps) | — | **Wi-Fi** (the watch looks when it wakes; no MCP server needed) |
+
+Hardware Buddy is Claude Desktop's own Bluetooth feature; the terminal Claude Code has no Bluetooth link, so Wi-Fi is
+its only way. Both can be on at the same time. For permission prompts in Claude Desktop alone, Bluetooth is enough;
+for the terminal, or for Claude to use the watch's tools, turn on Wi-Fi and **MCP → Server**.
+
 The seven building blocks of the system:
 
 | # | Component | Where |
