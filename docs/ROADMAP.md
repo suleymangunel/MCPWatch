@@ -1,0 +1,100 @@
+# MCPWatch roadmap
+
+Goal: a watch that does everything Anthropic's maker example
+[claude-desktop-buddy](https://github.com/anthropics/claude-desktop-buddy) does, plus what it cannot.
+
+> claude-desktop-buddy is a **reference / example** project in Anthropic's GitHub organisation. Its Bluetooth API
+> works only while Claude Desktop is in developer mode and is not an officially supported product feature, so it may
+> change. MCPWatch is built on MCP, an open standard; MCP stays the main path, Bluetooth is the extra one.
+
+Project rule for every item: **nothing gets installed on the computer.** Built-in macOS tools only (Python standard
+library, Swift, launchd).
+
+Status: ✅ done · 🟡 partly there · ⬜ not started
+
+**Suggested order (updated 2026-11-28):** 13 → 9 → 1 → 16 → 11
+(item 5, the biggest step, is done: next comes small-but-visible, then the numbers people ask for, then reach.)
+
+---
+
+## 1. Remove the barriers (so people actually try it)
+
+- ⬜ **1. One-click install**
+  Ready `.bin` files in GitHub Releases and a browser flashing page (ESP Web Tools on GitHub Pages): no ESP-IDF
+  needed. The step that would bring the most people in.
+
+- ⬜ **2. Set-up on the watch**
+  A Wi-Fi access point with a captive portal on first start, to enter the network from a phone. The token and the
+  `claude mcp add` command shown as a **QR code**.
+
+- ⬜ **3. One-command Mac set-up**
+  A script that sets up the bridge and the queue, adds a LaunchAgent (launchd, built in) and writes the Claude
+  Desktop config. It must not install packages (no Homebrew, no pip).
+
+- ⬜ **4. Windows and Linux**
+  The Python helpers are nearly portable; only the `watch_listen` player is macOS-only and needs an alternative.
+
+## 2. Match Buddy where it is ahead
+
+- ✅ **5. Speak Buddy's Bluetooth protocol** — *done 2026-11-28*
+  Claude Desktop (Cowork, Claude Code Desktop) permission prompts are answered on the watch (Allow / Deny), with
+  passkey pairing, the status panel in the Hardware Buddy window, and the session state on the watch. MCP over Wi-Fi
+  and Bluetooth run at the same time. Left out on purpose: folder push and the GIF desk pets.
+
+- 🟡 **6. A screen that shows what Claude is doing**
+  For Claude Desktop it exists: face line `5:BT` (WORKING / APPROVE), the tower animation, and the Buddy page ("Now:",
+  recent lines, tokens today). Missing: the same for Claude Code in the terminal, fed by its hooks.
+
+- 🟡 **7. Permission prompts in the default set-up**
+  The `PermissionRequest` hook and the queue exist but are optional in the README. For Claude Desktop, Buddy covers it
+  now.
+
+## 3. Make the wrist advantage real
+
+- ⬜ **8. Away from home**
+  Document a way in (Tailscale, Cloudflare Tunnel, a phone hotspot). The watch remembers several Wi-Fi networks and
+  switches by itself. Today "on the wrist" ends at the front door.
+
+- ⬜ **9. Measure and improve battery life**
+  Real numbers in the README for standby, hourly checks, MCP on, and Bluetooth on. The first question people ask.
+
+- ⬜ **10. Quick replies**
+  Ready answers for common kinds of questions: typing on a wrist is slow.
+
+## 4. What nobody else can copy
+
+- ⬜ **11. Answer by voice**
+  The microphone and the tool plumbing exist. The recording goes to the Mac and becomes the `ask_text` answer. Not
+  Whisper (it would need an install): macOS's built-in speech recognition (`SFSpeechRecognizer` from Swift, on device,
+  Turkish included), next to the existing `watch_listen.swift`.
+
+- 🟡 **12. Sensors as tools**
+  IMU, battery, steps, ambient sound as MCP tools: Claude sensing the physical world, which Buddy cannot. A spirit
+  level tool already exists in `archive/mcp_level_tool` and can come back.
+
+- ⬜ **13. A notification tool**
+  A `notify` tool that does not wait for an answer: "build done, 3 tests failed".
+
+- 🟡 **14. Full MCP specification**
+  The watch uses Streamable HTTP with plain JSON responses (allowed by the spec). Missing: `resources` and
+  `elicitation`. Goal: every MCP client works, and the server can be listed in the official MCP lists.
+
+## 5. Reliability and visibility
+
+- ⬜ **15. Less hardware lock-in**
+  Board drivers behind a thin layer. A port to a second watch (e.g. LilyGO T-Watch S3) turns a one-board hobby into a
+  platform.
+
+- ⬜ **16. 30-second demo video**
+  "Claude asks → the watch vibrates → you answer → Claude continues." At the top of the README and on LinkedIn.
+
+- ⬜ **17. Get listed**
+  awesome-mcp-servers and the Espressif component registry (components.espressif.com).
+
+- ⬜ **18. CI**
+  Build and host tests on every push with GitHub Actions; a status badge in the README.
+
+---
+
+**Target sentence (when 5 and 11 are done):**
+*"MCPWatch: everything Buddy does, plus what it cannot."* — 5 is done.

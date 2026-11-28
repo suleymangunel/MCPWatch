@@ -238,7 +238,7 @@ mcpwatch/
 │   ├── watch_queue.py        question queue server + CLI
 │   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
 │   └── watch_listen.swift    live listening player
-├── docs/                     diagram and screenshots
+├── docs/                     diagram, screenshots, ROADMAP.md
 ├── test/                     host tests (timekeeper, level math)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
@@ -528,6 +528,7 @@ components/wrist_wake/test/host/run_tests.sh
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,
   night/field red mode. See "Maybe someday" in `PROGRESS.md`.
 
+The plan ahead, with the status of each item, is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 See [`PROGRESS.md`](PROGRESS.md) for the full log: design decisions with their reasons, the bugs that were fixed
 and how.
 
