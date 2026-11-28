@@ -608,6 +608,7 @@ components/wrist_wake/test/host/run_tests.sh
 | Hardware Buddy: no prompt on the watch | The session's permission mode is automatic: choose **Ask permissions**. |
 | Hardware Buddy: no pairing code after Forget | Also forget the watch in macOS **System Settings → Bluetooth**. |
 | Hardware Buddy does not find the watch | Quit and reopen Claude Desktop (its scanner can hang: `renderer hung` in `~/Library/Logs/Claude/main.log`). |
+| Hardware Buddy does not reconnect after the Mac slept | Quit (⌘Q) and reopen Claude Desktop. Its Bluetooth scanner does not restart after sleep (no new `[buddy-ble]` lines in `~/Library/Logs/Claude/main.log`); the watch keeps advertising and reconnects without a code. |
 | Wi-Fi fails with Bluetooth on | Internal RAM: keep the reduced Wi-Fi buffers in `sdkconfig.defaults`; the serial log names the disconnect reason. |
 
 ---
