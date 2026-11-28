@@ -46,8 +46,8 @@ static char s_asking_id[64];
 static volatile int s_running, s_waiting, s_total;
 static volatile int64_t s_last_snap_us;  // 0 = none since the link came up
 static double s_tokens_today;
-static char s_msg[96];
-static char s_entries[BUDDY_ENTRIES][72];
+static char s_msg[120];
+static char s_entries[BUDDY_ENTRIES][120];
 static int s_n_entries;
 static uint32_t s_appr, s_deny;      // decisions sent from the watch (status "stats")
 static char s_name[32], s_owner[32]; // set by the desktop ("name" / "owner")
@@ -120,6 +120,17 @@ static void copy_utf8(char *dst, size_t len, const char *src)
     }
     memcpy(dst, src, n);
     dst[n] = 0;
+}
+
+// like copy_utf8, but a cut text ends in "..." so it reads as cut
+static void copy_utf8_dots(char *dst, size_t len, const char *src)
+{
+    if (strlen(src) < len) {
+        strcpy(dst, src);
+        return;
+    }
+    copy_utf8(dst, len - 3, src);
+    strcat(dst, "...");
 }
 
 static const char *str_of(const cJSON *o, const char *k)
@@ -223,11 +234,11 @@ static void handle_snapshot(const cJSON *j)
     bool dismiss = false, wake = false;
     xSemaphoreTake(s_mux, portMAX_DELAY);
     if (cJSON_IsNumber(tk)) s_tokens_today = tk->valuedouble;
-    copy_utf8(s_msg, sizeof(s_msg), m ? m : "");
+    copy_utf8_dots(s_msg, sizeof(s_msg), m ? m : "");
     s_n_entries = 0;
     for (int i = 0; cJSON_IsArray(en) && i < cJSON_GetArraySize(en) && s_n_entries < BUDDY_ENTRIES; i++) {
         const cJSON *e = cJSON_GetArrayItem(en, i);
-        if (cJSON_IsString(e)) copy_utf8(s_entries[s_n_entries++], sizeof(s_entries[0]), e->valuestring);
+        if (cJSON_IsString(e)) copy_utf8_dots(s_entries[s_n_entries++], sizeof(s_entries[0]), e->valuestring);
     }
     if (id) {
         if (strcmp(id, s_prompt_id)) {  // a new prompt

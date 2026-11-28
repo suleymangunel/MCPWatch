@@ -53,9 +53,9 @@ static void sync_sleep(void);
 static void bd_refresh(void)
 {
     if (!s_bd_lbl) return;
-    buddy_view_t v;
+    static buddy_view_t v;  // static: ~1.9 KB with the text, only the LVGL task runs this
     buddy_view(&v);
-    char buf[900];
+    static char buf[1200];
     int n;
     if (!ble_is_enabled()) n = snprintf(buf, sizeof(buf), "Bluetooth is off (Settings > Bluetooth).");
     else if (!ble_connected()) n = snprintf(buf, sizeof(buf), "Waiting for Claude Desktop\nas %s", ble_name());

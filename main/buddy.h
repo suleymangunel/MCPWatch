@@ -25,9 +25,9 @@ typedef struct {
     bool linked;
     int total, running, waiting;
     double tokens_today;
-    char msg[96];
+    char msg[120];
     int n_entries;
-    char entries[BUDDY_ENTRIES][72];  // newest first
+    char entries[BUDDY_ENTRIES][120];  // newest first; "..." at the end when cut
     uint32_t approved, denied, velocity_s;
 } buddy_view_t;
 void buddy_view(buddy_view_t *v);  // what the "Claude Desktop" page shows
