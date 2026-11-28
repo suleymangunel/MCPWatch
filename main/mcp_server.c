@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "alert.h"
+#include "battery_warn.h"
 #include "level_math.h"
 #include "wrist_wake.h"
 #include "ble.h"
@@ -311,6 +312,25 @@ static cJSON *tool_motion(const cJSON *args)
     return json_result(o);
 }
 
+/* battery: the battery as plain numbers */
+static cJSON *tool_battery(const cJSON *args)
+{
+    (void)args;
+    power_status_t p = {0};
+    if (power_read(&p) != ESP_OK) return error_result("The power chip cannot be read.");
+    static const char *const MODES[] = {"normal", "limit_80", "off"};
+    int m = settings_get_i32("chg_mode", 0);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddNumberToObject(o, "percent", p.percent);
+    cJSON_AddNumberToObject(o, "mV", p.battery_mv);
+    cJSON_AddBoolToObject(o, "usb", p.usb_present);
+    cJSON_AddBoolToObject(o, "charging", p.charging);
+    cJSON_AddStringToObject(o, "charge_mode", MODES[m >= 0 && m < 3 ? m : 0]);
+    int w = battery_warn_level();
+    cJSON_AddNumberToObject(o, "warned_below", w < 100 ? w : 0);  // 0 = no low-battery warning shown
+    return json_result(o);
+}
+
 /* notify: a message on the wrist that is not waited for */
 static cJSON *tool_notify(const cJSON *args)
 {
@@ -429,6 +449,12 @@ static const tool_t TOOLS[] = {
      "\"type\":\"object\",\"properties\":{\"window_ms\":{\"type\":\"integer\",\"description\":\"100-3000, "
      "default 500\"}}}}",
      tool_motion},
+    {"battery", "Battery",
+     "{\"name\":\"battery\",\"description\":\"The watch battery: percent (from the voltage), mV, usb (plugged in), "
+     "charging, charge_mode (normal / limit_80 / off) and warned_below (20 or 10 when the watch has already shown its "
+     "low-battery warning, else 0). Useful before a long task or live listening; the watch warns the user by itself "
+     "below 20 % and 10 %.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
+     tool_battery},
     {"notify", "Notification",
      "{\"name\":\"notify\",\"description\":\"Tell the user something on their wrist watch without waiting for "
      "an answer (e.g. 'Build done, 3 tests failed' or 'Deploy finished'): the watch vibrates and chimes (unless quiet), "
@@ -474,6 +500,7 @@ static const struct {
     {"live_listen_stop", "Stop live listening", false, true},
     {"notify", "Notify on the watch", false, false},
     {"motion", "Motion sensor (accelerometer)", true, false},
+    {"battery", "Battery", true, true},
     {"screenshot", "Screenshot of the watch", true, true},
 };
 

@@ -3,12 +3,15 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "battery_warn.h"
 #include "glass_theme.h"
 #include "power.h"
 #include "settings.h"
 #include "ui_common.h"
 
 static lv_obj_t *s_scr, *s_state, *s_btn[3], *s_hint;
+static lv_obj_t *s_warn_dd, *s_warn_note;  // low-battery warning threshold
+#define WARN_N 9  // 10 % ... 90 %, step 10 (Developer mode)
 static const char *const NAMES[3] = {"Normal (100 %)", "Limit (~80 %)", "Off (no charging)"};
 static const char *const HINTS[3] = {
     "Charges to full (4.2 V) when USB is plugged in.",
@@ -61,6 +64,25 @@ static void refresh(void)
                           (unsigned)p.charge_target_mv);
 }
 
+static void show_warn(void)
+{
+    bool dev = settings_get_i32("dev_mode", 0);
+    int t = battery_warn_threshold();
+    lv_dropdown_set_selected(s_warn_dd, t / 10 - 1);
+    if (dev) lv_obj_remove_state(s_warn_dd, LV_STATE_DISABLED);
+    else lv_obj_add_state(s_warn_dd, LV_STATE_DISABLED);
+    lv_label_set_text(s_warn_note, dev ? "The watch warns below this level and again at every 10 % below it "
+                                         "(not on USB), also as a notification on the Mac."
+                                       : "20 % and 10 %. Developer mode lets you choose 10-90 %.");
+}
+
+static void on_warn(lv_event_t *e)
+{
+    int i = lv_dropdown_get_selected(lv_event_get_target_obj(e));
+    if (i >= 0 && i < WARN_N && settings_get_i32("dev_mode", 0)) settings_set_i32("bat_warn", (i + 1) * 10);
+    show_warn();
+}
+
 static void on_back(lv_event_t *e) { (void)e; ui_go_settings(); }  // Charge is under Settings
 
 void ui_charge_build(void)
@@ -80,13 +102,33 @@ void ui_charge_build(void)
     s_hint = small_label(col);
     lv_obj_set_width(s_hint, LV_PCT(100));
     lv_label_set_long_mode(s_hint, LV_LABEL_LONG_WRAP);
+    lv_obj_t *wt = small_label(col);
+    lv_label_set_text(wt, "LOW-BATTERY WARNING");
+    lv_obj_t *wr = row(col, LV_SYMBOL_BATTERY_1 "  Warn below");
+    s_warn_dd = lv_dropdown_create(wr);
+    lv_dropdown_set_options(s_warn_dd, "10 %\n20 %\n30 %\n40 %\n50 %\n60 %\n70 %\n80 %\n90 %");
+    lv_obj_set_width(s_warn_dd, 110);
+    lv_obj_set_style_bg_color(s_warn_dd, lv_color_hex(0x2c2c2e), 0);
+    lv_obj_set_style_border_width(s_warn_dd, 0, 0);
+    lv_obj_set_style_text_color(s_warn_dd, lv_color_hex(GL_TEXT), 0);
+    lv_obj_set_style_opa(s_warn_dd, LV_OPA_50, LV_STATE_DISABLED);  // greyed out: fixed at 20 %
+    lv_obj_t *wl = lv_dropdown_get_list(s_warn_dd);
+    lv_obj_set_style_bg_color(wl, lv_color_hex(0x2c2c2e), 0);
+    lv_obj_set_style_text_color(wl, lv_color_hex(GL_TEXT), 0);
+    lv_obj_set_style_text_font(wl, glass_font(22), 0);
+    lv_obj_add_event_cb(s_warn_dd, on_warn, LV_EVENT_VALUE_CHANGED, NULL);
+    s_warn_note = small_label(col);
+    lv_obj_set_width(s_warn_note, LV_PCT(100));
+    lv_label_set_long_mode(s_warn_note, LV_LABEL_LONG_WRAP);
     swipe_back(s_scr, ui_settings_screen());
     show_mode();
+    show_warn();
 }
 
 void ui_charge_open(void)
 {
     show_mode();
+    show_warn();  // Developer mode may have changed
     refresh();
     go(s_scr, true);
 }

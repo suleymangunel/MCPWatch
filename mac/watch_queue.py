@@ -19,6 +19,7 @@ Endpoints (port 8765):
                  {"type":"notify","message",...} -> queued at once (shown when the watch looks)
   GET  /pending  watch (Bearer token): oldest waiting question, 204 if none
   POST /answer   watch (Bearer token): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true} | {"id", "shown": true}
+  POST /notice   watch (Bearer token): {"title", "text"} -> a macOS notification (e.g. low battery)
 """
 import json
 import os
@@ -122,6 +123,18 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, item)
 
     def do_POST(self):
+        if self.path == "/notice":
+            if not self.watch_ok():
+                return self.reply(401, {"error": "token"})
+            n = self.body()
+            title, text = str(n.get("title", "MCPWatch"))[:60], str(n.get("text", ""))[:300]
+            log("notice: %s" % text)
+            # built-in macOS notification; the texts go in as arguments, so no quoting issues
+            subprocess.Popen(["osascript", "-e", "on run argv", "-e",
+                              "display notification (item 2 of argv) with title (item 1 of argv)",
+                              "-e", "end run", title, text],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return self.reply(200, {"ok": True})
         if self.path == "/ask":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self.reply(403, {"error": "localhost only"})

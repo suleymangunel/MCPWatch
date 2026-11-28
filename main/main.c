@@ -13,6 +13,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "battery_warn.h"
 #include "ble.h"
 #include "power.h"
 #include "settings.h"
@@ -234,6 +235,11 @@ void app_main(void)
     xTaskCreate(boot_button_task, "bootbtn", 12288, NULL, 3, NULL);  // big: renders the screenshot (LVGL) and writes the SD
     while (true) {
         mcp_tick();  // MCP server follows its switch and Wi-Fi
+        static int64_t bat_t;  // low-battery warning: every 30 s (and right after start)
+        if (!bat_t || esp_timer_get_time() - bat_t > 30000000) {
+            bat_t = esp_timer_get_time();
+            battery_warn_tick();
+        }
         static int64_t mem_t;  // internal RAM (Wi-Fi + Bluetooth need it): debug log every 10 s
         if (esp_timer_get_time() - mem_t > 10000000) {
             mem_t = esp_timer_get_time();

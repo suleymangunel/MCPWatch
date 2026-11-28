@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 // Questions from Claude (MCP) on the watch screen. Called from the web server
 // task; they block until the user answers or the timeout passes. One at a time.
 typedef enum { UI_ASK_OK = 0, UI_ASK_TIMEOUT, UI_ASK_CANCELLED, UI_ASK_BUSY, UI_ASK_ERROR } ui_ask_result_t;
@@ -14,6 +15,8 @@ bool ui_ask_active(void);   // a question is on the screen: keep the watch awake
 // Notification: the message with an OK button for `seconds`; chime + vibration unless
 // quiet. Returns at once (nothing is waited for). A newer one replaces the older.
 bool ui_ask_notify(const char *message, int seconds, bool quiet);
+// The same card with the watch's own heading (no Claude logo), e.g. a battery warning.
+bool ui_ask_alert(const char *title, uint32_t color, const char *message, int seconds);
 // Closes the open question from outside (it returns UI_ASK_CANCELLED), e.g. when a
 // Claude Desktop permission prompt was answered on the computer.
 void ui_ask_dismiss(void);

@@ -161,6 +161,26 @@ static int http(const char *ip, const char *path, const char *post, char **body)
     return code;
 }
 
+// A notice for the Mac's screen (POST /notice on the queue server, shown as a macOS
+// notification). Needs Wi-Fi; finds the Mac like the queue checks do. Blocks up to a few s.
+bool queue_post_notice(const char *title, const char *text)
+{
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    if (st.state != WIFI_MGR_CONNECTED) return false;
+    char ip[16];
+    if (!resolve(ip, sizeof(ip), false)) return false;
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "title", title);
+    cJSON_AddStringToObject(o, "text", text);
+    char *s = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    int code = s ? http(ip, "/notice", s, NULL) : -1;
+    free(s);
+    ESP_LOGI(TAG, "notice to the Mac: HTTP %d", code);
+    return code == 200;
+}
+
 // true when the Mac has the answer; 3 tries (Wi-Fi is at full power while asking)
 static bool answer(const char *ip, cJSON *a)
 {
