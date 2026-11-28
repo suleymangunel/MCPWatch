@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-11-25 · Firmware version: `v1.00` (`main/version.h`)
+Last updated: 2026-11-28 · Firmware version: `v1.0.1` (`main/version.h`, `PROJECT_VER`)
 
 ## 1. Project goal
 
@@ -202,6 +202,10 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Hardware Buddy phase 3 (2026-11-28)** — face line `5:BT` (OFF / ON / PAIRING / DESKTOP / WORKING / APPROVE),
   the tower crackles while a desktop session works, MCP > Claude Desktop page (sessions, now, tokens today,
   recent lines, decisions, answer time).
+- **Browser install wiped the settings (2026-11-28)** — the first install page flashed one merged image
+  (`idf.py merge-bin`); merge_bin fills 0x9000-0xF000 (the NVS partition) with 0xFF, so Wi-Fi, the MCP token, the
+  Bluetooth bond and all settings were lost although "keep" was chosen. The manifest now lists three parts
+  (bootloader 0x0, partition table 0x8000, app 0x10000) and NVS is untouched; verified by reinstalling with "keep".
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.

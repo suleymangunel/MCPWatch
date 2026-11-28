@@ -28,3 +28,6 @@ __pycache__/
 
 # PlatformIO (if ever used)
 .pio/
+
+# the browser install page ships its firmware
+!docs/install/*.bin

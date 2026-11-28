@@ -19,7 +19,8 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 
 ## 1. Remove the barriers (so people actually try it)
 
-- ⬜ **1. One-click install**
+- 🟡 **1. One-click install** — *page ready 2026-11-28 (`docs/install/`, tested locally); goes live with GitHub Pages
+  once the repository is public*
   Ready `.bin` files in GitHub Releases and a browser flashing page (ESP Web Tools on GitHub Pages): no ESP-IDF
   needed. The step that would bring the most people in.
 

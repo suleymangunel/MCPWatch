@@ -29,6 +29,7 @@ silent, remote live microphone that plays on the Mac.
 - [Features](#features)
 - [Hardware](#hardware)
 - [Repository layout](#repository-layout)
+- [Install from the browser](#install-from-the-browser)
 - [Building and flashing](#building-and-flashing)
 - [First-time setup](#first-time-setup)
 - [MCP tools](#mcp-tools)
@@ -248,6 +249,18 @@ mcpwatch/
 ```
 
 ---
+
+## Install from the browser
+
+No ESP-IDF needed: open **[the install page](https://suleymangunel.github.io/MCPWatch/install/)** in Chrome or Edge on a
+computer, connect the watch with a USB-C data cable and press **Install** (ESP Web Tools over Web Serial). Choose
+**erase** for a first install and **keep** when updating: the page writes only the bootloader (0x0), the partition
+table (0x8000) and the app (0x10000), so the settings in NVS (0x9000: Wi-Fi, MCP token, Bluetooth bond, alarms) stay.
+The page and its files live in [`docs/install/`](docs/install/); to try it locally, run
+`python3 -m http.server 8000` in `docs/` and open `http://localhost:8000/install/` (Web Serial needs HTTPS or localhost).
+
+> Do not offer a single merged image (`idf.py merge-bin`) for updates: it fills the gap between the partition table and
+> the app with `0xFF`, which wipes the NVS partition even when "keep" is chosen.
 
 ## Building and flashing
 

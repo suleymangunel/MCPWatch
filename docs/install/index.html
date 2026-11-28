@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install MCPWatch</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.1.0/dist/web/install-button.js?module"></script>
+  <style>
+    :root { --bg: #07101c; --card: #0b1a2a; --line: #5e9fcc; --text: #dff2ff; --dim: #9fdcff; --accent: #d97757; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+           font-family: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif; line-height: 1.5; }
+    main { max-width: 680px; margin: 0 auto; padding: 40px 16px 60px; }
+    h1 { font-size: 30px; letter-spacing: 1px; margin: 0 0 4px; }
+    .sub { color: var(--dim); margin: 0 0 28px; }
+    .card { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 20px 22px; margin: 18px 0; }
+    ol { padding-left: 20px; margin: 8px 0; }
+    li { margin: 6px 0; }
+    code { background: #0e2236; padding: 1px 6px; border-radius: 6px; }
+    a { color: var(--dim); }
+    .install { text-align: center; margin: 26px 0 8px; }
+    esp-web-install-button button[slot="activate"] { background: var(--accent); color: #fff; border: 0; border-radius: 28px;
+           font-size: 19px; padding: 14px 34px; cursor: pointer; }
+    .note { color: #7fb8de; font-size: 14px; }
+    .warn { border-color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>MCPWatch</h1>
+  <p class="sub">Firmware 1.0.1 for the Waveshare ESP32-S3-Touch-AMOLED-2.06 — install it from the browser, no tools needed.</p>
+
+  <div class="card">
+    <ol>
+      <li>Use <b>Chrome</b> or <b>Edge</b> on a computer (the browser talks to the watch over USB with Web Serial).</li>
+      <li>Connect the watch with a USB-C data cable.</li>
+      <li>Press <b>Install</b>, pick the watch's port (<code>USB JTAG/serial debug unit</code>), confirm.</li>
+      <li>Wait about a minute until the watch restarts.</li>
+    </ol>
+    <div class="install">
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">Install MCPWatch 1.0.1</button>
+        <span slot="unsupported">This browser cannot flash: use Chrome or Edge on a computer.</span>
+        <span slot="not-allowed">Open this page over HTTPS (or localhost) to flash.</span>
+      </esp-web-install-button>
+    </div>
+    <p class="note">The installer asks whether to erase the device. <b>Erase</b> for a first install;
+      <b>keep</b> it when updating, so Wi-Fi, the MCP token, alarms and settings stay on the watch.</p>
+  </div>
+
+  <div class="card warn">
+    <b>If the port does not show up:</b> hold the <b>BOOT</b> button while plugging in the cable, then try again.
+    A watch in deep sleep has no USB port until it wakes.
+  </div>
+
+  <div class="card">
+    <b>After installing:</b> on the watch, <b>Settings → Wi-Fi</b>, then <b>MCP → Server</b> on;
+    <b>MCP → Connection</b> shows the command for Claude Code. Full guide:
+    <a href="https://github.com/suleymangunel/MCPWatch#first-time-setup">README, first-time setup</a>.
+  </div>
+
+  <p class="note">MCPWatch is not affiliated with Anthropic or Waveshare. MIT licence.
+    Source: <a href="https://github.com/suleymangunel/MCPWatch">github.com/suleymangunel/MCPWatch</a>.</p>
+</main>
+</body>
+</html>
