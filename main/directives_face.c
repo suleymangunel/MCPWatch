@@ -5,6 +5,7 @@
 // A tap goes to the desktop (handled by the face screen).
 #include "esp_attr.h"
 #include "directives_face.h"
+#include "ui.h"
 #include "glass_theme.h"
 
 #include <stdio.h>
@@ -201,6 +202,7 @@ static void place_cursor(int i, int n)
 static void tick(lv_timer_t *t)
 {
     if (!s_typing) {
+        if (ui_screen_is_off()) return;  // dark screen: nothing to show (refreshed again when it lights up)
         bool blink_off = (lv_tick_get() / 500) % 2;
         make_lines(blink_off);
         for (int i = 1; i < N_LINES; i++) set_val(i, s_vtext[i]);

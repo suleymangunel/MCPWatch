@@ -129,6 +129,9 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   After three failed tries the watch scans once and joins the strongest saved network with Auto-join on (a network
   chosen by hand is not switched away from). Measured: hotspot off → back on the home network in ~20 s; internal
   RAM −0.5 KB, NVS +3 entries per network, firmware +5 KB.
+- **Animations** (Settings, 2026-11-29): Full (20 frames/s, idle life), Reduced (10 frames/s, only the states:
+  lightning, red pulse, sparks, rings), Off (2 updates/s, nothing moves; the dome's colour shows the state). NVS
+  `anim`. The face no longer refreshes while the screen is dark (it did 4x/s with Bluetooth keeping the watch awake).
 - **Charge** (Settings): Normal (100 %), Limit (stops at 4.0 V, ~80 %, for battery life), Off (runs from USB);
   stored in NVS and applied at boot; battery percentage computed from the voltage.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.

@@ -169,7 +169,8 @@ The seven building blocks of the system:
 - **Files** — SD card and flash browser with BMP preview, and a PIN-protected web file server.
 - **Walkie** — the watch microphone in a browser or on the Mac.
 - **Level** — two-axis spirit level with calibration.
-- **Settings** — brightness, wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
+- **Settings** — brightness, **Animations** (Full / Reduced: only the states, 10 frames/s / Off: nothing moves,
+  the dome's colour shows the state), wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
   system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
 - **Saved Wi-Fi networks** — every network the watch joined is remembered (up to 10, with its password), so going
   back to one asks for nothing. **Settings → Wi-Fi → Connect…** shows each network's security (Open, WPA2,

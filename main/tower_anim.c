@@ -59,6 +59,9 @@ static lv_obj_t *s_dome, *s_bolt, *s_bolt_glow, *s_spark[N_SPARK], *s_ring[N_RIN
 static lv_point_precise_t s_dome_pts[N_DOME + 1], s_bolt_pts[N_BOLT], s_spark_pts[N_SPARK][3];
 static uint32_t s_t;              // ms
 static int s_seq;                 // running sequence: 0 none, 1 message in, 2 reply sent
+static tower_anim_mode_t s_mode, s_mode_drawn;
+static lv_timer_t *s_timer;
+static uint32_t s_dt = TICK_MS;   // ms per tick in the current mode
 static uint32_t s_seq_t;          // ms since the sequence started
 static bool s_prev_in, s_prev_replied;
 // idle life: a beacon ring every 15 s (two on the hour), static sparks now and
@@ -338,17 +341,29 @@ static void tick(lv_timer_t *tm)
     bool vis = s_visible ? s_visible() : true;
     show_all(vis);
     if (!vis) return;
-    s_t += TICK_MS;
-    stars(evening());                                 // evening sky, in every state
+    if (s_mode != s_mode_drawn) {                     // Settings > Animations changed: start clean
+        s_mode_drawn = s_mode;
+        clear_moving();
+        sparks(0, 0, 0);
+        scan_band(false);
+        stars(false);
+        hide(s_flash);
+        s_seq = 0;
+        s_beacon_t = s_charge_t = s_flash_t = -1;
+    }
+    s_t += s_dt;
+    if (s_mode == TOWER_ANIM_FULL) stars(evening());  // evening sky, in every state
 
     bool in = queue_incoming() || ui_ask_active() || buddy_prompt_waiting() || cli_waiting();  // something waits for you
     bool replied = queue_replied();
-    if (in && !s_prev_in) { s_seq = 1; s_seq_t = 0; }
-    if (replied && !s_prev_replied) { s_seq = 2; s_seq_t = 0; }
+    if (s_mode != TOWER_ANIM_OFF) {                   // OFF: no lightning / climbing charge
+        if (in && !s_prev_in) { s_seq = 1; s_seq_t = 0; }
+        if (replied && !s_prev_replied) { s_seq = 2; s_seq_t = 0; }
+    }
     s_prev_in = in; s_prev_replied = replied;
 
     if (s_seq) {
-        s_seq_t += TICK_MS;
+        s_seq_t += s_dt;
         if (s_seq == 1) seq_message_in(s_seq_t);
         else seq_reply(s_seq_t);
         return;
@@ -369,6 +384,12 @@ static void tick(lv_timer_t *tm)
         s_beacon_t = s_charge_t = -1;
         scan_band(false);
     }
+    if (s_mode == TOWER_ANIM_OFF) {                   // nothing moves: the dome's colour tells the state
+        dome(ui_walkie_active() ? 0.55f : in ? 0.9f : working ? 0.55f : no_link ? 0.12f : 0.35f,
+             in ? C_RED : C_LINE);
+        hide(s_flash);
+        return;
+    }
     if (ui_walkie_active()) {                         // LIVE LISTEN: rings stream out
         dome(0.55f, C_LINE);
         for (int k = 0; k < N_RING; k++) {
@@ -385,6 +406,9 @@ static void tick(lv_timer_t *tm)
     } else if (no_link) {
         dome(0.12f, C_LINE);                          // NO LINK: dark, now and then a weak spark
         sparks((s_t / TICK_MS) % 18 < 2 ? 1 : 0, 5, 0.5f);
+    } else if (s_mode == TOWER_ANIM_REDUCED) {        // IDLE, reduced: a still glow
+        dome(0.35f, C_LINE);
+        sparks(0, 0, 0);
     } else {                                          // IDLE: a soft glow and some life
         idle();
         return;
@@ -467,5 +491,14 @@ void tower_anim_init(lv_obj_t *layer, bool (*visible)(void))
         s_scan[i] = b; s_scan_img[i] = im;
     }
     s_next_spark = 3000; s_next_charge = 8000; s_next_flash = 15000;
-    lv_timer_create(tick, TICK_MS, NULL);
+    s_timer = lv_timer_create(tick, TICK_MS, NULL);
+    tower_anim_set_mode((tower_anim_mode_t)settings_get_i32("anim", TOWER_ANIM_FULL));
+}
+
+void tower_anim_set_mode(tower_anim_mode_t m)
+{
+    if (m > TOWER_ANIM_OFF) m = TOWER_ANIM_FULL;
+    s_mode = m;
+    s_dt = m == TOWER_ANIM_FULL ? TICK_MS : m == TOWER_ANIM_REDUCED ? 2 * TICK_MS : 10 * TICK_MS;
+    if (s_timer) lv_timer_set_period(s_timer, s_dt);
 }

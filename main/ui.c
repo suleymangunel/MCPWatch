@@ -584,6 +584,13 @@ static void on_wake_src(lv_event_t *e)
     else lv_obj_add_state(s_dd_wake, LV_STATE_DISABLED);
 }
 
+static void on_anim_dd(lv_event_t *e)
+{
+    int m = (int)lv_dropdown_get_selected(lv_event_get_target_obj(e));
+    settings_set_i32("anim", m);
+    tower_anim_set_mode((tower_anim_mode_t)m);
+}
+
 static void on_open_wifi_list(lv_event_t *e)
 {
     (void)e;
@@ -655,6 +662,15 @@ static void build_settings(void)
     lv_slider_set_value(s_slider, settings_get_brightness(), LV_ANIM_OFF);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_RELEASED, NULL);
+
+    // Animations: the tower on the face / desktop (battery: Reduced and Off draw less)
+    r = row(col, LV_SYMBOL_IMAGE "  Animations");
+    lv_obj_t *dd_anim = dropdown(r, "Full\nReduced\nOff", 200);
+    lv_dropdown_set_selected(dd_anim, settings_get_i32("anim", TOWER_ANIM_FULL));
+    lv_obj_add_event_cb(dd_anim, on_anim_dd, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_t *an = small_label(r);
+    lv_label_set_text(an, "Reduced: only the states (message, waiting, working). Off: nothing moves, "
+                          "the dome's colour shows the state.");
 
     // Bluetooth
     r = row(col, LV_SYMBOL_BLUETOOTH "  Bluetooth");
