@@ -610,8 +610,11 @@ watch or downloaded with the web file manager.
 - **Velocity** in the window is the median time (seconds) from a prompt on the watch to your answer, over the last
   16 answers. The display name, the Approved / Denied counts and these times are kept in NVS across restarts.
 - Notifications are sent in pieces of at most 180 bytes: macOS drops longer ones even with a larger MTU.
-- Bluetooth uses only a few milliamps, but while it is on the watch does not deep-sleep (the screen goes dark), so
-  that the desktop can reach it.
+- Bluetooth uses only a few milliamps. While Claude Desktop is linked the watch does not deep-sleep (the screen goes
+  dark), so that the desktop can reach it. **Settings → Bluetooth → Sleep without Claude Desktop** (1 / 2 / 5 / 10
+  min, default 2, or Never): with no link for that long the watch may deep-sleep; Claude Desktop reconnects after the
+  next wake-up (~7-15 s). Measured: Desktop quit -> deep sleep about 1.5-2 min later with 1 min set (30 s to notice
+  the link is gone, the minute, the screen timeout).
 - **Wi-Fi and Bluetooth together** need internal RAM: with the default Wi-Fi buffers only ~8 KB was left and Wi-Fi
   could not even send a frame (`wifi:m f ...`, beacon timeouts). The static Wi-Fi buffers are 10 RX / 8 TX instead
   of 16 / 16 (`sdkconfig.defaults`), leaving ~30 KB free with both running. Bluetooth starts only after Wi-Fi has

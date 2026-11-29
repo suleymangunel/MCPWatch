@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "battery_warn.h"
 #include "ble.h"
+#include "buddy.h"
 #include "power.h"
 #include "settings.h"
 #include "storage.h"
@@ -99,6 +100,22 @@ static bool event_soon(void)
 {
     int64_t in = ui_time_next_event_in();
     return in >= 0 && in <= EVENT_STAY_AWAKE_S;
+}
+
+// Bluetooth on kept the watch awake for good (screen dark) so that Claude Desktop could
+// reach it. Settings > Bluetooth > "Sleep without Desktop": after that many minutes with no
+// Claude Desktop link (no Bluetooth connection, no Hardware Buddy heartbeat) the watch may
+// deep-sleep; 0 = never (always awake while Bluetooth is on). The time counts from the
+// last link, or from the start of this wake-up.
+static bool ble_keeps_awake(void)
+{
+    if (!ble_is_enabled()) return false;
+    static int64_t s_last_link;
+    int64_t now = esp_timer_get_time();
+    if (!s_last_link || ble_connected() || buddy_linked()) s_last_link = now;
+    int min = settings_get_i32("bt_idle", 2);
+    if (min <= 0) return true;
+    return now - s_last_link < (int64_t)min * 60 * 1000000;
 }
 
 static void before_sleep(void *ctx)
@@ -303,7 +320,7 @@ void app_main(void)
                 lv_display_trigger_activity(NULL);
             } else if (lv_display_get_inactive_time(NULL) > settings_get_sleep_s() * 1000u) {
                 if (ui_files_keep_awake() || ui_walkie_active() || event_soon() || mcp_keep_awake() ||
-                    file_server_running() || ble_is_enabled()) {  // web server users (Files, Walkie, MCP) and
+                    file_server_running() || ble_keeps_awake()) {  // web server users (Files, Walkie, MCP) and
                                                                     // Bluetooth (Claude Desktop): no deep sleep
                     ui_screen_off();  // web server / long job keeps running, only the screen goes dark
                 } else {
@@ -314,7 +331,7 @@ void app_main(void)
         }
         if (sleep_now) {
             if (event_soon() || mcp_keep_awake() || (queue_busy() && !silent) || file_server_running() ||
-                ble_is_enabled()) {
+                ble_keeps_awake()) {
                 bsp_display_lock(0);
                 ui_screen_off();  // alarm under a minute away, or MCP on: stay awake, screen dark
                 bsp_display_unlock();

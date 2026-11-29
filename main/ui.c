@@ -585,6 +585,13 @@ static void on_wake_src(lv_event_t *e)
     else lv_obj_add_state(s_dd_wake, LV_STATE_DISABLED);
 }
 
+static void on_bt_idle_dd(lv_event_t *e)
+{
+    static const int8_t BT_IDLE[] = {1, 2, 5, 10, 0};
+    uint32_t i = lv_dropdown_get_selected(lv_event_get_target_obj(e));
+    if (i < 5) settings_set_i32("bt_idle", BT_IDLE[i]);
+}
+
 static void on_anim_dd(lv_event_t *e)
 {
     int m = (int)lv_dropdown_get_selected(lv_event_get_target_obj(e));
@@ -678,6 +685,19 @@ static void build_settings(void)
     s_sw_bt = lv_switch_create(r);
     if (settings_get_bt()) lv_obj_add_state(s_sw_bt, LV_STATE_CHECKED);
     lv_obj_add_event_cb(s_sw_bt, on_bt_switch, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_t *bt_l = small_label(r);
+    lv_label_set_text(bt_l, "Sleep without Claude Desktop");
+    lv_obj_t *dd_bt = dropdown(r, "1 min\n2 min\n5 min\n10 min\nNever", 160);
+    {
+        static const int8_t BT_IDLE[] = {1, 2, 5, 10, 0};
+        int cur_bt = settings_get_i32("bt_idle", 2);
+        for (int i = 0; i < 5; i++)
+            if (BT_IDLE[i] == cur_bt) lv_dropdown_set_selected(dd_bt, i);
+    }
+    lv_obj_add_event_cb(dd_bt, on_bt_idle_dd, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_t *bn = small_label(r);
+    lv_label_set_text(bn, "With no Claude Desktop link for this long the watch may deep-sleep (Desktop reconnects "
+                          "after the next wake-up). Never: always awake while Bluetooth is on.");
 
     // Sleep timer
     r = row(col, LV_SYMBOL_POWER "  Sleep timer");
