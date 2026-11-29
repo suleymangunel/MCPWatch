@@ -36,13 +36,20 @@ int battery_warn_level(void) { return s_magic == 0x5A17 ? s_warned : 100; }
 
 void battery_warn_tick(void)
 {
-    if (s_magic != 0x5A17) {
+    // Strict rule (2026-11-29): a warning only when the number on the face reaches a level
+    // (80, 70, ..., 10) while on battery - never at an in-between number. After USB is
+    // unplugged and after a wake-up from deep sleep, the levels above the current number
+    // count as passed (no "catch-up" warning such as "21 %"). Only a cold start (power
+    // came back after an empty battery) warns at once when below the threshold.
+    static bool s_cold, s_first = true, s_was_usb;
+    if (s_magic != 0x5A17) {  // RTC memory lost: a real power-up, not a wake-up or a reset
         s_magic = 0x5A17;
         s_warned = 100;
+        s_cold = true;
     }
-    // The number on the watch face decides (power_status_t.percent): it is already
-    // smoothed (held 30 s after a USB change, then 1 point per 30 s, never up on battery),
-    // so the warning shows the same number as the face, like a phone. Checked every 5 s.
+    // The number on the watch face decides (power_status_t.percent): smoothed (held 30 s
+    // after a USB change, then 1 point per 30 s, never up on battery), so it passes every
+    // number and the warning shows the same number as the face. Checked every 5 s.
     static int64_t s_next;
     int64_t now = esp_timer_get_time();
     if (now < s_next) return;
@@ -51,14 +58,22 @@ void battery_warn_tick(void)
     power_status_t p = {0};
     if (power_read(&p) != ESP_OK || !p.battery_present || p.percent < 0) return;
     int warn_1 = battery_warn_threshold();
-    if (p.usb_present || p.percent >= warn_1 + 5) {  // +5: no re-arming while it hovers at a threshold
+    if (p.usb_present) {
         s_warned = 100;
+        s_was_usb = true;
         return;
     }
-    // On reaching the threshold and every 10 % below it: 80 -> 80, 70, ..., 10. The level
-    // reached: 80 % -> 80, 75 % -> 80 (it was passed during deep sleep), 70 % -> 70.
+    if (p.percent >= warn_1 + 5) s_warned = 100;  // charged well above: start over (+5: no re-arming at a threshold)
+    if (s_was_usb || (s_first && !s_cold)) {
+        // just unplugged, or the first look after a wake-up: the levels above the number
+        // now were passed without us (on USB / asleep) - 75 % -> 80 counts as done, 70 next
+        int above = (p.percent / 10 + 1) * 10;
+        if (above < s_warned) s_warned = above;
+    }
+    s_was_usb = false;
+    s_first = false;
     if (p.percent > warn_1) return;
-    int th = (p.percent + 9) / 10 * 10;
+    int th = (p.percent + 9) / 10 * 10;  // the level reached: 70 % -> 70 (also 75 % after a cold start -> 80)
     if (th > warn_1) th = warn_1;
     if (th < WARN_2) th = WARN_2;
     if (th >= s_warned) return;  // this level has been warned already

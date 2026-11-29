@@ -195,7 +195,10 @@ The seven building blocks of the system:
 
 **Low-battery warning**
 - When the battery shown on the watch reaches **20 %**, the watch shows a "Battery" card with a sound and vibration
-  (60 s), and again at **10 %**. The warning uses the same number as the watch face, like a phone.
+  (60 s), and again at **10 %**. The warning uses the same number as the watch face, like a phone, and only ever at a
+  level number: unplugged at 21 % it stays quiet and warns at 20 %; a level passed in deep sleep is not caught up
+  (asleep at 82 %, awake at 75 % → the next warning at 70 %). Only a cold start below the threshold (power back after
+  an empty battery) warns at once.
 - With **Developer mode** on, **Settings → Charge → Warn below** picks the first threshold, 10–90 % in steps of 10;
   the watch then warns at that level and at every further 10 % step (80 % → 80, 70, 60 … 10). With Developer mode
   off the setting is fixed at 20 % and greyed out.
@@ -204,7 +207,7 @@ The seven building blocks of the system:
 - Plugging in USB, or the battery climbing 5 % above the threshold, starts the warnings again. Claude can read the
   same state with the `battery` tool (`warned_below`).
 - In deep sleep nothing is measured (the processor is off, and the PMIC's interrupt line is not wired to the ESP32
-  on this board): a level passed during sleep is warned right after the next wake-up.
+  on this board).
 
 **The battery number**
 - It comes from the battery voltage (the PMIC's own gauge jumps to 100 % when the charger stops at the Limit). The

@@ -243,6 +243,9 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   from NVS 4x/s); load compensation +60 mV with the screen on, +30 mV dark (was +37 mV fading below 50 %); the shown
   number is held 30 s after a USB change, then moves 1 point per 30 s and never up on battery; the warning uses that
   same number (checked every 5 s) "on reaching" each level, like a phone. `battery` reports `percent_now` too.
+  Then a strict rule: unplugged at 21 % the watch warned "21 %" at once (USB had reset the levels, so it caught up
+  on the 30 % level). Now the levels above the number count as passed after an unplug and after a wake-up; a
+  warning comes only at a level number. Exception: a cold start below the threshold warns once.
   Researched: the AXP2101 IRQ pin goes only to a 10 kΩ pull-up (net `EXIO5`), not to the ESP32, so the PMIC cannot
   wake the watch from deep sleep; a ULP poll over I2C would be the way.
 - **Level bubble went to the low side (2026-11-29)** — a minus sign added on 2026-11-19 compensated an axis map
