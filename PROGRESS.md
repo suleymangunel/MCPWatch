@@ -231,6 +231,11 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   (`idf.py merge-bin`); merge_bin fills 0x9000-0xF000 (the NVS partition) with 0xFF, so Wi-Fi, the MCP token, the
   Bluetooth bond and all settings were lost although "keep" was chosen. The manifest now lists three parts
   (bootloader 0x0, partition table 0x8000, app 0x10000) and NVS is untouched; verified by reinstalling with "keep".
+- **Level bubble went to the low side (2026-11-29)** — a minus sign added on 2026-11-19 compensated an axis map
+  that had been learned with the wrong left/right sign. The browser install of 2026-11-28 reset NVS, the level fell
+  back to the default map (which is right: the `motion` tool reads the same map and was checked by hand), and the
+  old minus now sent the bubble to the low side, in both the flat and the edge mode. Both minus signs removed
+  (`main/ui_level.c`); the calibration offsets were reset by the same NVS wipe (run Calibrate once).
 - **`5:BT` fell back to ON during a folder push (2026-11-29)** — the watch counts the Claude Desktop link as alive
   while a heartbeat snapshot came in the last 30 s (`buddy_linked()`). Claude Desktop sends no heartbeat while it
   pushes a folder, so after 30 s of transfer the face showed `ON` instead of `DESKTOP` (and the link looked gone),

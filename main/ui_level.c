@@ -203,26 +203,29 @@ static void update(lv_timer_t *t)
     if (s_last.mode == LEVEL_SURFACE) {
         lv_obj_remove_flag(s_dial, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_vial, LV_OBJ_FLAG_HIDDEN);
-        // left/right was reversed on the watch (user, 2026-11-19): the bubble goes to the high side
-        float dx = -s_last.tilt_right * PX_PER_DEG, dy = -s_last.tilt_up * PX_PER_DEG;  // screen y grows down
+        // the bubble goes to the HIGH side: tilt_right > 0 = right edge raised -> bubble right.
+        // (A minus sign here, added 2026-11-19, compensated an axis map learned with the
+        // wrong sign; after the NVS reset of 2026-11-28 the map is right - the motion
+        // tool checks it - and the minus sent the bubble to the low side.)
+        float dx = s_last.tilt_right * PX_PER_DEG, dy = -s_last.tilt_up * PX_PER_DEG;  // screen y grows down
         float r = sqrtf(dx * dx + dy * dy), lim = DIAL / 2 - BUBBLE / 2 - 4;
         if (r > lim) { dx *= lim / r; dy *= lim / r; }
         lv_obj_align(s_bubble, LV_ALIGN_CENTER, (int)dx, (int)dy);
         lv_obj_set_style_border_color(s_bubble, ok ? lv_color_hex(LV_OK_BRIGHT) : lv_color_hex(LV_BUB_RIM), 0);
         if (!setup) {
             lv_label_set_text_fmt(s_deg, "%.1f\xC2\xB0", (double)s_last.total);
-            // X: + = right side high (tilt_right is reversed on this watch, like the bubble);
+            // X: + = right side high;
             // second line: the sensor's own axes in g (lightly smoothed), before any mapping
             lv_label_set_text_fmt(s_sub, "X %+.1f\xC2\xB0    Y %+.1f\xC2\xB0\nSENSOR x%+.2f y%+.2f z%+.2f g",
-                                  (double)-s_last.tilt_right, (double)s_last.tilt_up, (double)s_g.x, (double)s_g.y,
+                                  (double)s_last.tilt_right, (double)s_last.tilt_up, (double)s_g.x, (double)s_g.y,
                                   (double)s_g.z);
         }
     } else {
         lv_obj_add_flag(s_dial, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(s_vial, LV_OBJ_FLAG_HIDDEN);
-        // the bubble goes to the HIGH side: turning the watch clockwise (edge > 0)
-        // lowers its right end, so the bubble moves left
-        float dx = -s_last.edge * PX_PER_DEG * 1.6f, lim = 118;  // stays inside the tube
+        // the bubble goes to the HIGH side: edge > 0 = the right end is higher (atan2(right, up)),
+        // so the bubble moves right (the old minus belonged to the wrong-sign axis map, see above)
+        float dx = s_last.edge * PX_PER_DEG * 1.6f, lim = 118;  // stays inside the tube
         if (dx > lim) dx = lim;
         if (dx < -lim) dx = -lim;
         lv_obj_align(s_vbubble, LV_ALIGN_CENTER, (int)dx, 0);
