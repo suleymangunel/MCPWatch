@@ -105,3 +105,6 @@ CONFIG_BT_CTRL_LPCLK_SEL_MAIN_XTAL=y
 CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP=y
 # no automatic light sleep while a USB host is connected (flashing / serial keep working)
 CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
+# PM_SLP_DISABLE_GPIO stays on (forced by ESP_SLEEP_GPIO_RESET_WORKAROUND). Automatic light sleep
+# broke the deep-sleep wake (BOOT needed several presses, movement never woke): main.c's
+# before_sleep() switches light sleep off and clears the wake sources before deep sleep.

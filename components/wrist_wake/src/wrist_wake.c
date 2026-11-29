@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "driver/gpio.h"
 #include "driver/rtc_io.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_attr.h"
@@ -71,6 +72,16 @@ void wrist_wake_set_sources(bool button, bool motion)
 static void arm_and_sleep(void) __attribute__((noreturn));
 static void arm_and_sleep(void)
 {
+    // With automatic light sleep the GPIOs get a "sleep" configuration (inputs and pulls
+    // off, CONFIG_PM_SLP_DISABLE_GPIO). An explicit sleep set-up for the wake pins is kept
+    // as a safeguard; on its own it did NOT fix the deep-sleep wake (2026-11-29) - the fix
+    // is in the application's before_sleep hook (light sleep off, wake sources cleared).
+    gpio_sleep_set_direction(s_cfg.imu_int_gpio, GPIO_MODE_INPUT);
+    gpio_sleep_set_pull_mode(s_cfg.imu_int_gpio, GPIO_FLOATING);  // the QMI8658 drives INT1
+    if (s_cfg.button_gpio != GPIO_NUM_NC) {
+        gpio_sleep_set_direction(s_cfg.button_gpio, GPIO_MODE_INPUT);
+        gpio_sleep_set_pull_mode(s_cfg.button_gpio, GPIO_PULLUP_ONLY);
+    }
     if (s_imu_ok && !s_src_motion) {
         wrist_imu_reset();  // motion wake off: sensor powered down while sleeping
     } else if (s_imu_ok) {

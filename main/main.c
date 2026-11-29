@@ -10,6 +10,7 @@
 #include "display.h"
 #include "esp_log.h"
 #include "esp_pm.h"
+#include "esp_sleep.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -108,6 +109,13 @@ static void before_sleep(void *ctx)
         display_sleep();
         s_display_on = false;
     }
+    // Automatic light sleep leaves its own wake-up / pad set-up behind, and with it the
+    // BOOT button needed several presses and movement never woke the watch from deep sleep
+    // (2026-11-29). Switch light sleep off and clear every wake source; wrist_wake then
+    // arms only the ones deep sleep needs (button, motion, timer).
+    esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 240, .light_sleep_enable = false};
+    esp_pm_configure(&pm);
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
 }
 
 // Called from the LVGL task (display lock held): only set a flag, the main
@@ -163,7 +171,11 @@ void app_main(void)
     // between events. The UI holds a CPU_FREQ_MAX lock while the screen is lit
     // (ui_screen_on/off), so drawing stays fast; drivers (SPI, I2S, SD, Wi-Fi, BLE)
     // take their own locks.
+#ifdef CONFIG_FREERTOS_USE_TICKLESS_IDLE
     esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 80, .light_sleep_enable = true};
+#else  // without tickless idle (CONFIG_FREERTOS_USE_TICKLESS_IDLE off): frequency scaling only
+    esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 80, .light_sleep_enable = false};
+#endif
     esp_err_t pe = esp_pm_configure(&pm);
     if (pe != ESP_OK) ESP_LOGW(TAG, "power management: %s", esp_err_to_name(pe));
     settings_load();

@@ -249,6 +249,14 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   warning comes only at a level number. Exception: a cold start below the threshold warns once.
   Researched: the AXP2101 IRQ pin goes only to a 10 kΩ pull-up (net `EXIO5`), not to the ESP32, so the PMIC cannot
   wake the watch from deep sleep; a ULP poll over I2C would be the way.
+- **Deep-sleep wake broken by automatic light sleep (2026-11-29)** — after power management came in, BOOT needed
+  several presses to wake the watch from deep sleep and movement never woke it. Bisected: the firmware before power
+  management woke at once; with frequency scaling but no light sleep (tickless idle off) it woke at once too; so the
+  automatic light sleep left its wake-up / pad set-up behind (`CONFIG_PM_SLP_DISABLE_GPIO` is forced on by the S3
+  GPIO-reset workaround). `gpio_sleep_sel_dis()` and an explicit sleep set-up for GPIO0 / GPIO21 did not help on
+  their own. Fix: `before_sleep()` in `main.c` switches light sleep off (`esp_pm_configure`, 240 MHz) and clears all
+  wake sources (`esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL)`); `wrist_wake` then arms only button,
+  motion and timer. One short press and a shake wake the watch again.
 - **Level bubble went to the low side (2026-11-29)** — a minus sign added on 2026-11-19 compensated an axis map
   that had been learned with the wrong left/right sign. The browser install of 2026-11-28 reset NVS, the level fell
   back to the default map (which is right: the `motion` tool reads the same map and was checked by hand), and the
