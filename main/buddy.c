@@ -4,6 +4,7 @@
 //  - ask: shows a pending permission prompt on the question screen (Allow / Deny)
 //         and sends the decision; closes the question when the prompt goes away
 //         (answered on the computer, or the link dropped)
+#include "esp_attr.h"
 #include "buddy.h"
 
 #include <stdio.h>
@@ -53,7 +54,7 @@ static volatile int s_running, s_waiting, s_total;
 static volatile int64_t s_last_snap_us;  // 0 = none since the link came up
 static double s_tokens_today;
 static char s_msg[120];
-static char s_entries[BUDDY_ENTRIES][120];
+static EXT_RAM_BSS_ATTR char s_entries[BUDDY_ENTRIES][120];
 static int s_n_entries;
 static uint32_t s_appr, s_deny;      // decisions sent from the watch (status "stats")
 static char s_name[32], s_owner[32]; // set by the desktop ("name" / "owner")

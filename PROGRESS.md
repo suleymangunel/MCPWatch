@@ -167,6 +167,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Task stacks sized from measured high-water marks, not moved to PSRAM | Every task that reads a setting touches flash (NVS), and a PSRAM stack must not run while the flash cache is off; smaller internal stacks are safe |
 | Display buffer stays at 50 lines | 20 lines freed ~64 KB but animations were visibly slower and the screen tore (2026-11-28, reverted) |
 | `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512 (2026-11-29) | Allocations above 512 bytes go to PSRAM; +~4 KB internal (less than expected: Wi-Fi, lwIP and NimBLE already prefer PSRAM) |
+| Our static buffers in PSRAM (`EXT_RAM_BSS_ATTR`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, 2026-11-29) | ~20 KB of sound, text, Wi-Fi scan and log buffers; none goes to DMA directly or is touched by an interrupt. The option also moves Espressif's Wi-Fi / lwIP static data (~14 KB, supported by IDF). Kept internal: the tower's line points (read every frame) and the reminders (written to flash) |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
@@ -244,7 +245,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   DMA memory for good made the format hang every time and was reverted.
 - **Internal RAM (2026-11-28/29)** — task stacks from measured high-water marks (LVGL draw threads 8 → 4.5 KB ×2,
   bootbtn 12 → 7, queue 6 → 4.5, buddy_rx 6 → 4, buddy_ask 4 → 3, web server 8 → 7.5 KB; 6 KB was too little for the
-  MCP screenshot: 436 bytes left) and `ALWAYSINTERNAL` 512: idle free internal RAM ~10 KB → ~43 KB, DMA ~3 → ~35 KB.
+  MCP screenshot: 436 bytes left), `ALWAYSINTERNAL` 512 (~43 KB) and our static buffers in PSRAM: idle free
+  internal RAM ~10 KB → **~79 KB**, DMA ~3 → ~71 KB; MCP response times unchanged (~80 ms, screenshot ~0.9 s).
   `watch://status` reports `memory` and `last_reset`.
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
@@ -263,8 +265,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **The watch IP can change via DHCP** (last: 192.168.1.50); the Claude Code configuration uses a fixed IP.
 - Battery capacity and consumption not measured (a Bluetooth folder push with Wi-Fi on and the screen awake: ~45–50 %
   per hour).
-- **Internal RAM is the tight resource**: ~43 KB free at idle; an SD format takes ~9 KB of DMA memory for ~10 s,
-  during which a sound is skipped. Open: our static buffers to PSRAM (RAM plan step 4).
+- **Internal RAM**: ~79 KB free at idle (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines);
+  fewer lines would free more but slows the animations.
 - The double-shake gesture is experimental (needs the FIFO + gyroscope).
 
 ## 8. Renamed names (2026-11-25)

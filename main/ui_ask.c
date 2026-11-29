@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "ui_ask.h"
 
 #include <string.h>
@@ -20,7 +21,7 @@ static lv_font_t *s_f16, *s_f20, *s_f22, *s_f26, *s_f34;
 static SemaphoreHandle_t s_busy, s_done;
 static volatile bool s_active;
 static volatile int s_choice;          // button index, -2 = cancelled
-static char s_text[512];
+static EXT_RAM_BSS_ATTR char s_text[512];
 static lv_obj_t *s_ov, *s_ta;
 
 

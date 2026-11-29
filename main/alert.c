@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "alert.h"
 
 #include <math.h>
@@ -61,7 +62,7 @@ static void beep(int ms)
         vTaskDelay(pdMS_TO_TICKS(ms));
         return;
     }
-    static int16_t buf[AUDIO_RATE / 50 * 2];  // 20 ms stereo
+    static EXT_RAM_BSS_ATTR int16_t buf[AUDIO_RATE / 50 * 2];  // 20 ms stereo (PSRAM: the codec copies it)
     static uint32_t phase;
     int frames = ms / 20;
     for (int f = 0; f < frames && (s_run || s_tone); f++) {
@@ -79,7 +80,7 @@ static void silence(int ms)
         vTaskDelay(pdMS_TO_TICKS(ms));
         return;
     }
-    static int16_t z[AUDIO_RATE / 50 * 2];
+    static EXT_RAM_BSS_ATTR int16_t z[AUDIO_RATE / 50 * 2];
     for (int f = 0; f < ms / 20 && (s_run || s_tone); f++) esp_codec_dev_write(s_spk, z, sizeof(z));
 }
 
@@ -161,7 +162,7 @@ static bool sys_open(TickType_t wait)
     if (!s_sys_mtx) s_sys_mtx = xSemaphoreCreateMutex();
     if (xSemaphoreTake(s_sys_mtx, wait) != pdTRUE) return false;
     if (!spk_open(pct)) goto fail;
-    static int16_t z[AUDIO_RATE / 50 * 2];  // the amplifier needs a moment after opening
+    static EXT_RAM_BSS_ATTR int16_t z[AUDIO_RATE / 50 * 2];  // the amplifier needs a moment after opening
     for (int i = 0; i < 6; i++) esp_codec_dev_write(s_spk, z, sizeof(z));
     return true;
 fail:
@@ -171,7 +172,7 @@ fail:
 
 static void sys_close(void)
 {
-    static int16_t z[AUDIO_RATE / 50 * 2];
+    static EXT_RAM_BSS_ATTR int16_t z[AUDIO_RATE / 50 * 2];
     for (int i = 0; i < 3; i++) esp_codec_dev_write(s_spk, z, sizeof(z));  // let the end play out
     spk_close();
     xSemaphoreGive(s_sys_mtx);

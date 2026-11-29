@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "mcp_server.h"
 
 #include <math.h>
@@ -106,7 +107,7 @@ void mcp_tick(void)
 /* ---------- call log ---------- */
 
 #define LOG_N 12
-static mcp_call_t s_log[LOG_N];
+static EXT_RAM_BSS_ATTR mcp_call_t s_log[LOG_N];
 static int s_log_head, s_log_n;
 static uint32_t s_calls;
 static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -218,7 +219,7 @@ static cJSON *tool_ask_text(const cJSON *args)
     char msg[MSG_MAX * 2 + 1];
     snprintf(msg, sizeof(msg), "%s", m->valuestring);
     int timeout = timeout_arg(args, 300);
-    static char text[512];
+    static EXT_RAM_BSS_ATTR char text[512];
     ui_ask_result_t r = ui_ask_text(msg, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
     cJSON *o = cJSON_CreateObject();
     if (r == UI_ASK_OK) {
@@ -629,7 +630,7 @@ static cJSON *resource_read(const char *uri)
         return text_contents(uri, "application/json", a);
     }
     if (!strcmp(uri, "watch://claude-code")) {
-        static cli_view_t v;  // ~700 bytes: not on the web server's stack
+        static EXT_RAM_BSS_ATTR cli_view_t v;  // ~700 bytes: not on the web server's stack
         cli_view(&v);
         cJSON *o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "state", !v.seen ? "unknown" : v.waiting ? "waiting" : v.working ? "working" : "idle");

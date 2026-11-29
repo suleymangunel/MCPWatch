@@ -593,8 +593,8 @@ watch or downloaded with the web file manager.
   delete and format waited for ever, and a failed audio set-up crashed the watch on the next sound.
   `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
   TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements and allocations above
-  512 bytes in PSRAM, about **43 KB** of internal RAM is free with Wi-Fi, Bluetooth, the SD card and the MCP server
-  running (`memory` in `watch://status`).
+  512 bytes and our static buffers in PSRAM, about **79 KB** of internal RAM is free with Wi-Fi, Bluetooth, the SD
+  card and the MCP server running (`memory` in `watch://status`); it was ~10 KB before.
 - During a folder push Claude Desktop sends no heartbeat, so the pieces of the transfer count as link activity
   (otherwise face line `5:BT` fell back to `ON` after 30 s).
 **Timings (measured on this watch with a MacBook)**

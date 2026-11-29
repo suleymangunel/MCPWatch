@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "queue_client.h"
 
 #include <time.h>
@@ -268,7 +269,7 @@ static bool handle_one(const char *ip)
         r = shown ? UI_ASK_OK : UI_ASK_ERROR;
         if (shown) cJSON_AddBoolToObject(a, "shown", true);
     } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
-        static char text[512];
+        static EXT_RAM_BSS_ATTR char text[512];
         r = ui_ask_text(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsString(ph) ? ph->valuestring : "",
                         timeout, text, sizeof(text));
         if (r == UI_ASK_OK) cJSON_AddStringToObject(a, "text", text);

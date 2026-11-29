@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "ui_files.h"
 
@@ -41,8 +42,8 @@ static storage_fmt_mode_t s_fmt_mode;
 static storage_sd_layout_t s_lay;
 
 static storage_vol_t s_vol;
-static char s_dir[STORAGE_PATH_MAX];          // full path being browsed
-static char s_sel[STORAGE_PATH_MAX];          // full path of the selected entry
+static EXT_RAM_BSS_ATTR char s_dir[STORAGE_PATH_MAX];          // full path being browsed
+static EXT_RAM_BSS_ATTR char s_sel[STORAGE_PATH_MAX];          // full path of the selected entry
 static bool s_sel_is_dir;
 static lv_obj_t *s_sel_return;                // screen to show after details/delete
 static storage_entry_t *s_entries;            // PSRAM

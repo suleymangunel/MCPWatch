@@ -24,7 +24,7 @@ static bool s_time_synced;
 static int s_retries;
 static SemaphoreHandle_t s_lock;
 
-static wifi_mgr_ap_t s_aps[WIFI_MGR_MAX_APS];
+static EXT_RAM_BSS_ATTR wifi_mgr_ap_t s_aps[WIFI_MGR_MAX_APS];
 static int s_ap_count = -1;  // -1 = scanning / no result yet
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
@@ -168,7 +168,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
         case WIFI_EVENT_SCAN_DONE: {
             uint16_t n = WIFI_MGR_MAX_APS;
-            static wifi_ap_record_t recs[WIFI_MGR_MAX_APS];
+            static EXT_RAM_BSS_ATTR wifi_ap_record_t recs[WIFI_MGR_MAX_APS];
             if (esp_wifi_scan_get_ap_records(&n, recs) != ESP_OK) {
                 n = 0;
             }

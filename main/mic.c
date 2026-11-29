@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "mic.h"
 
 #include <math.h>
@@ -25,7 +26,7 @@ static int s_users;
 static void mic_task(void *arg)
 {
     (void)arg;
-    static int16_t st[FRAME_SAMPLES * 2], mono[FRAME_SAMPLES];
+    static EXT_RAM_BSS_ATTR int16_t st[FRAME_SAMPLES * 2], mono[FRAME_SAMPLES];  // PSRAM: I2S copies into it
     uint32_t errors = 0;
     while (s_run) {
         int r = esp_codec_dev_read(s_mic, st, sizeof(st));

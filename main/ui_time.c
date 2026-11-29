@@ -1,3 +1,4 @@
+#include "esp_attr.h"
 #include "ui_time.h"
 
 #include <stdio.h>
@@ -55,7 +56,7 @@ static lv_obj_t *roller(lv_obj_t *parent, const char *opts, int w)
 
 static char *num_opts(int from, int to)
 {
-    static char buf[6][200];
+    static EXT_RAM_BSS_ATTR char buf[6][200];
     static int k;
     char *b = buf[k++ % 6];
     int n = 0;

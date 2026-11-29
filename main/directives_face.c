@@ -3,6 +3,7 @@
 // every wake-up. Everything is text with real data: time, date, battery, Wi-Fi
 // and MCP state (states that are "in progress" blink, like the old signs did).
 // A tap goes to the desktop (handled by the face screen).
+#include "esp_attr.h"
 #include "directives_face.h"
 #include "glass_theme.h"
 
@@ -45,7 +46,7 @@ static lv_obj_t *s_panel, *s_rule, *s_cursor;
 static lv_obj_t *s_txt[N_LINES], *s_shd[N_LINES];   // line names (and the header): Ghibli font
 static lv_obj_t *s_val[N_LINES], *s_vsh[N_LINES];   // values: monospaced, in one column
 static lv_font_t *s_f_head, *s_f_name, *s_f_line;
-static char s_vtext[N_LINES][32];
+static EXT_RAM_BSS_ATTR char s_vtext[N_LINES][32];
 static int s_val_x = 200, s_val_dy;                  // value column, baseline match
 // fixed text of each line; the value after it is filled in only once the
 // label has been typed (and that line's job has started)

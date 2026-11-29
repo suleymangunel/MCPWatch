@@ -1,4 +1,5 @@
 // "MCP" app: menu for the watch's MCP server (spirit level tools).
+#include "esp_attr.h"
 #include "ui_mcp.h"
 
 #include <stdint.h>
@@ -56,9 +57,9 @@ static void sync_sleep(void);
 static void bd_refresh(void)
 {
     if (!s_bd_lbl) return;
-    static buddy_view_t v;  // static: ~1.9 KB with the text, only the LVGL task runs this
+    static EXT_RAM_BSS_ATTR buddy_view_t v;  // static: ~1.9 KB with the text, only the LVGL task runs this
     buddy_view(&v);
-    static char buf[1200];
+    static EXT_RAM_BSS_ATTR char buf[1200];
     int n;
     if (!ble_is_enabled()) n = snprintf(buf, sizeof(buf), "Bluetooth is off (Settings > Bluetooth).");
     else if (!ble_connected()) n = snprintf(buf, sizeof(buf), "Waiting for Claude Desktop\nas %s", ble_name());
@@ -81,9 +82,9 @@ static void bd_refresh(void)
 static void cc_refresh(void)
 {
     if (!s_cc_lbl) return;
-    static cli_view_t v;  // static: only the LVGL task runs this
+    static EXT_RAM_BSS_ATTR cli_view_t v;  // static: only the LVGL task runs this
     cli_view(&v);
-    static char buf[900];
+    static EXT_RAM_BSS_ATTR char buf[900];
     int n;
     if (!v.seen) {
         n = snprintf(buf, sizeof(buf), "No news from Claude Code yet.");

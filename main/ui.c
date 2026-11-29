@@ -1,5 +1,6 @@
 // Watch UI: watch face, Info, Settings, Wi-Fi network list, Wi-Fi password.
 // Labels are English: the built-in Montserrat fonts have no Turkish glyphs.
+#include "esp_attr.h"
 #include "ui.h"
 #include "ui_common.h"
 #include "ui_files.h"
@@ -789,7 +790,7 @@ static void build_wifi_list(void)
 
 static void fill_wifi_list(void)
 {
-    static wifi_mgr_ap_t aps[WIFI_MGR_MAX_APS];
+    static EXT_RAM_BSS_ATTR wifi_mgr_ap_t aps[WIFI_MGR_MAX_APS];
     int n = wifi_mgr_scan_results(aps, WIFI_MGR_MAX_APS);
     if (n < 0) {
         return;  // still scanning

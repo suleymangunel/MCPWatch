@@ -12,7 +12,7 @@ library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-11-29):** ~~13~~ → 1 → 9 → 16 → 11 (19 runs alongside: the rest of the RAM work)
+**Suggested order (updated 2026-11-29):** ~~13~~ → 1 → 9 → 16 → 11 (19 done)
 (item 5, the biggest step, is done: next comes small-but-visible, then the numbers people ask for, then reach.)
 
 ---
@@ -106,12 +106,13 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   the host tests and a syntax check of the Mac helpers on every push. The status badge joins the README when the
   repository is public.
 
-- 🟡 **19. Internal RAM headroom** — *first part done 2026-11-28*
+- ✅ **19. Internal RAM headroom** — *done 2026-11-29*
   Wi-Fi, Bluetooth, the SD card, sound and the display all need internal (DMA) RAM. Done: sound only while it plays
   (`main/audio_hw.c`), task stacks from measurements, no endless wait when a job cannot start: idle free internal RAM
   ~10 → ~38 KB, and the crash under load (folder push + MCP + a permission prompt) is gone. 2026-11-29: allocations
-  above 512 bytes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512): ~43 KB free. Open: our static buffers
-  to PSRAM. Tried and dropped: a 20-line display buffer (visibly slower, tearing).
+  above 512 bytes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512): ~43 KB; our static buffers (and, by the
+  same option, Espressif's Wi-Fi / lwIP static data) to PSRAM: **~79 KB free** (DMA ~71 KB). Tried and dropped: a
+  20-line display buffer (visibly slower, tearing).
 
 ---
 

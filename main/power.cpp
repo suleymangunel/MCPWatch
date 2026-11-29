@@ -1,4 +1,5 @@
 #define XPOWERS_CHIP_AXP2101
+#include "esp_attr.h"
 #include "power.h"
 
 #include "esp_timer.h"
@@ -75,7 +76,7 @@ static int volt_percent(uint16_t mv, bool charging, bool usb)
     // the calmest moment. On a USB plug / unplug the value is held for 5 s while the
     // history restarts, so the new state settles before it is shown.
     #define CALM_N 64
-    static struct { int64_t t; float v; } hist[CALM_N];
+    static EXT_RAM_BSS_ATTR struct { int64_t t; float v; } hist[CALM_N];
     static int head, count;
     static bool last_usb, have_usb;
     static int64_t hold_until;

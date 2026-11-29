@@ -1,4 +1,5 @@
 // Claude Code (terminal) status from its hooks, see cli_status.h.
+#include "esp_attr.h"
 #include "cli_status.h"
 
 #include <stdio.h>
@@ -21,7 +22,7 @@ static int s_state = ST_IDLE;
 static int64_t s_last_us;  // 0 = no event yet
 static uint32_t s_events;
 static char s_now[120];
-static char s_entries[CLI_ENTRIES][120];
+static EXT_RAM_BSS_ATTR char s_entries[CLI_ENTRIES][120];
 static int s_n;
 
 #define WORKING_US (120 * 1000000LL)  // no event for this long: not shown as working any more
