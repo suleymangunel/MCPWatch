@@ -38,6 +38,7 @@
 #include "power.h"
 #include "settings.h"
 #include "version.h"
+#include "esp_wifi_types.h"
 #include "wifi_mgr.h"
 
 
@@ -751,14 +752,134 @@ static void on_rescan(lv_event_t *e)
     s_scan_pending = true;
 }
 
+/* a network in the list: its name and what is known about it (PSRAM, LVGL task only) */
+typedef struct { char ssid[33]; uint8_t auth; bool in_range, known, autojoin; } net_row_t;
+static EXT_RAM_BSS_ATTR net_row_t s_rows[WIFI_MGR_MAX_APS + WIFI_MGR_MAX_KNOWN];
+static int s_rows_n;
+static lv_obj_t *s_wifi_net, *s_net_title, *s_net_info, *s_net_connect, *s_net_auto;
+static int s_net_row;
+
+static void open_net(int i);
+
 static void on_pick_network(lv_event_t *e)
 {
-    lv_obj_t *btn = lv_event_get_target_obj(e);
-    strlcpy(s_pass_ssid, lv_list_get_button_text(s_list, btn), sizeof(s_pass_ssid));
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0 || i >= s_rows_n) return;
+    if (s_rows[i].known) {  // a saved network: details (connect, auto-join, forget)
+        open_net(i);
+        return;
+    }
+    strlcpy(s_pass_ssid, s_rows[i].ssid, sizeof(s_pass_ssid));
     lv_label_set_text(s_pass_title, s_pass_ssid);
     lv_textarea_set_text(s_pass_ta, "");
-    lv_label_set_text(s_pass_state, "");
+    lv_label_set_text(s_pass_state, s_rows[i].auth == WIFI_AUTH_OPEN ? "Open network: no password, press OK" : "");
     go(s_wifi_pass, true);
+}
+
+static void net_info_text(void)
+{
+    const net_row_t *r = &s_rows[s_net_row];
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    bool now = st.state == WIFI_MGR_CONNECTED && !strcmp(st.ssid, r->ssid);
+    lv_label_set_text_fmt(s_net_info, "%s  ·  %s", wifi_mgr_auth_str(r->auth),
+                          now ? "Connected" : r->in_range ? "In range" : "Not in range");
+    if (r->in_range && !now) lv_obj_remove_state(s_net_connect, LV_STATE_DISABLED);
+    else lv_obj_add_state(s_net_connect, LV_STATE_DISABLED);
+}
+
+static void open_net(int i)
+{
+    s_net_row = i;
+    lv_label_set_text(s_net_title, s_rows[i].ssid);
+    if (s_rows[i].autojoin) lv_obj_add_state(s_net_auto, LV_STATE_CHECKED);
+    else lv_obj_remove_state(s_net_auto, LV_STATE_CHECKED);
+    net_info_text();
+    go(s_wifi_net, true);
+}
+
+static void on_net_back(lv_event_t *e) { (void)e; go(s_wifi_list, false); }
+
+static void on_net_connect(lv_event_t *e)
+{
+    (void)e;
+    if (wifi_mgr_connect_known(s_rows[s_net_row].ssid)) {
+        settings_set_wifi(true);
+        sync_controls();
+        ui_toast("Connecting...");
+        go(s_wifi_return ? s_wifi_return : s_settings, false);
+    }
+}
+
+static void on_net_auto(lv_event_t *e)
+{
+    bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+    s_rows[s_net_row].autojoin = on;
+    wifi_mgr_set_autojoin(s_rows[s_net_row].ssid, on);
+}
+
+static void on_rescan(lv_event_t *e);
+static void on_net_forget(lv_event_t *e)
+{
+    wifi_mgr_forget(s_rows[s_net_row].ssid);
+    sync_controls();
+    ui_toast("Network forgotten");
+    go(s_wifi_list, false);
+    on_rescan(e);
+}
+
+static void build_wifi_net(void)
+{
+    s_wifi_net = new_screen();
+    lv_obj_remove_flag(s_wifi_net, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *back = pill_button(s_wifi_net, LV_SYMBOL_LEFT, 64, 52);
+    lv_obj_align(back, LV_ALIGN_TOP_LEFT, 34, 28);
+    lv_obj_add_event_cb(back, on_net_back, LV_EVENT_CLICKED, NULL);
+    s_net_title = lv_label_create(s_wifi_net);
+    lv_obj_set_width(s_net_title, 250);
+    lv_label_set_long_mode(s_net_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(s_net_title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(s_net_title, glass_font(24), 0);
+    lv_obj_align(s_net_title, LV_ALIGN_TOP_MID, 0, 40);
+    s_net_info = small_label(s_wifi_net);
+    lv_obj_set_width(s_net_info, 360);
+    lv_obj_set_style_text_align(s_net_info, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_net_info, LV_ALIGN_TOP_MID, 0, 96);
+
+    s_net_connect = lv_button_create(s_wifi_net);
+    lv_obj_set_size(s_net_connect, 300, 64);
+    lv_obj_set_style_bg_color(s_net_connect, lv_color_hex(C_ACCENT), 0);
+    lv_obj_set_style_radius(s_net_connect, 18, 0);
+    lv_obj_align(s_net_connect, LV_ALIGN_TOP_MID, 0, 150);
+    lv_obj_t *l = lv_label_create(s_net_connect);
+    lv_label_set_text(l, LV_SYMBOL_WIFI "  Connect");
+    lv_obj_center(l);
+    lv_obj_add_event_cb(s_net_connect, on_net_connect, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *r = lv_obj_create(s_wifi_net);
+    lv_obj_set_size(r, 300, 70);
+    lv_obj_set_style_bg_color(r, lv_color_hex(C_CARD), 0);
+    lv_obj_set_style_border_width(r, 0, 0);
+    lv_obj_set_style_radius(r, 18, 0);
+    lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(r, LV_ALIGN_TOP_MID, 0, 234);
+    l = lv_label_create(r);
+    lv_label_set_text(l, "Auto-join");
+    lv_obj_set_style_text_color(l, lv_color_hex(GL_TEXT), 0);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, 6, 0);
+    s_net_auto = lv_switch_create(r);
+    lv_obj_align(s_net_auto, LV_ALIGN_RIGHT_MID, -4, 0);
+    lv_obj_add_event_cb(s_net_auto, on_net_auto, LV_EVENT_VALUE_CHANGED, NULL);
+
+    lv_obj_t *f = lv_button_create(s_wifi_net);
+    lv_obj_set_size(f, 300, 64);
+    lv_obj_set_style_bg_color(f, lv_color_hex(0x5a1d1d), 0);
+    lv_obj_set_style_radius(f, 18, 0);
+    lv_obj_align(f, LV_ALIGN_TOP_MID, 0, 324);
+    l = lv_label_create(f);
+    lv_label_set_text(l, LV_SYMBOL_TRASH "  Forget");
+    lv_obj_center(l);
+    lv_obj_add_event_cb(f, on_net_forget, LV_EVENT_CLICKED, NULL);
 }
 
 static void build_wifi_list(void)
@@ -796,15 +917,44 @@ static void fill_wifi_list(void)
         return;  // still scanning
     }
     s_scan_pending = false;
+    static EXT_RAM_BSS_ATTR wifi_mgr_known_t known[WIFI_MGR_MAX_KNOWN];
+    int nk = wifi_mgr_known_list(known, WIFI_MGR_MAX_KNOWN);
     lv_label_set_text_fmt(s_list_state, n ? "Tap a network" : "No networks found");
-    for (int i = 0; i < n; i++) {
-        lv_obj_t *b = lv_list_add_button(s_list, aps[i].secure ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING,
-                                         aps[i].ssid);
+    s_rows_n = 0;
+    for (int i = 0; i < n + nk; i++) {
+        net_row_t *r = &s_rows[s_rows_n];
+        if (i < n) {  // in range
+            strlcpy(r->ssid, aps[i].ssid, sizeof(r->ssid));
+            r->auth = aps[i].auth;
+            r->in_range = true;
+            r->known = aps[i].known;
+            r->autojoin = true;
+            for (int j = 0; j < nk; j++)
+                if (!strcmp(known[j].ssid, r->ssid)) r->autojoin = known[j].autojoin;
+        } else {      // saved, not in range
+            const wifi_mgr_known_t *k = &known[i - n];
+            bool seen = false;
+            for (int j = 0; j < n; j++) seen |= !strcmp(aps[j].ssid, k->ssid);
+            if (seen) continue;
+            if (s_rows_n == n) lv_list_add_text(s_list, "Saved, not in range");
+            strlcpy(r->ssid, k->ssid, sizeof(r->ssid));
+            r->auth = k->auth;
+            r->in_range = false;
+            r->known = true;
+            r->autojoin = k->autojoin;
+        }
+        lv_obj_t *b = lv_list_add_button(s_list, r->auth == WIFI_AUTH_OPEN ? LV_SYMBOL_WARNING : LV_SYMBOL_WIFI,
+                                         r->ssid);
         lv_obj_set_style_bg_color(b, lv_color_hex(C_CARD), 0);
-        lv_obj_set_style_text_color(b, lv_color_hex(GL_TEXT), 0);
+        lv_obj_set_style_text_color(b, lv_color_hex(r->in_range ? GL_TEXT : 0x8e8e93), 0);
         lv_obj_set_style_radius(b, 14, 0);
         lv_obj_set_style_pad_ver(b, 14, 0);
-        lv_obj_add_event_cb(b, on_pick_network, LV_EVENT_CLICKED, NULL);
+        lv_obj_t *sec = lv_label_create(b);  // security, and a tick for a saved network
+        lv_label_set_text_fmt(sec, "%s%s", wifi_mgr_auth_str(r->auth), r->known ? "  " LV_SYMBOL_OK : "");
+        lv_obj_set_style_text_font(sec, glass_font(16), 0);
+        lv_obj_set_style_text_color(sec, lv_color_hex(r->known ? C_ACCENT : 0x8e8e93), 0);
+        lv_obj_add_event_cb(b, on_pick_network, LV_EVENT_CLICKED, (void *)(intptr_t)s_rows_n);
+        s_rows_n++;
     }
 }
 
@@ -1034,6 +1184,7 @@ void ui_init(const char *wake_info, ui_sleep_cb_t on_sleep_now)
     sync_controls();
     build_wifi_list();
     build_wifi_pass();
+    build_wifi_net();
     ui_files_build();
     ui_walkie_build();
     ui_level_build();

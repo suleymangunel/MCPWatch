@@ -171,6 +171,13 @@ The seven building blocks of the system:
 - **Level** — two-axis spirit level with calibration.
 - **Settings** — brightness, wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
   system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
+- **Saved Wi-Fi networks** — every network the watch joined is remembered (up to 10, with its password), so going
+  back to one asks for nothing. **Settings → Wi-Fi → Connect…** shows each network's security (Open, WPA2,
+  WPA2/WPA3, WPA3, Enterprise…), a ✓ on saved ones and, below, the saved networks that are not in range. Tap a saved
+  one for **Connect**, **Auto-join** on / off and **Forget**. When the current network is gone (three tries), the
+  watch scans once and joins the strongest saved network with Auto-join on: leaving home for a phone hotspot and
+  coming back needs no taps (measured: back on the home network ~20 s after the hotspot went off). Cost: ~0.5 KB of
+  internal RAM, 104 bytes of NVS per network, +5 KB of firmware.
 - **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token).
 - **Buddy** — what Claude is doing, from the desktop: **Claude Code** (the terminal, through its hooks: now, recent
   steps, waiting / done) and **Claude Desktop** (Hardware Buddy over Bluetooth: link, sessions, tokens today, recent

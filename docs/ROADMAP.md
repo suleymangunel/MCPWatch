@@ -55,9 +55,10 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 
 ## 3. Make the wrist advantage real
 
-- ⬜ **8. Away from home**
-  Document a way in (Tailscale, Cloudflare Tunnel, a phone hotspot). The watch remembers several Wi-Fi networks and
-  switches by itself. Today "on the wrist" ends at the front door.
+- 🟡 **8. Away from home** — *saved networks done 2026-11-29*
+  The watch remembers up to 10 Wi-Fi networks and switches by itself to the strongest saved one (auto-join, forget,
+  security type shown). Still to do: document a way in from outside (Tailscale, Cloudflare Tunnel, a phone hotspot),
+  and a form for hidden networks (name + security type + password).
 
 - ⬜ **9. Measure and improve battery life**
   Real numbers in the README for standby, hourly checks, MCP on, and Bluetooth on. The first question people ask.

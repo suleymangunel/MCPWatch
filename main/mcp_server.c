@@ -573,6 +573,11 @@ static cJSON *status_json(void)
     cJSON_AddNumberToObject(mem, "internal_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(mem, "dma_free", heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(mem, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    nvs_stats_t ns;
+    if (nvs_get_stats(NULL, &ns) == ESP_OK) {  // settings flash: 32-byte entries
+        cJSON_AddNumberToObject(mem, "nvs_used_entries", ns.used_entries);
+        cJSON_AddNumberToObject(mem, "nvs_free_entries", ns.available_entries);
+    }
     power_status_t p = {0};
     if (power_read(&p) == ESP_OK) {
         cJSON *b = cJSON_AddObjectToObject(o, "battery");

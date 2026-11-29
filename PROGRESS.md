@@ -123,6 +123,12 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   sent by the queue task and retried when Wi-Fi is back (up to 30 min). `battery` MCP tool.
 - **Audio on demand (2026-11-28)**: `main/audio_hw.c` replaces the BSP's audio set-up; the I2S channels and their
   DMA buffers exist only while a sound plays or the microphone runs (see section 6).
+- **Saved Wi-Fi networks (2026-11-29)**: up to 10 networks in one NVS blob (`wifi_known`, 104 bytes each, most
+  recent first; the network esp_wifi already had is taken over on the first start). Network list with security
+  type, ✓ for saved ones, "Saved, not in range"; a details screen with Connect (saved password), Auto-join, Forget.
+  After three failed tries the watch scans once and joins the strongest saved network with Auto-join on (a network
+  chosen by hand is not switched away from). Measured: hotspot off → back on the home network in ~20 s; internal
+  RAM −0.5 KB, NVS +3 entries per network, firmware +5 KB.
 - **Charge** (Settings): Normal (100 %), Limit (stops at 4.0 V, ~80 %, for battery life), Off (runs from USB);
   stored in NVS and applied at boot; battery percentage computed from the voltage.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
@@ -168,6 +174,8 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Display buffer stays at 50 lines | 20 lines freed ~64 KB but animations were visibly slower and the screen tore (2026-11-28, reverted) |
 | `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512 (2026-11-29) | Allocations above 512 bytes go to PSRAM; +~4 KB internal (less than expected: Wi-Fi, lwIP and NimBLE already prefer PSRAM) |
 | Our static buffers in PSRAM (`EXT_RAM_BSS_ATTR`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, 2026-11-29) | ~20 KB of sound, text, Wi-Fi scan and log buffers; none goes to DMA directly or is touched by an interrupt. The option also moves Espressif's Wi-Fi / lwIP static data (~14 KB, supported by IDF). Kept internal: the tower's line points (read every frame) and the reminders (written to flash) |
+| Saved networks in our own NVS blob, written from the esp_timer task | esp_wifi's storage keeps only one network; the Wi-Fi event task has a 2.3 KB stack, too small for NVS writes |
+| One auto-join scan per failure round, not a constant search | No extra scans while connected; a wrong password on one network does not make the watch hop between networks |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
