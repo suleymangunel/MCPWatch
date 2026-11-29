@@ -1,6 +1,7 @@
 // Watch UI: watch face, Info, Settings, Wi-Fi network list, Wi-Fi password.
 // Labels are English: the built-in Montserrat fonts have no Turkish glyphs.
 #include "esp_attr.h"
+#include "esp_pm.h"
 #include "ui.h"
 #include "ui_common.h"
 #include "ui_files.h"
@@ -1043,6 +1044,14 @@ lv_obj_t *ui_settings_screen(void) { return s_settings; }
 
 static lv_obj_t *s_wake_overlay;
 static bool s_screen_off;
+// lit screen: full CPU speed and no light sleep (drawing, touch); released while dark
+static esp_pm_lock_handle_t s_pm_screen;
+static void pm_screen(bool lit)
+{
+    if (!s_pm_screen && esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "screen", &s_pm_screen) != ESP_OK) return;
+    if (lit) esp_pm_lock_acquire(s_pm_screen);
+    else esp_pm_lock_release(s_pm_screen);
+}
 
 static void on_wake_touch(lv_event_t *e)
 {
@@ -1056,6 +1065,7 @@ void ui_screen_off(void)
 {
     if (s_screen_off) return;
     s_screen_off = true;
+    pm_screen(false);
     bsp_display_brightness_set(0);
     display_panel_on(false);
     // full-screen catcher on the top layer swallows the waking touch
@@ -1070,6 +1080,7 @@ void ui_screen_on(void)
 {
     if (!s_screen_off) return;
     s_screen_off = false;
+    pm_screen(true);
     display_panel_on(true);
     bsp_display_brightness_set(settings_get_brightness());
     if (s_wake_overlay) {
@@ -1166,6 +1177,7 @@ void swipe_back(lv_obj_t *scr, lv_obj_t *back)
 
 void ui_init(const char *wake_info, ui_sleep_cb_t on_sleep_now)
 {
+    pm_screen(true);  // the screen starts lit (a dark timed wake-up is short anyway)
     s_sleep_cb = on_sleep_now;
     s_wake_info = wake_info;
     s_pwr_ok = power_read(&s_pwr) == ESP_OK;

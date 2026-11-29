@@ -93,3 +93,15 @@ CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
 
 # LVGL draw threads (x2): measured ~2.4 KB used of 8 KB
 CONFIG_LV_DRAW_THREAD_STACK_SIZE=4608
+
+# Power management (2026-11-29): the CPU slows to 80 MHz when idle and the chip light-sleeps
+# between events while the screen is dark (a CPU_FREQ_MAX lock is held while it is lit).
+# No 32 kHz crystal on the ESP32 (XTAL_32K pins are GPIO15/16): BLE keeps the main XTAL in light sleep.
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+CONFIG_BT_CTRL_MODEM_SLEEP=y
+CONFIG_BT_CTRL_MODEM_SLEEP_MODE_1=y
+CONFIG_BT_CTRL_LPCLK_SEL_MAIN_XTAL=y
+CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP=y
+# no automatic light sleep while a USB host is connected (flashing / serial keep working)
+CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y

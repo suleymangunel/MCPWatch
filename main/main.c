@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "display.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -158,6 +159,13 @@ void app_main(void)
     gpio_reset_pin(GPIO_NUM_18);
     gpio_set_direction(GPIO_NUM_18, GPIO_MODE_OUTPUT);
     gpio_set_level(GPIO_NUM_18, 0);
+    // power management: 240 MHz when needed, 80 MHz when idle, automatic light sleep
+    // between events. The UI holds a CPU_FREQ_MAX lock while the screen is lit
+    // (ui_screen_on/off), so drawing stays fast; drivers (SPI, I2S, SD, Wi-Fi, BLE)
+    // take their own locks.
+    esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 80, .light_sleep_enable = true};
+    esp_err_t pe = esp_pm_configure(&pm);
+    if (pe != ESP_OK) ESP_LOGW(TAG, "power management: %s", esp_err_to_name(pe));
     settings_load();
     i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
 

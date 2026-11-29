@@ -613,7 +613,11 @@ watch or downloaded with the web file manager.
   `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
   TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements and allocations above
   512 bytes and our static buffers in PSRAM, about **79 KB** of internal RAM is free with Wi-Fi, Bluetooth, the SD
-  card and the MCP server running (`memory` in `watch://status`); it was ~10 KB before.
+  card and the MCP server running (`memory` in `watch://status`); it was ~10 KB before. Power management (light
+  sleep) takes ~14 KB of it back: ~65 KB free.
+- **Power management:** the CPU runs at 80 MHz when idle and the chip light-sleeps between events while the screen
+  is dark (Bluetooth or MCP keep the watch out of deep sleep); while the screen is lit it stays at 240 MHz. No light
+  sleep while USB is connected (flashing and the serial port keep working).
 - During a folder push Claude Desktop sends no heartbeat, so the pieces of the transfer count as link activity
   (otherwise face line `5:BT` fell back to `ON` after 30 s).
 **Timings (measured on this watch with a MacBook)**

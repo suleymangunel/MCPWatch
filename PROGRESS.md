@@ -179,6 +179,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Our static buffers in PSRAM (`EXT_RAM_BSS_ATTR`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, 2026-11-29) | ~20 KB of sound, text, Wi-Fi scan and log buffers; none goes to DMA directly or is touched by an interrupt. The option also moves Espressif's Wi-Fi / lwIP static data (~14 KB, supported by IDF). Kept internal: the tower's line points (read every frame) and the reminders (written to flash) |
 | Saved networks in our own NVS blob, written from the esp_timer task | esp_wifi's storage keeps only one network; the Wi-Fi event task has a 2.3 KB stack, too small for NVS writes |
 | One auto-join scan per failure round, not a constant search | No extra scans while connected; a wrong password on one network does not make the watch hop between networks |
+| Power management on: 80-240 MHz and automatic light sleep, full speed held while the screen is lit (2026-11-29) | With Bluetooth or MCP on the watch never deep-sleeps; the CPU ran at 240 MHz all the time. No 32 kHz crystal on the ESP32 (XTAL_32K pins are GPIO15/16; the board's 32.768 kHz crystal belongs to the PCF85063), so BLE keeps the main XTAL in light sleep. No light sleep while USB is connected. Cost: ~14 KB internal RAM (CPU retention), an MCP screenshot with a dark screen 1.9 s instead of 0.9 s. Tested on battery: Buddy prompts, CLI hooks, animations, the battery warning with a dark screen |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
@@ -291,7 +292,9 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **The watch IP can change via DHCP** (last: 192.168.1.50); the Claude Code configuration uses a fixed IP.
 - Battery capacity and consumption not measured (a Bluetooth folder push with Wi-Fi on and the screen awake: ~45–50 %
   per hour).
-- **Internal RAM**: ~79 KB free at idle (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines);
+- **BOOT and movement do not light a dark screen while the watch stays awake** (Bluetooth or MCP on): they only
+  wake it from deep sleep; touch does. Not added yet (2026-11-29).
+- **Internal RAM**: ~65 KB free at idle with power management (was ~10 KB, ~79 KB before power management). The last big item is the display buffer (82 KB at 50 lines);
   fewer lines would free more but slows the animations.
 - The double-shake gesture is experimental (needs the FIFO + gyroscope).
 
