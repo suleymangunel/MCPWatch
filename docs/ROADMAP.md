@@ -12,7 +12,7 @@ library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-11-28):** ~~13~~ → 1 → 9 → 16 → 11
+**Suggested order (updated 2026-11-29):** ~~13~~ → 1 → 9 → 16 → 11 (19 runs alongside: the rest of the RAM work)
 (item 5, the biggest step, is done: next comes small-but-visible, then the numbers people ask for, then reach.)
 
 ---
@@ -40,7 +40,9 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 - ✅ **5. Speak Buddy's Bluetooth protocol** — *done 2026-11-28*
   Claude Desktop (Cowork, Claude Code Desktop) permission prompts are answered on the watch (Allow / Deny), with
   passkey pairing, the status panel in the Hardware Buddy window, and the session state on the watch. MCP over Wi-Fi
-  and Bluetooth run at the same time. Left out on purpose: folder push and the GIF desk pets.
+  and Bluetooth run at the same time. **Folder push** (done 2026-11-28): a folder dropped on the Hardware Buddy window
+  lands on the SD card in `ClaudeBuddyFolder/<name>` (Claude Desktop's limits: 1.8 MB, files only; ~1.4 KB/s).
+  Left out on purpose: the GIF desk pets.
 
 - ✅ **6. A screen that shows what Claude is doing** — *done 2026-11-28*
   Claude Desktop through Bluetooth (face line `5:BT`, the tower, the Buddy page) and Claude Code in the terminal
@@ -70,10 +72,12 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   Whisper (it would need an install): macOS's built-in speech recognition (`SFSpeechRecognizer` from Swift, on device,
   Turkish included), next to the existing `watch_listen.swift`.
 
-- 🟡 **12. Sensors as tools** — *motion done 2026-11-28*
+- 🟡 **12. Sensors as tools** — *motion and battery done 2026-11-28*
   `motion`: the accelerometer as numbers in the screen's axes (gravity, tilt, face angle, motion spread), explained
-  with measured examples in the README. Next: a low-battery warning ("put the watch on the charger"). Maybe later:
-  ambient sound level, steps (the QMI8658 has a pedometer, not used yet).
+  with measured examples in the README. `battery` plus a **low-battery warning** on the watch and as a Mac
+  notification (20 % and 10 %; with Developer mode any threshold 10–90 % and every 10 % step below it; a notice
+  missed without Wi-Fi is sent when Wi-Fi is back). Maybe later: ambient sound level, steps (the QMI8658 has a
+  pedometer, not used yet).
 
 - ✅ **13. A notification tool** — *done 2026-11-28*
   `notify(message, seconds, quiet)` shows a card with OK and returns at once; through the queue too
@@ -101,6 +105,13 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   `.github/workflows/build.yml`: a clean firmware build in `espressif/idf:v6.1` (binaries kept as an artifact),
   the host tests and a syntax check of the Mac helpers on every push. The status badge joins the README when the
   repository is public.
+
+- 🟡 **19. Internal RAM headroom** — *first part done 2026-11-28*
+  Wi-Fi, Bluetooth, the SD card, sound and the display all need internal (DMA) RAM. Done: sound only while it plays
+  (`main/audio_hw.c`), task stacks from measurements, no endless wait when a job cannot start: idle free internal RAM
+  ~10 → ~38 KB, and the crash under load (folder push + MCP + a permission prompt) is gone. Open: small allocations
+  to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`), our static buffers to PSRAM. Tried and dropped: a 20-line display
+  buffer (visibly slower, tearing).
 
 ---
 

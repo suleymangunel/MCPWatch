@@ -131,23 +131,24 @@ The seven building blocks of the system:
 | # | Component | Where |
 |---|---|---|
 | 1 | **MCP server** — JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>` | `main/mcp_server.c` |
-| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot`, `notify`, `motion` | `main/mcp_server.c` |
+| 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot`, `notify`, `motion`, `battery` | `main/mcp_server.c` |
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
 | 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
 | 6 | **Network and security** — home Wi-Fi, Bearer token, PIN for listening and files | `main/file_server.c` |
-| 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch | `main/ble.c`, `main/buddy.c` |
+| 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch, folder push to the SD card | `main/ble.c`, `main/buddy.c` |
 
 ---
 
 ## Features
 
 **MCP and messaging**
-- MCP server on the watch with seven tools (see [MCP tools](#mcp-tools)), including `notify` for messages that need
-  no answer ("build done, 3 tests failed") and `motion`, the accelerometer as numbers.
+- MCP server on the watch with eight tools (see [MCP tools](#mcp-tools)), including `notify` for messages that need
+  no answer ("build done, 3 tests failed"), `motion`, the accelerometer as numbers, and `battery`.
 - **Claude Desktop over Bluetooth:** the watch also speaks Anthropic's Hardware Buddy BLE protocol, so permission
   prompts from Claude Desktop (Cowork, Claude Code Desktop) are approved or denied on the wrist
-  (see [below](#claude-desktop-over-bluetooth-hardware-buddy)).
+  (see [below](#claude-desktop-over-bluetooth-hardware-buddy)). A folder dropped on the Hardware Buddy window is
+  copied to the watch's SD card (`ClaudeBuddyFolder/<name>`).
 - Question screen with 1–4 buttons or an on-screen keyboard with full Turkish letters.
 - Optional Mac queue with UDP discovery (`MCPWATCH-QUEUE?` on port 8766), so questions reach a sleeping watch.
 - **Check messages** on every wake or on a timer (1/3/5/10/15/30/60 min), **Check messages now**, and
@@ -183,6 +184,16 @@ The seven building blocks of the system:
 - **Off** — no charging: the watch runs from USB and the battery stays where it is (it will run down if forgotten).
 - The choice is stored on the watch and applied again at every boot. The percentage is computed from the battery
   voltage, because the PMIC's own gauge jumps to 100 % when the charger stops at the limit.
+
+**Low-battery warning**
+- Below **20 %** the watch shows a "Battery" card with a sound and vibration (60 s), and again at **10 %**.
+- With **Developer mode** on, **Settings → Charge → Warn below** picks the first threshold, 10–90 % in steps of 10;
+  the watch then warns at that level and at every further 10 % step (80 % → 80, 70, 60 … 10). With Developer mode
+  off the setting is fixed at 20 % and greyed out.
+- The same message goes to the Mac as a notification when the queue runs (`watch_queue.py serve`, `POST /notice`).
+  Without Wi-Fi at that moment it is sent when Wi-Fi is back, if it is less than 30 minutes old.
+- Plugging in USB, or the battery climbing 5 % above the threshold, starts the warnings again. Claude can read the
+  same state with the `battery` tool (`warned_below`).
 
 **Other**
 - Screenshot: hold BOOT for 2 s → 24-bit BMP in `/sdcard/screenshots/`, with a flash and a shutter sound.
@@ -438,6 +449,7 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 | `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |
 | `notify` | `message`, `seconds` (3–300, default 15), `quiet` | `{"status":"shown"}` at once; the watch shows the message until OK or the time is up |
 | `motion` | `window_ms` (100–3000, default 500) | accelerometer numbers in the screen's axes, silent — see [Reading the motion numbers](#reading-the-motion-numbers) |
+| `battery` | — | `percent`, `mV`, `usb`, `charging`, `charge_mode`, `warned_below` (the lowest low-battery threshold already shown, 0 = none) |
 
 - A question waits at most 10 minutes for an answer (`timeout_seconds` up to 600).
 - Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be
@@ -498,7 +510,7 @@ instructions; Claude Code lists them as slash commands such as `/mcp__watch__awa
 
 | Resource | Type | Content |
 |---|---|---|
-| `watch://status` | JSON | battery, Wi-Fi, Bluetooth (and the Claude Desktop link), firmware, uptime, local time |
+| `watch://status` | JSON | battery, Wi-Fi, Bluetooth (and the Claude Desktop link), firmware, uptime, `last_reset` (power_on, panic, watchdog, brownout, …), local time |
 | `watch://screen` | JPEG | the display now, taken silently |
 | `watch://calls` | JSON | the last tool calls |
 | `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
@@ -546,9 +558,22 @@ also remove `Claude-MCPWatch-XXXX` in **System Settings → Bluetooth** (ⓘ →
 connection fails at encryption and no code is shown.
 
 **What is implemented:** heartbeat snapshots and permission prompts (closed on the watch when they are answered on the
-computer), `status` (battery, uptime, heap, decision counts), `name`, `owner`, `unpair`. Not (yet): showing turn
-events and the session state on the watch face, and folder push (the watch does not acknowledge `char_begin`, so the
-desktop reports that the transfer is not supported).
+computer), `status` (battery, uptime, heap, decision counts), `name`, `owner`, `unpair`, the session state on the watch face and
+the Buddy page, and **folder push**. Not implemented: the GIF desk pets.
+
+**Folder push.** Drop a folder on **"Drop a data folder here or click to choose"** in the Hardware Buddy window (or
+click and choose one). The watch writes it to the SD card as **`/sdcard/ClaudeBuddyFolder/<name>`** and shows
+"Receiving <name>" and then "Saved: ClaudeBuddyFolder/<name> (N files)". The files can be opened in **Files** on the
+watch or downloaded with the web file manager.
+- Claude Desktop's own limits: at most **1.8 MB** per folder, **files only** (sub-folders and files starting with `.`
+  are not sent). The folder name is the folder's own, or `name` from a `manifest.json` in it.
+- It is slow: Claude Desktop sends 256-byte pieces and waits for each acknowledgement, about **1.4 KB/s** even with
+  the 30 ms connection interval the watch asks for during the transfer. A 1.37 MB folder (7 photos) took about
+  13.5 minutes; every file arrived intact (checked with SHA-256).
+- A folder with the same name is emptied first, so a transfer that was cut off leaves nothing half-written behind.
+- Needs an SD card with room for the folder plus 64 KB; otherwise the watch refuses at the start ("no SD card in the
+  watch", "the SD card is full") and the desktop shows the reason.
+- MCP, the queue and permission prompts keep working during a transfer.
 
 **Notes from the implementation**
 - Claude Desktop validates every `status` field: `bat.pct/mV/mA/usb`, `sys.up/heap`, `stats.appr/deny/vel/nap/lvl`.
@@ -563,6 +588,12 @@ desktop reports that the transfer is not supported).
   could not even send a frame (`wifi:m f ...`, beacon timeouts). The static Wi-Fi buffers are 10 RX / 8 TX instead
   of 16 / 16 (`sdkconfig.defaults`), leaving ~30 KB free with both running. Bluetooth starts only after Wi-Fi has
   joined (they share the radio), advertises slowly (400-500 ms) and asks for a 60-120 ms connection interval.
+- **Sound shares that RAM too.** The speaker's I2S DMA buffers live in internal RAM. The board package kept them
+  (~12.7 KB) for ever after the first sound, and the SD card then had no DMA memory left: screenshots were not saved,
+  delete and format waited for ever, and a failed audio set-up crashed the watch on the next sound.
+  `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
+  TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements, about **38 KB** of
+  internal RAM is free with Wi-Fi, Bluetooth, the SD card and the MCP server running.
 **Timings (measured on this watch with a MacBook)**
 
 | What | How long | Why |
@@ -573,6 +604,7 @@ desktop reports that the transfer is not supported).
 | Status in the Hardware Buddy window | every 2 s | the desktop polls `status` and waits 3 s; a rare **No response** is a poll delayed by the shared radio |
 | Heartbeat from the desktop | every 10 s, or on any change | after 30 s without one the watch treats the link as gone (`5:BT` back to `ON`) |
 | A permission prompt reaching the watch | under a second | connection interval 120 ms with latency 4 |
+| Folder push | ~1.4 KB/s (1 MB ≈ 12 min) | one 256-byte piece per acknowledgement; the watch asks for a 30 ms interval while it receives |
 
 Starting Bluetooth before Wi-Fi with fast advertising cut the reconnect to ~7 s, but status polls then came 3–5 s
 late more often (frequent **No response**), so the slower, Wi-Fi-first start was kept.
@@ -588,13 +620,15 @@ All three use only what ships with macOS: no `pip install`, no Homebrew packages
 
 ### `mac/watch_queue.py` — question queue
 ```bash
-watch_queue.py serve                       # run the queue (HTTP 8765, UDP discovery 8766)
+watch_queue.py serve                       # run the queue (HTTP 8765, UDP discovery 8766, POST /notice)
 watch_queue.py notify "Build done" [--quiet] [--seconds N]   # a notification, returns at once
 watch_queue.py ask "Deploy now?" Yes No    # ask from the shell; prints the answer as JSON
 watch_queue.py status                      # list waiting questions
 watch_queue.py hook                        # Claude Code PermissionRequest hook (stdin -> stdout)
 ```
 Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
+While it runs, the watch can also post **`POST /notice`** (watch token, `{"title","text"}`) to it, which becomes a
+macOS notification (used by the low-battery warning).
 
 ### `mac/watch_mcp_bridge.py` — Claude Desktop bridge
 stdio ↔ HTTP bridge. Remembers the last watch IP (`~/.mcpwatch_ip`) and caches the tool list
@@ -693,6 +727,10 @@ components/wrist_wake/test/host/run_tests.sh
 | Hardware Buddy does not find the watch | Quit and reopen Claude Desktop (its scanner can hang: `renderer hung` in `~/Library/Logs/Claude/main.log`). |
 | Hardware Buddy does not reconnect after the Mac slept | Quit (⌘Q) and reopen Claude Desktop. Its Bluetooth scanner does not restart after sleep (no new `[buddy-ble]` lines in `~/Library/Logs/Claude/main.log`); the watch keeps advertising and reconnects without a code. |
 | Wi-Fi fails with Bluetooth on | Internal RAM: keep the reduced Wi-Fi buffers in `sdkconfig.defaults`; the serial log names the disconnect reason. |
+| Hardware Buddy folder push fails at once | No SD card, or not enough room on it: the reason is shown in the Hardware Buddy window. Folders over 1.8 MB or with sub-folders are refused by Claude Desktop itself. |
+| Files: "Not enough memory right now" | The watch could not start the delete / format job (internal RAM). Nothing was changed: try again a moment later. |
+| A sound is missing, the watch only vibrates | No internal DMA memory for the speaker at that moment (for example during an SD format); the next sound plays normally. |
+| The watch restarted by itself | Read `last_reset` in `watch://status` (`panic`, `task_watchdog`, `brownout`, …). |
 
 ---
 
@@ -702,7 +740,10 @@ components/wrist_wake/test/host/run_tests.sh
 - The Mac stops delivering queued questions while it sleeps; the queue server does not start at login yet (a
   LaunchAgent is planned).
 - The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
-- Battery capacity and consumption have not been measured.
+- Battery capacity and consumption have not been measured. During a Bluetooth folder push with Wi-Fi on and the
+  screen awake the battery fell about 45–50 % per hour.
+- The internal RAM is the tight resource (see the Hardware Buddy notes). A smaller display buffer frees the most,
+  but 20 lines instead of 50 made animations visibly slower and tore the screen, so it stays at 50.
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,
   night/field red mode. See "Maybe someday" in `PROGRESS.md`.
 

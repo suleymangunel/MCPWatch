@@ -452,9 +452,9 @@ static const tool_t TOOLS[] = {
      tool_motion},
     {"battery", "Battery",
      "{\"name\":\"battery\",\"description\":\"The watch battery: percent (from the voltage), mV, usb (plugged in), "
-     "charging, charge_mode (normal / limit_80 / off) and warned_below (20 or 10 when the watch has already shown its "
-     "low-battery warning, else 0). Useful before a long task or live listening; the watch warns the user by itself "
-     "below 20 % and 10 %.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
+     "charging, charge_mode (normal / limit_80 / off) and warned_below (the lowest threshold the watch has warned at, "
+     "e.g. 20 or 10; 0 = no warning yet). Useful before a long task or live listening; the watch warns the user by "
+     "itself below 20 % (Developer mode: any 10-90 %) and again at every further 10 % step.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",
      tool_battery},
     {"notify", "Notification",
      "{\"name\":\"notify\",\"description\":\"Tell the user something on their wrist watch without waiting for "
