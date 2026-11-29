@@ -60,8 +60,13 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   security type shown). Still to do: document a way in from outside (Tailscale, Cloudflare Tunnel, a phone hotspot),
   and a form for hidden networks (name + security type + password).
 
-- ⬜ **9. Measure and improve battery life**
-  Real numbers in the README for standby, hourly checks, MCP on, and Bluetooth on. The first question people ask.
+- 🟡 **9. Measure and improve battery life** — *power management done 2026-11-29*
+  Done: 80-240 MHz and automatic light sleep while the screen is dark (Bluetooth / MCP keep the watch out of deep
+  sleep), Animations Full / Reduced / Off, no face refresh while dark, one shared PMIC reading, a steady battery
+  number and phone-like warnings. Tried and dropped: Wi-Fi modem sleep with the MCP server on (48 of 60 requests
+  lost with Bluetooth on). Still to do: real numbers in the README for standby, timed checks, MCP on and
+  Bluetooth on - the first question people ask; they also decide whether MCP over Bluetooth (Wi-Fi off) is worth
+  building.
 
 - ⬜ **10. Quick replies**
   Ready answers for common kinds of questions: typing on a wrist is slow.
