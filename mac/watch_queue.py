@@ -7,7 +7,9 @@ question and writes the answer back. Questions are kept in a file, so they
 survive a restart of this script.
 
   watch_queue.py serve          run the queue (the hook starts it when needed)
-  watch_queue.py hook           Claude Code PermissionRequest hook (stdin -> stdout)
+  watch_queue.py hook           Claude Code PermissionRequest hook, queue only (stdin -> stdout)
+  watch_queue.py permission     Claude Code PermissionRequest hook: the watch directly when it can be
+                                reached, else the queue; no time limit (see permission())
   watch_queue.py ask "msg" B1 [B2 ...]   ask from the shell, prints the button
   watch_queue.py notify "msg" [--quiet] [--seconds N]   a notification, not waited for
   watch_queue.py status         list waiting questions
@@ -18,6 +20,8 @@ Endpoints (port 8765):
   POST /ask      localhost only: {"type":"choice"|"text","message",...} -> waits -> answer
                  {"type":"notify","message",...} -> queued at once (shown when the watch looks)
   GET  /pending  watch (Bearer token): oldest waiting question, 204 if none
+  GET  /state?id=ID  watch (Bearer token): {"state": "waiting"|"answered"|"withdrawn"|"unknown"} - while a
+                 question is on the watch it asks this; "withdrawn" = answered in the terminal, close it
   POST /answer   watch (Bearer token): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true} | {"id", "shown": true}
   POST /notice   watch (Bearer token): {"title", "text"} -> a macOS notification (e.g. low battery)
 """
@@ -39,6 +43,7 @@ STORE = os.path.join(HOME, ".mcpwatch_queue.json")
 TOKEN_FILE = os.path.join(HOME, ".mcpwatch_token")   # same token as the watch's MCP screen
 LOG = os.path.join(HOME, ".mcpwatch_queue.log")
 HOOK_WAIT_S = 570       # Claude Code hook timeout is 600 s
+PERMISSION_WAIT_S = 86400  # `permission`: the terminal can answer at any time, so the watch may take its time
 
 lock = threading.Condition()
 queue = []              # dicts: id, type, message, buttons, placeholder, created, expires, answer
@@ -101,6 +106,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             return self.reply(200, {"ok": True})
+        if self.path.startswith("/state?id="):
+            if not self.watch_ok():
+                return self.reply(401, {"error": "token"})
+            qid = self.path.split("=", 1)[1]
+            with lock:
+                q = next((q for q in queue if q["id"] == qid), None)
+                state = ("unknown" if q is None else "withdrawn" if q.get("withdrawn") else
+                         "answered" if q.get("answer") else "waiting")
+            return self.reply(200, {"state": state})
         if self.path != "/pending":
             return self.reply(404, {"error": "not found"})
         if not self.watch_ok():
@@ -179,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
                 save()
             log("new notify %s: %s" % (q["id"], q["message"].replace("\n", " | ")[:120]))
             return self.reply(200, {"status": "queued", "id": q["id"]})
-        wait = max(5, min(int(req.get("timeout_s", HOOK_WAIT_S)), 3600))
+        wait = max(5, min(int(req.get("timeout_s", HOOK_WAIT_S)), PERMISSION_WAIT_S))
+        pid = int(req.get("pid") or 0)  # the hook process: when it is gone, nobody waits any more
         q = {
             "id": uuid.uuid4().hex[:12],
             "type": "text" if req.get("type") == "text" else "choice",
@@ -196,7 +211,14 @@ class Handler(BaseHTTPRequestHandler):
             log("new %s: %s" % (q["id"], q["message"].replace("\n", " | ")[:120]))
             end = time.time() + wait
             while not q.get("answer") and time.time() < end:
-                lock.wait(timeout=end - time.time())
+                lock.wait(timeout=min(2.0, end - time.time()))
+                if pid and not q.get("answer") and not alive(pid):
+                    # Claude Code ended the hook: answered in the terminal. The watch sees
+                    # "withdrawn" via /state and closes the question if it is on the screen.
+                    q["answer"] = {"status": "withdrawn"}
+                    q["withdrawn"] = True
+                    q["answered_at"] = time.time()
+                    log("withdrawn %s (answered in the terminal)" % q["id"])
             ans = q.get("answer") or {"status": "timeout"}
             if q.get("answer"):
                 q["fetched_answer"] = True
@@ -205,6 +227,16 @@ class Handler(BaseHTTPRequestHandler):
             prune()
             save()
         self.reply(200, ans)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
 
 
 def discovery():
@@ -299,12 +331,128 @@ def hook():
                      ensure_ascii=False))
 
 
+def watch_host():
+    h = os.environ.get("MCPWATCH_HOST")
+    if not h:
+        try:
+            h = open(os.path.join(HOME, ".mcpwatch_ip")).read().strip()
+        except OSError:
+            h = ""
+    return h
+
+
+def find_tool_use(tpath, name, tool_input):
+    """The id of the newest tool_use in the transcript with this tool name and input."""
+    if not tpath:
+        return None
+    try:
+        with open(tpath, "rb") as f:
+            f.seek(max(0, os.path.getsize(tpath) - 2000000))
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if b"tool_use" not in line:
+            continue
+        try:
+            msg = json.loads(line).get("message") or {}
+        except ValueError:
+            continue
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        for c in content:
+            if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == name and \
+                    c.get("input") == tool_input:
+                return c.get("id")
+    return None
+
+
+def permission():
+    """PermissionRequest hook with no time limit. Claude Code shows its own prompt in the
+    terminal at the same time; whichever is answered first wins, and Claude Code ends this
+    process then. 1. The watch directly (Wi-Fi, MCP server on): the question appears at
+    once; the watch closes it when this connection closes. 2. Otherwise, or when the watch
+    gave up waiting (150 s): the queue - the watch brings it on its next check; the queue
+    withdraws it when this process ends. Prints a decision, or {} (= the terminal decides)."""
+    raw = sys.stdin.buffer.read()
+    try:
+        inp = json.loads(raw or b"{}")
+    except ValueError:
+        inp = {}
+    # Claude Code does NOT end this hook when the prompt is answered in the terminal
+    # (seen 2026-11-29). So watch for it: the transcript gets a tool_result for this tool
+    # call (allowed and run, or denied), or Claude Code itself is gone -> end; the queue
+    # then withdraws the question and the watch closes it.
+    ppid = os.getppid()
+    tpath = inp.get("transcript_path") or ""
+    tool_id = find_tool_use(tpath, inp.get("tool_name"), inp.get("tool_input"))
+    try:
+        start = os.path.getsize(tpath) if tpath else 0
+    except OSError:
+        start = 0
+
+    def resolved_watch():
+        pos = start
+        while os.getppid() == ppid:
+            time.sleep(1)
+            try:
+                with open(tpath, "rb") as f:
+                    f.seek(pos)
+                    new = f.read()
+            except OSError:
+                continue
+            pos += len(new)
+            if (tool_id and tool_id.encode() in new and b"tool_result" in new) or \
+                    (not tool_id and b"tool_result" in new) or b"[Request interrupted" in new:
+                log("permission: answered in the terminal - withdrawn")
+                os._exit(0)
+        os._exit(0)
+    threading.Thread(target=resolved_watch, daemon=True).start()
+    host, tok = watch_host(), token()
+    if host and tok:
+        import http.client
+        try:
+            c = http.client.HTTPConnection(host, 80, timeout=3)
+            c.connect()
+            c.sock.settimeout(None)  # connected: wait as long as the watch shows the question
+            c.request("POST", "/hook/permission", raw, {
+                "Authorization": "Bearer " + tok, "Content-Type": "application/json",
+                "X-Claude-Entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT", "unknown")})
+            r = c.getresponse()
+            body = r.read()
+            reason = r.getheader("X-MCPWatch-Reason") or ""
+            if r.status == 200 and reason != "timeout":
+                sys.stdout.write(body.decode() or "{}")  # a decision, or {} (Ask in terminal / Buddy)
+                return
+            log("permission: watch %s %s - to the queue" % (r.status, reason or ""))
+        except OSError as e:
+            log("permission: watch not reachable (%s) - to the queue" % e)
+    buttons = ["Allow", "Deny", "Ask in terminal"]
+    try:
+        ans = post_ask({"type": "choice", "message": permission_message(inp), "buttons": buttons,
+                        "timeout_s": PERMISSION_WAIT_S, "pid": os.getpid()})
+    except Exception as e:
+        log("permission: queue error: %s" % e)
+        print("{}")
+        return
+    if ans.get("status") != "answered" or ans.get("index") == 2:
+        print("{}")
+        return
+    decision = {"behavior": "allow"} if ans["index"] == 0 else {
+        "behavior": "deny", "message": "The user denied this on the watch."}
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}},
+                     ensure_ascii=False))
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "serve":
         serve()
     elif cmd == "hook":
         hook()
+    elif cmd == "permission":
+        permission()
     elif cmd == "ask":
         msg, buttons = sys.argv[2], sys.argv[3:] or ["Yes", "No"]
         print(json.dumps(post_ask({"type": "choice", "message": msg, "buttons": buttons, "timeout_s": 600}),

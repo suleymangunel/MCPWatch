@@ -16,6 +16,8 @@
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include <errno.h>
+#include "lwip/sockets.h"
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -961,8 +963,11 @@ static void hook_message(const cJSON *in, char *msg, size_t len)
     snprintf(msg, len, "%s%s%s\n\n%s%s%s", cwd ? base_name(cwd) : "", cwd ? "\n" : "", what, a, b[0] ? "\n\n" : "", b);
 }
 
-static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *message)
+// reason for "no decision" (header X-MCPWatch-Reason): "timeout" lets the Mac hook pass
+// the question on to the queue; "terminal" / "buddy" leave it to the terminal / Desktop
+static esp_err_t hook_reply_why(httpd_req_t *req, const char *behavior, const char *message, const char *why)
 {
+    if (why) httpd_resp_set_hdr(req, "X-MCPWatch-Reason", why);
     cJSON *o = cJSON_CreateObject();
     if (behavior) {
         cJSON *h = cJSON_AddObjectToObject(o, "hookSpecificOutput");
@@ -974,6 +979,35 @@ static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *
     esp_err_t e = send_json(req, o);
     cJSON_Delete(o);
     return e;
+}
+
+static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *message)
+{
+    return hook_reply_why(req, behavior, message, NULL);
+}
+
+// While a permission question waits on the watch, the Mac's hook keeps the connection
+// open. Claude Code also asks in the terminal; answered there, it ends the hook and the
+// connection closes: this task notices (peek returns 0) and closes the question.
+static volatile int s_hook_fd = -1;
+static TaskHandle_t s_hook_watch;
+static void hook_watch_task(void *arg)
+{
+    (void)arg;
+    while (s_hook_fd >= 0) {
+        vTaskDelay(pdMS_TO_TICKS(500));
+        int fd = s_hook_fd;
+        if (fd < 0) break;
+        char c;
+        int n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
+        if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+            ESP_LOGI(TAG, "permission: the hook closed the connection (answered in the terminal)");
+            ui_ask_dismiss();
+            break;
+        }
+    }
+    s_hook_watch = NULL;
+    vTaskDelete(NULL);
 }
 
 bool mcp_hook_covered_by_buddy(httpd_req_t *req)
@@ -1013,7 +1047,7 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     if (mcp_hook_covered_by_buddy(req)) {  // Claude Desktop asks over Bluetooth instead
         drain_body(req);
         ESP_LOGI(TAG, "permission hook from Claude Desktop: left to Hardware Buddy");
-        return hook_reply(req, NULL, NULL);
+        return hook_reply_why(req, NULL, NULL, "buddy");
     }
     char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!body) return ESP_ERR_NO_MEM;
@@ -1036,10 +1070,16 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
 
     static const char *const btns[] = {"Allow", "Deny", "Ask in terminal"};
     int idx = -1;
+    s_hook_fd = httpd_req_to_sockfd(req);
+    if (xTaskCreate(hook_watch_task, "hook_watch", 2560, NULL, 3, &s_hook_watch) != pdPASS) s_hook_watch = NULL;
     ui_ask_result_t r = ui_ask_choice(msg, btns, 3, HOOK_ASK_S, &idx);
+    s_hook_fd = -1;
+    for (int i = 0; i < 20 && s_hook_watch; i++) vTaskDelay(pdMS_TO_TICKS(50));  // let the watcher end
     log_call(toolname, r == UI_ASK_OK);
-    ESP_LOGI(TAG, "permission %s -> %s", toolname, r != UI_ASK_OK ? "no answer" : btns[idx]);
-    if (r != UI_ASK_OK || idx == 2) return hook_reply(req, NULL, NULL);  // terminal decides
+    ESP_LOGI(TAG, "permission %s -> %s", toolname,
+             r == UI_ASK_OK ? btns[idx] : r == UI_ASK_CANCELLED ? "withdrawn / closed" : "no answer");
+    if (r == UI_ASK_TIMEOUT) return hook_reply_why(req, NULL, NULL, "timeout");  // the Mac passes it to the queue
+    if (r != UI_ASK_OK || idx == 2) return hook_reply_why(req, NULL, NULL, "terminal");  // terminal decides
     if (idx == 0) return hook_reply(req, "allow", NULL);
     return hook_reply(req, "deny", "The user denied this on the watch.");
 }

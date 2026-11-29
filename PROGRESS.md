@@ -249,6 +249,16 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   warning comes only at a level number. Exception: a cold start below the threshold warns once.
   Researched: the AXP2101 IRQ pin goes only to a 10 kΩ pull-up (net `EXIO5`), not to the ESP32, so the PMIC cannot
   wake the watch from deep sleep; a ULP poll over I2C would be the way.
+- **Permission prompts: watch or queue, withdrawn when answered in the terminal (2026-11-29)** — with the watch
+  asleep or MCP off, `watch_permission.sh` printed nothing and only the terminal asked. Claude Code shows its prompt
+  in the terminal *while* the hook runs (the first answer wins), so a waiting hook costs nothing: the hook
+  (`watch_queue.py permission`) now tries the watch directly, else the queue, with no time limit (hook timeout
+  86400 s). Found while testing: **Claude Code does not end the hook when the prompt is answered in the terminal**
+  (the process kept waiting), so the queued question still showed up on the watch. The hook now finds its tool call
+  in the transcript (`transcript_path`, same name + input -> `tool_use` id) and ends as soon as a `tool_result` for it
+  appears (allowed and run, or denied) or the request is interrupted. The queue withdraws a question when the hook
+  process is gone (`/state?id=` says "withdrawn"); the watch asks that every 3 s while a queue question is on the
+  screen, and watches the hook's connection (peek = closed) for a direct question, and closes it.
 - **Deep-sleep wake broken by automatic light sleep (2026-11-29)** — after power management came in, BOOT needed
   several presses to wake the watch from deep sleep and movement never woke it. Bisected: the firmware before power
   management woke at once; with frequency scaling but no light sleep (tickless idle off) it woke at once too; so the

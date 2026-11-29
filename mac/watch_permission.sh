@@ -1,15 +1,10 @@
 #!/bin/sh
-# Claude Code PermissionRequest hook: asks on the watch (Allow / Deny / Ask in terminal)
-# and prints the watch's decision. Prints nothing when the watch cannot be reached or
-# "Ask in terminal" is chosen: Claude Code then asks in the terminal as usual.
-# Give the hook a timeout of 180 s: the watch waits 150 s for an answer.
-# Inside Claude Desktop (CLAUDE_CODE_ENTRYPOINT=claude-desktop) the watch answers "no
-# decision" at once while Hardware Buddy is linked: Desktop then asks over Bluetooth, once.
+# Claude Code PermissionRequest hook: asks on the watch (Allow / Deny / Ask in terminal).
+# Claude Code shows its own prompt in the terminal at the same time; the first answer wins.
+#   - watch reachable (Wi-Fi, MCP server on): the question appears at once
+#   - otherwise: it goes to the queue and the watch brings it on its next check
+#   - answered in the terminal: the question is withdrawn from the watch / the queue
+# No time limit: give the hook a long timeout in ~/.claude/settings.json (86400 s).
+# exec: the Python process takes this PID, so Claude Code ending the hook ends it too.
 #   watch address: $MCPWATCH_HOST, else ~/.mcpwatch_ip; token: ~/.mcpwatch_token
-host=${MCPWATCH_HOST:-$(cat "$HOME/.mcpwatch_ip" 2>/dev/null)}
-tok=$(cat "$HOME/.mcpwatch_token" 2>/dev/null)
-[ -n "$host" ] && [ -n "$tok" ] || exit 0
-curl -sf -m 170 -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
-    -H "X-Claude-Entrypoint: ${CLAUDE_CODE_ENTRYPOINT:-unknown}" \
-    --data-binary @- "http://$host/hook/permission" || true
-exit 0
+exec /usr/bin/python3 -I "$(dirname "$0")/watch_queue.py" permission

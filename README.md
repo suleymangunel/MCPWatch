@@ -389,8 +389,14 @@ Two small scripts (built-in `sh` and `curl` only) connect Claude Code's
 - `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background.
   The face line `8:MCP SRV` shows **WORKING** / **WAITING**, the tower reacts, and **Buddy → Claude Code** lists what
   Claude is doing.
-- `mac/watch_permission.sh` asks permission prompts on the watch: **Allow / Deny / Ask in terminal**. If the watch
-  cannot be reached it prints nothing and Claude Code asks in the terminal as usual.
+- `mac/watch_permission.sh` asks permission prompts on the watch: **Allow / Deny / Ask in terminal**. Claude Code
+  shows its own prompt in the terminal at the same time; **the first answer wins and the other one goes away**:
+  - watch awake with the MCP server on: the question appears on the watch at once;
+  - watch asleep or MCP off (or no answer on the watch within 150 s): the question goes to the **queue** and the
+    watch brings it on its next check (`watch_queue.py serve` must run);
+  - answered in the terminal: the hook sees the tool's result in Claude Code's transcript, ends, and the question is
+    withdrawn - closed on the watch within a second or two, or never shown;
+  - no time limit (the terminal waits anyway): give the hook a timeout of **86400** s.
 
 Both read the watch address from `~/.mcpwatch_ip` (one line; the Desktop bridge keeps it up to date) and the token
 from `~/.mcpwatch_token`, so no secret goes into the settings file:
@@ -405,7 +411,7 @@ Add to `~/.claude/settings.json` (merge with any `hooks` you already have; use t
 ```json
 {
   "hooks": {
-    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "command", "timeout": 180,
+    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "command", "timeout": 86400,
                             "command": "/path/to/mcpwatch/mac/watch_permission.sh" }] }],
     "PreToolUse":        [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
     "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "/path/to/mcpwatch/mac/watch_event.sh" }] }],
@@ -664,8 +670,10 @@ stdio ↔ HTTP bridge. Remembers the last watch IP (`~/.mcpwatch_ip`) and caches
 (`~/.mcpwatch_tools.json`) so Claude Desktop connects even while the watch sleeps.
 
 ### `mac/watch_event.sh`, `mac/watch_permission.sh` — Claude Code hooks
-See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `sh` and `curl` only;
-the watch address from `$MCPWATCH_HOST` or `~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`.
+See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `watch_event.sh` is `sh`
+and `curl` only; `watch_permission.sh` hands over to `watch_queue.py permission` (Python standard library: the watch
+directly, else the queue, withdrawn when answered in the terminal). The watch address from `$MCPWATCH_HOST` or
+`~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`.
 
 ### `mac/watch_listen.swift` — live listening player
 ```bash

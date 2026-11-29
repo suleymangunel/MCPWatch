@@ -233,6 +233,46 @@ static bool answer(const char *ip, cJSON *a)
     return code == 200;  // 404: the question expired on the Mac meanwhile
 }
 
+// While a queue question is on the watch: is it still wanted? A permission question that
+// was answered in the terminal is "withdrawn" on the Mac (its hook ended): close it here.
+static char s_watch_ip[16], s_watch_id[16];
+static volatile bool s_watch_on;
+static TaskHandle_t s_watch_task;
+static void withdraw_watch_task(void *arg)
+{
+    (void)arg;
+    char path[48];
+    snprintf(path, sizeof(path), "/state?id=%s", s_watch_id);
+    while (s_watch_on) {
+        for (int i = 0; i < 30 && s_watch_on; i++) vTaskDelay(pdMS_TO_TICKS(100));  // every 3 s
+        if (!s_watch_on) break;
+        char *body = NULL;
+        int code = http(s_watch_ip, path, NULL, &body);
+        bool gone = code == 200 && body && (strstr(body, "\"withdrawn\"") || strstr(body, "\"unknown\""));
+        free(body);
+        if (gone) {
+            ESP_LOGI(TAG, "question %s withdrawn on the Mac: closed", s_watch_id);
+            ui_ask_dismiss();
+            break;
+        }
+    }
+    s_watch_task = NULL;
+    vTaskDelete(NULL);
+}
+
+static void withdraw_watch(const char *ip, const char *id, bool on)
+{
+    if (on) {
+        strlcpy(s_watch_ip, ip, sizeof(s_watch_ip));
+        strlcpy(s_watch_id, id, sizeof(s_watch_id));
+        s_watch_on = true;
+        if (xTaskCreate(withdraw_watch_task, "q_withdraw", 4096, NULL, 3, &s_watch_task) != pdPASS) s_watch_task = NULL;
+    } else {
+        s_watch_on = false;
+        for (int i = 0; i < 60 && s_watch_task; i++) vTaskDelay(pdMS_TO_TICKS(100));  // an HTTP call may be running
+    }
+}
+
 // one question from the queue; returns false when there is none / no queue
 static bool handle_one(const char *ip)
 {
@@ -270,8 +310,10 @@ static bool handle_one(const char *ip)
         if (shown) cJSON_AddBoolToObject(a, "shown", true);
     } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
         static EXT_RAM_BSS_ATTR char text[512];
+        withdraw_watch(ip, cJSON_IsString(id) ? id->valuestring : "", true);
         r = ui_ask_text(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsString(ph) ? ph->valuestring : "",
                         timeout, text, sizeof(text));
+        withdraw_watch(ip, NULL, false);
         if (r == UI_ASK_OK) cJSON_AddStringToObject(a, "text", text);
     } else {
         const char *caps[UI_ASK_MAX_BUTTONS];
@@ -280,7 +322,9 @@ static bool handle_one(const char *ip)
         cJSON_ArrayForEach(b, btns) if (n < UI_ASK_MAX_BUTTONS && cJSON_IsString(b)) caps[n++] = b->valuestring;
         if (!n) { caps[0] = "OK"; n = 1; }
         int idx = -1;
+        withdraw_watch(ip, cJSON_IsString(id) ? id->valuestring : "", true);
         r = ui_ask_choice(cJSON_IsString(msg) ? msg->valuestring : "", caps, n, timeout, &idx);
+        withdraw_watch(ip, NULL, false);
         if (r == UI_ASK_OK) cJSON_AddNumberToObject(a, "index", idx);
     }
     s_incoming = false;
