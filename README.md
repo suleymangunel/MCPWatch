@@ -510,7 +510,7 @@ instructions; Claude Code lists them as slash commands such as `/mcp__watch__awa
 
 | Resource | Type | Content |
 |---|---|---|
-| `watch://status` | JSON | battery, Wi-Fi, Bluetooth (and the Claude Desktop link), firmware, uptime, `last_reset` (power_on, panic, watchdog, brownout, …), local time |
+| `watch://status` | JSON | battery, Wi-Fi, Bluetooth (and the Claude Desktop link), firmware, uptime, `last_reset` (power_on, panic, watchdog, brownout, …), `memory` (free internal / DMA / PSRAM bytes), local time |
 | `watch://screen` | JPEG | the display now, taken silently |
 | `watch://calls` | JSON | the last tool calls |
 | `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
@@ -592,8 +592,11 @@ watch or downloaded with the web file manager.
   (~12.7 KB) for ever after the first sound, and the SD card then had no DMA memory left: screenshots were not saved,
   delete and format waited for ever, and a failed audio set-up crashed the watch on the next sound.
   `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
-  TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements, about **38 KB** of
-  internal RAM is free with Wi-Fi, Bluetooth, the SD card and the MCP server running.
+  TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements and allocations above
+  512 bytes in PSRAM, about **43 KB** of internal RAM is free with Wi-Fi, Bluetooth, the SD card and the MCP server
+  running (`memory` in `watch://status`).
+- During a folder push Claude Desktop sends no heartbeat, so the pieces of the transfer count as link activity
+  (otherwise face line `5:BT` fell back to `ON` after 30 s).
 **Timings (measured on this watch with a MacBook)**
 
 | What | How long | Why |

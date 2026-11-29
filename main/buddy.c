@@ -257,6 +257,9 @@ static void push_end(bool keep_fast)
 
 static void push_cmd(const char *cmd, const cJSON *j)
 {
+    // the desktop sends no heartbeat while it pushes a folder: its pieces keep the link
+    // "alive" (buddy_linked), otherwise face line 5:BT fell back to ON after 30 s
+    s_last_snap_us = esp_timer_get_time();
     if (!strcmp(cmd, "char_begin")) {
         push_end(true);
         const char *name = str_of(j, "name");

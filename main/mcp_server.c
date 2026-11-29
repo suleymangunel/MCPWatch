@@ -566,6 +566,12 @@ static cJSON *status_json(void)
                                       "efuse", "power_glitch", "cpu_lockup"};
     int rr = esp_reset_reason();
     cJSON_AddStringToObject(o, "last_reset", rr >= 0 && rr < (int)(sizeof(RR) / sizeof(RR[0])) ? RR[rr] : "other");
+    cJSON *mem = cJSON_AddObjectToObject(o, "memory");  // internal RAM is the scarce one (Wi-Fi, BT, SD, sound)
+    cJSON_AddNumberToObject(mem, "internal_free", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(mem, "internal_largest", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(mem, "internal_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(mem, "dma_free", heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(mem, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     power_status_t p = {0};
     if (power_read(&p) == ESP_OK) {
         cJSON *b = cJSON_AddObjectToObject(o, "battery");

@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-11-28 · Firmware version: `v1.0.1` (`main/version.h`, `PROJECT_VER`)
+Last updated: 2026-11-29 · Firmware version: `v1.0.1` (`main/version.h`, `PROJECT_VER`)
 
 ## 1. Project goal
 
@@ -109,9 +109,20 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Claude Desktop Hardware Buddy (Bluetooth, 2026-11-28)**: `main/ble.c` (Nordic UART Service, LE Secure
   Connections bonding with a passkey shown on the watch, bonds in NVS, name `Claude-MCPWatch-XXXX`) and
   `main/buddy.c` (newline JSON: heartbeat snapshots, permission prompts → question screen Allow / Deny → `once` /
-  `deny`, `status`, `name`, `owner`, `unpair`; no folder push). Tested with Claude Code Desktop: Allow and Deny both
+  `deny`, `status`, `name`, `owner`, `unpair`; folder push to `/sdcard/ClaudeBuddyFolder/<name>` since
+  2026-11-28). Tested with Claude Code Desktop: Allow and Deny both
   reached the session. Velocity = median seconds to answer (last 16); display name, Approved / Denied and the
   answer times are kept in NVS (`bd_*` keys).
+- **Folder push (Hardware Buddy, 2026-11-28)**: a folder dropped on the Hardware Buddy window is written to
+  `/sdcard/ClaudeBuddyFolder/<name>` (`char_begin` / `file` / `chunk` / `file_end` / `char_end`, every ack carries the
+  byte count). Claude Desktop's limits: 1.8 MB, files only. ~1.4 KB/s with a 30 ms connection interval during the
+  transfer; 1.37 MB (7 photos) in ~13.5 min, all files identical by SHA-256. A folder with the same name is emptied
+  first.
+- **Low-battery warning (2026-11-28)**: a card with sound (60 s) below 20 % and 10 %; Developer mode: threshold 10–90 %
+  and every further 10 % step. The same text goes to the Mac (`POST /notice` on the queue → macOS notification),
+  sent by the queue task and retried when Wi-Fi is back (up to 30 min). `battery` MCP tool.
+- **Audio on demand (2026-11-28)**: `main/audio_hw.c` replaces the BSP's audio set-up; the I2S channels and their
+  DMA buffers exist only while a sound plays or the microphone runs (see section 6).
 - **Charge** (Settings): Normal (100 %), Limit (stops at 4.0 V, ~80 %, for battery life), Off (runs from USB);
   stored in NVS and applied at boot; battery percentage computed from the voltage.
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
@@ -151,6 +162,11 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Charge modes Normal / Limit (4.0 V, ~80 %) / Off (Settings → Charge) | A lithium battery wears fastest when held full at 4.2 V; the watch often sits on USB. 4.0 V is about 80 % and restarts below ~3.9 V |
 | Battery percentage from the voltage, not the PMIC gauge | The gauge jumps to 100 % when the charger reports done, which with Limit happens at 4.0 V |
 | MCP screenshot as JPEG, silent and unsaved | MCP clients need PNG/JPEG (BMP is ~600 KB); one capture function for BOOT and MCP; the user asked for no sound, flash or file |
+| Own audio layer (`audio_hw.c`) instead of `bsp_audio_*` | The BSP keeps both I2S channels and ~12.7 KB of internal DMA RAM after the first sound and asserts after a failed init; we need that RAM for the SD card |
+| Sound only while it plays; the speaker alone opens TX only, 4 DMA buffers | Idle DMA use 0 instead of 12.7 KB; ~30–50 ms set-up per sound is not noticeable |
+| Task stacks sized from measured high-water marks, not moved to PSRAM | Every task that reads a setting touches flash (NVS), and a PSRAM stack must not run while the flash cache is off; smaller internal stacks are safe |
+| Display buffer stays at 50 lines | 20 lines freed ~64 KB but animations were visibly slower and the screen tore (2026-11-28, reverted) |
+| `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512 (2026-11-29) | Allocations above 512 bytes go to PSRAM; +~4 KB internal (less than expected: Wi-Fi, lwIP and NimBLE already prefer PSRAM) |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
@@ -206,6 +222,30 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   (`idf.py merge-bin`); merge_bin fills 0x9000-0xF000 (the NVS partition) with 0xFF, so Wi-Fi, the MCP token, the
   Bluetooth bond and all settings were lost although "keep" was chosen. The manifest now lists three parts
   (bootloader 0x0, partition table 0x8000, app 0x10000) and NVS is untouched; verified by reinstalling with "keep".
+- **`5:BT` fell back to ON during a folder push (2026-11-29)** — the watch counts the Claude Desktop link as alive
+  while a heartbeat snapshot came in the last 30 s (`buddy_linked()`). Claude Desktop sends no heartbeat while it
+  pushes a folder, so after 30 s of transfer the face showed `ON` instead of `DESKTOP` (and the link looked gone),
+  then `DESKTOP` again when the push ended. Every folder-push command (`char_begin` … `char_end`) now counts as link
+  activity too (`push_cmd()` in `main/buddy.c`).
+- **Speaker kept the DMA memory, SD writes failed (2026-11-28)** — after the first sound the BSP kept both I2S
+  channels with their DMA buffers (~12.7 KB of internal DMA RAM, free DMA fell to ~1 KB). The SD driver then could
+  not get a DMA bounce buffer: screenshots were "NOT saved" (`sdmmc_cmd: allocate_dma_buf: not enough mem`). Fixed
+  by `main/audio_hw.c` (channels only while a sound plays, freed afterwards; TX only for the speaker).
+- **Crash during a folder push + MCP + a permission prompt (2026-11-28)** — with internal RAM exhausted the I2S
+  init failed (`i2s_alloc_dma_desc: allocate DMA buffer failed`); the BSP deleted the channels but kept the stale
+  handles, so the next sound "succeeded" without a data interface and asserted (`bsp_audio_codec_speaker_init …
+  (i2s_data_if)`), and the watch restarted. `audio_hw.c` clears everything after a failure; that sound is skipped
+  (vibration only). Reproduced the same load afterwards: no crash.
+- **Vibration kept running after a crash (2026-11-28)** — GPIO18 (motor, high = on) keeps its level through a
+  software reset and nothing switched it off at boot. `app_main()` now sets it low first thing.
+- **Delete / format stuck on "Deleting…" / "0 %" (2026-11-28)** — not the SD card: the 8 KB `files_job` task could
+  not be created (largest free internal block 7.7 KB) and the result was never checked. Now 5 KB, and a failed
+  start shows "Not enough memory right now" (web format: `503`). An early-boot audio init that reserved the I2S
+  DMA memory for good made the format hang every time and was reverted.
+- **Internal RAM (2026-11-28/29)** — task stacks from measured high-water marks (LVGL draw threads 8 → 4.5 KB ×2,
+  bootbtn 12 → 7, queue 6 → 4.5, buddy_rx 6 → 4, buddy_ask 4 → 3, web server 8 → 7.5 KB; 6 KB was too little for the
+  MCP screenshot: 436 bytes left) and `ALWAYSINTERNAL` 512: idle free internal RAM ~10 KB → ~43 KB, DMA ~3 → ~35 KB.
+  `watch://status` reports `memory` and `last_reset`.
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.
@@ -221,7 +261,10 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Queue delivery stops while the Mac sleeps** (`sleep 1`, `womp 0`); `caffeinate` was used for tests.
 - **The queue server does not start by itself when the Mac logs in.**
 - **The watch IP can change via DHCP** (last: 192.168.1.50); the Claude Code configuration uses a fixed IP.
-- Battery capacity and consumption not measured.
+- Battery capacity and consumption not measured (a Bluetooth folder push with Wi-Fi on and the screen awake: ~45–50 %
+  per hour).
+- **Internal RAM is the tight resource**: ~43 KB free at idle; an SD format takes ~9 KB of DMA memory for ~10 s,
+  during which a sound is skipped. Open: our static buffers to PSRAM (RAM plan step 4).
 - The double-shake gesture is experimental (needs the FIFO + gyroscope).
 
 ## 8. Renamed names (2026-11-25)

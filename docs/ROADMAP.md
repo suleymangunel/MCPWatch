@@ -109,9 +109,9 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 - 🟡 **19. Internal RAM headroom** — *first part done 2026-11-28*
   Wi-Fi, Bluetooth, the SD card, sound and the display all need internal (DMA) RAM. Done: sound only while it plays
   (`main/audio_hw.c`), task stacks from measurements, no endless wait when a job cannot start: idle free internal RAM
-  ~10 → ~38 KB, and the crash under load (folder push + MCP + a permission prompt) is gone. Open: small allocations
-  to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`), our static buffers to PSRAM. Tried and dropped: a 20-line display
-  buffer (visibly slower, tearing).
+  ~10 → ~38 KB, and the crash under load (folder push + MCP + a permission prompt) is gone. 2026-11-29: allocations
+  above 512 bytes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512): ~43 KB free. Open: our static buffers
+  to PSRAM. Tried and dropped: a 20-line display buffer (visibly slower, tearing).
 
 ---
 
