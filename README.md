@@ -193,7 +193,8 @@ The seven building blocks of the system:
   voltage, because the PMIC's own gauge jumps to 100 % when the charger stops at the limit.
 
 **Low-battery warning**
-- Below **20 %** the watch shows a "Battery" card with a sound and vibration (60 s), and again at **10 %**.
+- When the battery shown on the watch reaches **20 %**, the watch shows a "Battery" card with a sound and vibration
+  (60 s), and again at **10 %**. The warning uses the same number as the watch face, like a phone.
 - With **Developer mode** on, **Settings → Charge → Warn below** picks the first threshold, 10–90 % in steps of 10;
   the watch then warns at that level and at every further 10 % step (80 % → 80, 70, 60 … 10). With Developer mode
   off the setting is fixed at 20 % and greyed out.
@@ -201,6 +202,16 @@ The seven building blocks of the system:
   Without Wi-Fi at that moment it is sent when Wi-Fi is back, if it is less than 30 minutes old.
 - Plugging in USB, or the battery climbing 5 % above the threshold, starts the warnings again. Claude can read the
   same state with the `battery` tool (`warned_below`).
+- In deep sleep nothing is measured (the processor is off, and the PMIC's interrupt line is not wired to the ESP32
+  on this board): a level passed during sleep is warned right after the next wake-up.
+
+**The battery number**
+- It comes from the battery voltage (the PMIC's own gauge jumps to 100 % when the charger stops at the Limit). The
+  voltage moves with the load: on USB with charging off the battery rests, on battery the screen, Wi-Fi and
+  Bluetooth pull it down by ~60 mV (half that with the screen dark), which the watch adds back.
+- So that it reads like a phone, the number on the screen is held for 30 s after USB is plugged in or out, then
+  follows the measurement by one point per 30 s, and never goes up while on battery. The PMIC is read at most every
+  2 s, and everything (face, Charge page, Bluetooth, MCP) shares that reading.
 
 **Other**
 - Screenshot: hold BOOT for 2 s → 24-bit BMP in `/sdcard/screenshots/`, with a flash and a shutter sound.
@@ -456,7 +467,7 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 | `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |
 | `notify` | `message`, `seconds` (3–300, default 15), `quiet` | `{"status":"shown"}` at once; the watch shows the message until OK or the time is up |
 | `motion` | `window_ms` (100–3000, default 500) | accelerometer numbers in the screen's axes, silent — see [Reading the motion numbers](#reading-the-motion-numbers) |
-| `battery` | — | `percent`, `mV`, `usb`, `charging`, `charge_mode`, `warned_below` (the lowest low-battery threshold already shown, 0 = none) |
+| `battery` | — | `percent` (as on the face), `percent_now` (the estimate right now), `mV`, `usb`, `charging`, `charge_mode`, `warned_below` (the lowest low-battery threshold already shown, 0 = none) |
 
 - A question waits at most 10 minutes for an answer (`timeout_seconds` up to 600).
 - Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be

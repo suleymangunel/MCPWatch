@@ -324,6 +324,7 @@ static cJSON *tool_battery(const cJSON *args)
     int m = settings_get_i32("chg_mode", 0);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddNumberToObject(o, "percent", p.percent);
+    cJSON_AddNumberToObject(o, "percent_now", p.percent_now);  // unsmoothed estimate (the warning uses it)
     cJSON_AddNumberToObject(o, "mV", p.battery_mv);
     cJSON_AddBoolToObject(o, "usb", p.usb_present);
     cJSON_AddBoolToObject(o, "charging", p.charging);
@@ -452,7 +453,8 @@ static const tool_t TOOLS[] = {
      "default 500\"}}}}",
      tool_motion},
     {"battery", "Battery",
-     "{\"name\":\"battery\",\"description\":\"The watch battery: percent (from the voltage), mV, usb (plugged in), "
+     "{\"name\":\"battery\",\"description\":\"The watch battery: percent (as on the watch face: from the voltage, "
+     "changes slowly), percent_now (the estimate right now, corrected for the load), mV, usb (plugged in), "
      "charging, charge_mode (normal / limit_80 / off) and warned_below (the lowest threshold the watch has warned at, "
      "e.g. 20 or 10; 0 = no warning yet). Useful before a long task or live listening; the watch warns the user by "
      "itself below 20 % (Developer mode: any 10-90 %) and again at every further 10 % step.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}",

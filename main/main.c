@@ -59,8 +59,8 @@ static int64_t queue_wake_in(int64_t now)
     int64_t q = queue_next_check_in(now);
     if (q < 0) return -1;
     power_status_t p = {0};
-    if (power_read(&p) == ESP_OK && p.battery_present && !p.usb_present && p.percent >= 0 && p.percent < 20) {
-        ESP_LOGI(TAG, "battery %d %%: no timed message checks", p.percent);
+    if (power_read(&p) == ESP_OK && p.battery_present && !p.usb_present && p.percent_now >= 0 && p.percent_now < 20) {
+        ESP_LOGI(TAG, "battery %d %%: no timed message checks", p.percent_now);
         return -1;
     }
     return q;
@@ -240,9 +240,7 @@ void app_main(void)
     xTaskCreate(boot_button_task, "bootbtn", 7168, NULL, 3, NULL);  // big: renders the screenshot (LVGL) and writes the SD
     while (true) {
         mcp_tick();  // MCP server follows its switch and Wi-Fi
-        static int64_t bat_t;  // low-battery warning: every 30 s (and right after start)
-        if (!bat_t || esp_timer_get_time() - bat_t > 30000000) {
-            bat_t = esp_timer_get_time();
+        {   // low-battery warning: it keeps its own timing (30 s, 2 s while confirming)
             battery_warn_tick();
         }
         static int64_t mem_t;  // internal RAM (Wi-Fi + Bluetooth need it): debug log every 10 s

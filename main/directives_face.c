@@ -73,7 +73,7 @@ static void make_lines(bool blink_off)
     if (power_read(&p) == ESP_OK && p.battery_present) {
         // lightning while on USB: charging, or full (the PMU then reports "not charging")
         // lightning only while really charging; on USB without charging say why
-        int mode = settings_get_i32("chg_mode", 0);  // Charge app: 0 normal, 1 limit, 2 off
+        int mode = power_get_charge_mode();  // 0 normal, 1 limit, 2 off (kept in memory: no NVS read 4x/s)
         // the PMIC says "charging" for a moment on plug-in even above the limit:
         // count it only while the battery is really below the stop voltage
         if (p.charging && p.charge_target_mv && p.battery_mv + 30 >= p.charge_target_mv) p.charging = false;

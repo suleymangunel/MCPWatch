@@ -6,6 +6,7 @@
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -39,18 +40,27 @@ void battery_warn_tick(void)
         s_magic = 0x5A17;
         s_warned = 100;
     }
+    // The number on the watch face decides (power_status_t.percent): it is already
+    // smoothed (held 30 s after a USB change, then 1 point per 30 s, never up on battery),
+    // so the warning shows the same number as the face, like a phone. Checked every 5 s.
+    static int64_t s_next;
+    int64_t now = esp_timer_get_time();
+    if (now < s_next) return;
+    s_next = now + 5000000;
+
     power_status_t p = {0};
     if (power_read(&p) != ESP_OK || !p.battery_present || p.percent < 0) return;
     int warn_1 = battery_warn_threshold();
-    if (p.usb_present || p.percent >= warn_1 + 5) {  // +5: the reading wobbles a few % around a threshold
+    if (p.usb_present || p.percent >= warn_1 + 5) {  // +5: no re-arming while it hovers at a threshold
         s_warned = 100;
         return;
     }
-    // the threshold and every 10 % below it: 80 -> 80, 70, ..., 10. The level just above
-    // the reading: 79 % -> 80, 69 % -> 70, 5 % -> 10
-    if (p.percent >= warn_1) return;
-    int th = (p.percent / 10 + 1) * 10;
+    // On reaching the threshold and every 10 % below it: 80 -> 80, 70, ..., 10. The level
+    // reached: 80 % -> 80, 75 % -> 80 (it was passed during deep sleep), 70 % -> 70.
+    if (p.percent > warn_1) return;
+    int th = (p.percent + 9) / 10 * 10;
     if (th > warn_1) th = warn_1;
+    if (th < WARN_2) th = WARN_2;
     if (th >= s_warned) return;  // this level has been warned already
     s_warned = th;
     snprintf(s_msg, sizeof(s_msg), "Battery %d %%. Put the watch on the charger.", p.percent);

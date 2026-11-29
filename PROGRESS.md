@@ -231,6 +231,16 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   (`idf.py merge-bin`); merge_bin fills 0x9000-0xF000 (the NVS partition) with 0xFF, so Wi-Fi, the MCP token, the
   Bluetooth bond and all settings were lost although "keep" was chosen. The manifest now lists three parts
   (bootloader 0x0, partition table 0x8000, app 0x10000) and NVS is untouched; verified by reinstalling with "keep".
+- **Battery number jumped on USB plug / unplug, early and confusing warnings (2026-11-29)** — the percentage comes
+  from the voltage; unplugging puts the load on the battery (measured ~60 mV within seconds, ~110 mV after minutes
+  at ~50 %), so the face fell 58 → 44 % in seconds and rose again on USB with charging off; the warning fired at a
+  "37 %" that was ~52 % at rest, and a level passed in deep sleep was only seen at the next wake-up (75 % for the
+  80 % threshold). Now: the PMIC is read at most every 2 s and shared (the face read it 4x/s, plus the charge mode
+  from NVS 4x/s); load compensation +60 mV with the screen on, +30 mV dark (was +37 mV fading below 50 %); the shown
+  number is held 30 s after a USB change, then moves 1 point per 30 s and never up on battery; the warning uses that
+  same number (checked every 5 s) "on reaching" each level, like a phone. `battery` reports `percent_now` too.
+  Researched: the AXP2101 IRQ pin goes only to a 10 kΩ pull-up (net `EXIO5`), not to the ESP32, so the PMIC cannot
+  wake the watch from deep sleep; a ULP poll over I2C would be the way.
 - **Level bubble went to the low side (2026-11-29)** — a minus sign added on 2026-11-19 compensated an axis map
   that had been learned with the wrong left/right sign. The browser install of 2026-11-28 reset NVS, the level fell
   back to the default map (which is right: the `motion` tool reads the same map and was checked by hand), and the
