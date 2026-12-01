@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-11-29 · Firmware version: `v1.1.1` (`main/version.h`, `PROJECT_VER`)
+Last updated: 2026-11-29 · Firmware version: `v1.2.0` (`main/version.h`, `PROJECT_VER`)
 
 ## 1. Project goal
 
