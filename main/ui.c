@@ -1,5 +1,9 @@
 // Watch UI: watch face, Info, Settings, Wi-Fi network list, Wi-Fi password.
 // Labels are English: the built-in Montserrat fonts have no Turkish glyphs.
+#include "esp_log.h"
+#include "driver/gpio.h"
+#include "storage.h"
+#include "esp_system.h"
 #include "esp_attr.h"
 #include "esp_pm.h"
 #include "ui.h"
@@ -615,6 +619,60 @@ static void on_open_wifi_list(lv_event_t *e)
     go(s_wifi_list, true);
 }
 
+// Restart? Yes / No - an overlay on the top layer
+static lv_obj_t *s_restart_ov;
+
+static void on_restart_no(lv_event_t *e)
+{
+    (void)e;
+    if (s_restart_ov) lv_obj_delete_async(s_restart_ov);
+    s_restart_ov = NULL;
+}
+
+static void on_restart_yes(lv_event_t *e)
+{
+    (void)e;
+    ESP_LOGW("ui", "Restart button: restarting");
+    storage_unmount_all();  // flush the SD card and the flash disk first
+    gpio_set_level(GPIO_NUM_18, 0);  // vibration motor off
+    esp_restart();
+}
+
+static void on_restart(lv_event_t *e)
+{
+    (void)e;
+    if (s_restart_ov) return;
+    s_restart_ov = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_restart_ov);
+    lv_obj_set_size(s_restart_ov, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_restart_ov, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_restart_ov, LV_OPA_80, 0);
+    lv_obj_add_flag(s_restart_ov, LV_OBJ_FLAG_CLICKABLE);  // swallow touches behind it
+    lv_obj_t *card = lv_obj_create(s_restart_ov);
+    lv_obj_set_size(card, 330, LV_SIZE_CONTENT);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, lv_color_hex(C_CARD), 0);
+    lv_obj_set_style_border_width(card, 0, 0);
+    lv_obj_set_style_radius(card, 24, 0);
+    lv_obj_set_style_pad_all(card, 20, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(card, 16, 0);
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *t = lv_label_create(card);
+    lv_label_set_text(t, LV_SYMBOL_REFRESH "  Restart the watch?");
+    lv_obj_set_style_text_color(t, lv_color_hex(GL_TEXT), 0);
+    lv_obj_t *row = lv_obj_create(card);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, 12, 0);
+    lv_obj_t *no = pill_button(row, "No", 135, 60);
+    lv_obj_add_event_cb(no, on_restart_no, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *yes = pill_button(row, "Yes", 135, 60);
+    lv_obj_set_style_bg_color(yes, lv_color_hex(0x5a1d1d), 0);
+    lv_obj_add_event_cb(yes, on_restart_yes, LV_EVENT_CLICKED, NULL);
+}
+
 static void on_sleep_now(lv_event_t *e)
 {
     (void)e;
@@ -747,6 +805,11 @@ static void build_settings(void)
 
     lv_obj_t *sl = pill_button(col, "Sleep now", LV_PCT(100), 60);
     lv_obj_add_event_cb(sl, on_sleep_now, LV_EVENT_CLICKED, NULL);
+
+    // Restart: a full software reset (like power off and on, settings are kept)
+    lv_obj_t *rs = pill_button(col, LV_SYMBOL_REFRESH "  Restart", LV_PCT(100), 60);
+    lv_obj_set_style_bg_color(rs, lv_color_hex(0x5a1d1d), 0);
+    lv_obj_add_event_cb(rs, on_restart, LV_EVENT_CLICKED, NULL);
 }
 
 static void wifi_state_text(lv_obj_t *label)
