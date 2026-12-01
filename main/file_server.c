@@ -1,3 +1,4 @@
+#include "psram_task.h"
 #include "file_server.h"
 #include "cli_status.h"
 
@@ -429,8 +430,10 @@ static void fmt_task(void *arg)
         activity("SD format failed");
     }
     s_fmt_task_running = false;
-    vTaskDelete(NULL);
+    psram_task_end();
 }
+
+static psram_task_t s_fmt_task;  // stack in PSRAM, reused (psram_task.c)
 
 static esp_err_t h_format(httpd_req_t *req)
 {
@@ -470,7 +473,7 @@ static esp_err_t h_format(httpd_req_t *req)
     s_fmt_task_running = true;
     s_fmt_result = 0;
     activity(s_fmt_whole ? "Erasing whole SD card (browser)..." : "Quick format of SD card (browser)...");
-    if (xTaskCreate(fmt_task, "web_format", 5120, NULL, 3, NULL) != pdPASS) {
+    if (!psram_task_start(&s_fmt_task, fmt_task, "web_format", 6144, 3, NULL)) {
         s_fmt_task_running = false;
         return send_err(req, "503 Service Unavailable", "not enough memory on the watch, try again");
     }

@@ -1,3 +1,6 @@
+#include "psram_task.h"
+#include "esp_timer.h"
+#include "esp_jpeg_dec.h"
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "ui_files.h"
@@ -101,8 +104,10 @@ static void job_task(void *arg)
     }
     s_job_ok = ok;
     s_job_done = true;
-    vTaskDelete(NULL);
+    psram_task_end();
 }
+
+static psram_task_t s_job_task;  // stack in PSRAM, reused (psram_task.c)
 
 static void start_job(job_t j, const char *text)
 {
@@ -120,10 +125,10 @@ static void start_job(job_t j, const char *text)
         lv_obj_add_flag(s_busy_pct, LV_OBJ_FLAG_HIDDEN);
     }
     go(s_busy, true);
-    // 5 KB is plenty (paths are on the heap); with the internal RAM fragmented an 8 KB
-    // stack could not be created, and the busy screen then waited for ever
+    // stack in PSRAM (psram_task.c): an internal 5-8 KB block could not always be found and
+    // the busy screen then waited for ever; a failure still shows "Not enough memory"
     s_job_nomem = false;
-    if (xTaskCreate(job_task, "files_job", 5120, NULL, 3, NULL) != pdPASS) {
+    if (!psram_task_start(&s_job_task, job_task, "files_job", 6144, 3, NULL)) {
         ESP_LOGW("files", "no memory for the file job");
         s_job_nomem = true;
         s_job_ok = false;
@@ -689,10 +694,121 @@ static bool load_preview(const char *path)
     return true;
 }
 
+/* JPEG preview: baseline JPEG (esp_new_jpeg, already used to encode the MCP screenshot).
+   The decoder scales down while decoding (to multiples of 8, at most 1/8); a box filter
+   then brings it to the preview size. Progressive JPEGs are not supported: no preview. */
+static bool is_jpg(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    return dot && (!strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
+}
+
+static int up8(int v) { return (v + 7) & ~7; }
+
+static bool load_jpeg_preview(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *d = (n > 4 && n < PREV_MAX_FILE) ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : NULL;
+    bool ok = d && fread(d, 1, n, f) == (size_t)n;
+    fclose(f);
+    if (!ok) { free(d); return false; }
+    int64_t t0 = esp_timer_get_time();
+    jpeg_dec_config_t cfg = DEFAULT_JPEG_DEC_CONFIG();
+    cfg.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
+    jpeg_dec_handle_t dec = NULL;
+    jpeg_dec_io_t io = {.inbuf = d, .inbuf_len = (int)n};
+    jpeg_dec_header_info_t hi = {0};
+    if (jpeg_dec_open(&cfg, &dec) != JPEG_ERR_OK || jpeg_dec_parse_header(dec, &io, &hi) != JPEG_ERR_OK ||
+        !hi.width || !hi.height) {
+        if (dec) jpeg_dec_close(dec);
+        free(d);
+        ESP_LOGW("files", "JPEG preview: header not supported (progressive?)");
+        return false;
+    }
+    jpeg_dec_close(dec);
+    int w = hi.width, h = hi.height;
+    // final size: fit PREV_MAX_W x PREV_MAX_H, never enlarge
+    float sc = 1.0f;
+    if (w > PREV_MAX_W) sc = (float)w / PREV_MAX_W;
+    if (h / sc > PREV_MAX_H) sc = (float)h / PREV_MAX_H;
+    int tw = (int)(w / sc), th = (int)(h / sc);
+    if (tw < 1) tw = 1;
+    if (th < 1) th = 1;
+    // decode size: scaled in the decoder when the picture is bigger than the preview
+    int dw = w, dh = h;
+    if (sc > 1.0f && w >= 16 && h >= 16) {
+        dw = up8(tw > (w + 7) / 8 ? tw : (w + 7) / 8);
+        dh = up8(th > (h + 7) / 8 ? th : (h + 7) / 8);
+        if (dw > w || dh > h) dw = w, dh = h;  // tiny: no decoder scaling
+        else cfg.scale = (jpeg_resolution_t){.width = dw, .height = dh};
+    }
+    io = (jpeg_dec_io_t){.inbuf = d, .inbuf_len = (int)n};
+    int outlen = 0;
+    uint8_t *pix = NULL;
+    ok = jpeg_dec_open(&cfg, &dec) == JPEG_ERR_OK && jpeg_dec_parse_header(dec, &io, &hi) == JPEG_ERR_OK &&
+         jpeg_dec_get_outbuf_len(dec, &outlen) == JPEG_ERR_OK && outlen > 0 &&
+         (pix = heap_caps_aligned_alloc(16, outlen, MALLOC_CAP_SPIRAM)) != NULL;
+    if (ok) {
+        io.outbuf = pix;
+        ok = jpeg_dec_process(dec, &io) == JPEG_ERR_OK;
+    }
+    if (dec) jpeg_dec_close(dec);
+    free(d);
+    if (!ok) {
+        heap_caps_free(pix);
+        ESP_LOGW("files", "JPEG preview: decode failed");
+        return false;
+    }
+    if (cfg.scale.width) { dw = cfg.scale.width; dh = cfg.scale.height; }
+    // box filter dw x dh -> tw x th (RGB565 little-endian in and out)
+    free(s_det_pix);
+    s_det_pix = heap_caps_malloc(tw * th * 2, MALLOC_CAP_SPIRAM);
+    if (!s_det_pix) { heap_caps_free(pix); return false; }
+    float fx = (float)dw / tw, fy = (float)dh / th;
+    const uint16_t *src = (const uint16_t *)pix;
+    uint16_t *dst = (uint16_t *)s_det_pix;
+    for (int ty = 0; ty < th; ty++) {
+        int y0 = (int)(ty * fy), y1 = (int)((ty + 1) * fy);
+        if (y1 <= y0) y1 = y0 + 1;
+        if (y1 > dh) y1 = dh;
+        for (int tx = 0; tx < tw; tx++) {
+            int x0 = (int)(tx * fx), x1 = (int)((tx + 1) * fx);
+            if (x1 <= x0) x1 = x0 + 1;
+            if (x1 > dw) x1 = dw;
+            uint32_t r = 0, g = 0, b = 0, cnt = 0;
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++, cnt++) {
+                    uint16_t v = src[y * dw + x];
+                    r += v >> 11; g += (v >> 5) & 63; b += v & 31;
+                }
+            dst[ty * tw + tx] = (uint16_t)(((r / cnt) << 11) | ((g / cnt) << 5) | (b / cnt));
+        }
+    }
+    heap_caps_free(pix);
+    ESP_LOGI("files", "JPEG preview %dx%d -> %dx%d -> %dx%d in %lld ms", w, h, dw, dh, tw, th,
+             (long long)((esp_timer_get_time() - t0) / 1000));
+    memset(&s_det_dsc, 0, sizeof(s_det_dsc));
+    s_det_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    s_det_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+    s_det_dsc.header.w = tw;
+    s_det_dsc.header.h = th;
+    s_det_dsc.header.stride = tw * 2;
+    s_det_dsc.data_size = tw * th * 2;
+    s_det_dsc.data = s_det_pix;
+    lv_image_set_src(s_det_img, &s_det_dsc);
+    lv_obj_remove_flag(s_det_img, LV_OBJ_FLAG_HIDDEN);
+    return true;
+}
+
 static void show_details(const char *path, bool is_dir, lv_obj_t *ret)
 {
     free_preview();
     if (!is_dir && is_bmp(path)) load_preview(path);  // picture on top; scroll for details
+    else if (!is_dir && is_jpg(path)) load_jpeg_preview(path);
     lv_obj_scroll_to_y(s_det_col, 0, LV_ANIM_OFF);
     strlcpy(s_sel, path, sizeof(s_sel));
     s_sel_is_dir = is_dir;

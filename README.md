@@ -166,10 +166,11 @@ The seven building blocks of the system:
 
 **Apps**
 - **Time** — alarms, stopwatch, countdown, reminders.
-- **Files** — SD card and flash browser with BMP preview, and a PIN-protected web file server.
+- **Files** — SD card and flash browser with BMP and JPEG preview (baseline JPEG, scaled while decoding: a
+  1460×1984 photo shows in ~0.8 s; progressive JPEGs are not previewed), and a PIN-protected web file server.
 - **Walkie** — the watch microphone in a browser or on the Mac.
 - **Level** — two-axis spirit level with calibration.
-- **Settings** — brightness, **Animations** (Full / Reduced: only the states, 10 frames/s / Off: nothing moves,
+- **Settings** — brightness, **Restart** (with a Yes / No question; a full restart, settings kept), **Animations** (Full / Reduced: only the states, 10 frames/s / Off: nothing moves,
   the dome's colour shows the state), wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
   system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
 - **Saved Wi-Fi networks** — every network the watch joined is remembered (up to 10, with its password), so going
@@ -626,7 +627,9 @@ watch or downloaded with the web file manager.
   TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements and allocations above
   512 bytes and our static buffers in PSRAM, about **79 KB** of internal RAM is free with Wi-Fi, Bluetooth, the SD
   card and the MCP server running (`memory` in `watch://status`); it was ~10 KB before. Power management (light
-  sleep) takes ~14 KB of it back: ~65 KB free.
+  sleep) takes ~14 KB of it back: ~65 KB free. Trimming Bluetooth to what a peripheral needs (no central / observer
+  role, no GATT client, no scanning, 2 controller activities instead of 6) gives ~45 KB back: ~110 KB free right
+  after a start.
 - **Power management:** the CPU runs at 80 MHz when idle and the chip light-sleeps between events while the screen
   is dark (Bluetooth or MCP keep the watch out of deep sleep); while the screen is lit it stays at 240 MHz. No light
   sleep while USB is connected (flashing and the serial port keep working).
