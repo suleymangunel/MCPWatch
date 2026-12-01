@@ -108,3 +108,14 @@ CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
 # PM_SLP_DISABLE_GPIO stays on (forced by ESP_SLEEP_GPIO_RESET_WORKAROUND). Automatic light sleep
 # broke the deep-sleep wake (BOOT needed several presses, movement never woke): main.c's
 # before_sleep() switches light sleep off and clears the wake sources before deep sleep.
+
+# Bluetooth: the watch is only a peripheral (advertises, Claude Desktop connects). Roles and
+# features it never uses are off to free internal RAM (2026-12-01).
+# CONFIG_BT_NIMBLE_ROLE_CENTRAL is not set
+# CONFIG_BT_NIMBLE_ROLE_OBSERVER is not set
+# CONFIG_BT_NIMBLE_GATT_CLIENT is not set
+# BLE 5.0 stays on: it brings the 2M PHY (folder push ~2.8 KB/s with it, ~2.4 without)
+CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=y
+# CONFIG_BT_CTRL_BLE_SCAN is not set
+# CONFIG_BT_CTRL_BLE_SCAN_DUPL is not set
+CONFIG_BT_CTRL_BLE_MAX_ACT=2
