@@ -166,8 +166,9 @@ The seven building blocks of the system:
 
 **Apps**
 - **Time** — alarms, stopwatch, countdown, reminders.
-- **Files** — SD card and flash browser with BMP and JPEG preview (baseline JPEG, scaled while decoding: a
-  1460×1984 photo shows in ~0.8 s; progressive JPEGs are not previewed), and a PIN-protected web file server.
+- **Files** — SD card and flash browser with BMP and JPEG preview (baseline JPEG up to 3 MB, scaled while decoding:
+  a 1460×1984 photo shows in ~0.8 s, decoded in the background while the screen stays usable; progressive JPEGs are
+  not previewed), and a PIN-protected web file server.
 - **Walkie** — the watch microphone in a browser or on the Mac.
 - **Level** — two-axis spirit level with calibration.
 - **Settings** — brightness, **Restart** (with a Yes / No question; a full restart, settings kept), **Animations** (Full / Reduced: only the states, 10 frames/s / Off: nothing moves,

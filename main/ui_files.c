@@ -1,3 +1,4 @@
+#include "bsp/esp-bsp.h"
 #include "psram_task.h"
 #include "esp_timer.h"
 #include "esp_jpeg_dec.h"
@@ -33,7 +34,7 @@ static bool s_srv_on;     // the on/off switch on the server screen
 static lv_obj_t *s_srv_sw;
 static lv_obj_t *s_srv, *s_srv_url, *s_srv_pin, *s_srv_act, *s_srv_hint, *s_srv_wifi_btn;
 static lv_obj_t *s_br, *s_br_title, *s_br_path, *s_br_list;
-static lv_obj_t *s_det, *s_det_name, *s_det_info, *s_det_col, *s_det_img;
+static lv_obj_t *s_det, *s_det_name, *s_det_info, *s_det_col, *s_det_img, *s_det_loading;
 static lv_image_dsc_t s_det_dsc;   // BMP preview (RGB565 in PSRAM)
 static uint8_t *s_det_pix;
 static lv_obj_t *s_txt, *s_txt_title, *s_txt_ta;
@@ -602,6 +603,24 @@ static void on_delete(lv_event_t *e)
 #define PREV_MAX_W 340
 #define PREV_MAX_H 420
 #define PREV_MAX_FILE (6 * 1024 * 1024)
+#define JPEG_MAX_FILE (3 * 1024 * 1024)
+#define PSRAM_RESERVE (1024 * 1024)  // left free for Wi-Fi, lwIP, LVGL while a preview decodes
+
+typedef struct { uint8_t *pix; int w, h; } prev_out_t;  // RGB565, PSRAM
+// background decode state (see prev_task below)
+static psram_task_t s_prev_task;
+static char s_prev_path[STORAGE_PATH_MAX];
+static uint32_t s_prev_gen;   // changed under the display lock
+static bool s_prev_running;   // the task works (under the display lock)
+
+static bool psram_fits(size_t need)
+{
+    size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+    if (big >= need + PSRAM_RESERVE) return true;
+    ESP_LOGW("files", "preview skipped: needs %u KB + 1 MB reserve, largest PSRAM block %u KB",
+             (unsigned)(need / 1024), (unsigned)(big / 1024));
+    return false;
+}
 
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint16_t rd16(const uint8_t *p) { return p[0] | p[1] << 8; }
@@ -614,6 +633,9 @@ static bool is_bmp(const char *path)
 
 static void free_preview(void)
 {
+    s_prev_gen++;          // a decode still running is now stale
+    s_prev_path[0] = 0;
+    if (s_det_loading) lv_obj_add_flag(s_det_loading, LV_OBJ_FLAG_HIDDEN);
     if (s_det_img) {
         lv_image_set_src(s_det_img, NULL);
         lv_obj_add_flag(s_det_img, LV_OBJ_FLAG_HIDDEN);
@@ -622,14 +644,16 @@ static void free_preview(void)
     s_det_pix = NULL;
 }
 
-static bool load_preview(const char *path)
+static bool decode_bmp(const char *path, prev_out_t *o)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    uint8_t *d = (n > 54 && n < PREV_MAX_FILE) ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : NULL;
+    // the whole file goes to PSRAM: only when it leaves the others room (Wi-Fi, lwIP, LVGL)
+    uint8_t *d = (n > 54 && n < PREV_MAX_FILE && psram_fits(n + PREV_MAX_W * PREV_MAX_H * 2))
+                     ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : NULL;
     bool ok = d && fread(d, 1, n, f) == (size_t)n;
     fclose(f);
     if (!ok || d[0] != 'B' || d[1] != 'M') { free(d); return false; }
@@ -649,9 +673,8 @@ static bool load_preview(const char *path)
     int tw = (int)(w / sc), th = (int)(h / sc);
     if (tw < 1) tw = 1;
     if (th < 1) th = 1;
-    free(s_det_pix);
-    s_det_pix = heap_caps_malloc(tw * th * 2, MALLOC_CAP_SPIRAM);
-    if (!s_det_pix) { free(d); return false; }
+    uint8_t *pix = heap_caps_malloc(tw * th * 2, MALLOC_CAP_SPIRAM);
+    if (!pix) { free(d); return false; }
     for (int ty = 0; ty < th; ty++) {
         int y0 = (int)(ty * sc), y1 = (int)((ty + 1) * sc);
         if (y1 <= y0) y1 = y0 + 1;
@@ -675,22 +698,14 @@ static bool load_preview(const char *path)
             }
             r /= cnt; g /= cnt; b /= cnt;
             uint16_t px = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-            s_det_pix[(ty * tw + tx) * 2] = px & 0xff;
-            s_det_pix[(ty * tw + tx) * 2 + 1] = px >> 8;
+            pix[(ty * tw + tx) * 2] = px & 0xff;
+            pix[(ty * tw + tx) * 2 + 1] = px >> 8;
         }
     }
     free(d);
-    memset(&s_det_dsc, 0, sizeof(s_det_dsc));
-    s_det_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    s_det_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-    s_det_dsc.header.w = tw;
-    s_det_dsc.header.h = th;
-    s_det_dsc.header.stride = tw * 2;
-    s_det_dsc.data_size = tw * th * 2;
-    s_det_dsc.data = s_det_pix;
-    // the source was set to NULL in free_preview(), so the new pixels are picked up
-    lv_image_set_src(s_det_img, &s_det_dsc);
-    lv_obj_remove_flag(s_det_img, LV_OBJ_FLAG_HIDDEN);
+    o->pix = pix;
+    o->w = tw;
+    o->h = th;
     return true;
 }
 
@@ -705,14 +720,16 @@ static bool is_jpg(const char *path)
 
 static int up8(int v) { return (v + 7) & ~7; }
 
-static bool load_jpeg_preview(const char *path)
+static bool decode_jpeg(const char *path, prev_out_t *o)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    uint8_t *d = (n > 4 && n < PREV_MAX_FILE) ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : NULL;
+    // at most 3 MB, and only when PSRAM keeps a reserve for the others (Wi-Fi, lwIP, LVGL)
+    uint8_t *d = (n > 4 && n <= JPEG_MAX_FILE && psram_fits(n + 512 * 1024)) ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM)
+                                                                            : NULL;
     bool ok = d && fread(d, 1, n, f) == (size_t)n;
     fclose(f);
     if (!ok) { free(d); return false; }
@@ -750,7 +767,7 @@ static bool load_jpeg_preview(const char *path)
     int outlen = 0;
     uint8_t *pix = NULL;
     ok = jpeg_dec_open(&cfg, &dec) == JPEG_ERR_OK && jpeg_dec_parse_header(dec, &io, &hi) == JPEG_ERR_OK &&
-         jpeg_dec_get_outbuf_len(dec, &outlen) == JPEG_ERR_OK && outlen > 0 &&
+         jpeg_dec_get_outbuf_len(dec, &outlen) == JPEG_ERR_OK && outlen > 0 && psram_fits(outlen) &&
          (pix = heap_caps_aligned_alloc(16, outlen, MALLOC_CAP_SPIRAM)) != NULL;
     if (ok) {
         io.outbuf = pix;
@@ -765,12 +782,11 @@ static bool load_jpeg_preview(const char *path)
     }
     if (cfg.scale.width) { dw = cfg.scale.width; dh = cfg.scale.height; }
     // box filter dw x dh -> tw x th (RGB565 little-endian in and out)
-    free(s_det_pix);
-    s_det_pix = heap_caps_malloc(tw * th * 2, MALLOC_CAP_SPIRAM);
-    if (!s_det_pix) { heap_caps_free(pix); return false; }
+    uint8_t *small = heap_caps_malloc(tw * th * 2, MALLOC_CAP_SPIRAM);
+    if (!small) { heap_caps_free(pix); return false; }
     float fx = (float)dw / tw, fy = (float)dh / th;
     const uint16_t *src = (const uint16_t *)pix;
-    uint16_t *dst = (uint16_t *)s_det_pix;
+    uint16_t *dst = (uint16_t *)small;
     for (int ty = 0; ty < th; ty++) {
         int y0 = (int)(ty * fy), y1 = (int)((ty + 1) * fy);
         if (y1 <= y0) y1 = y0 + 1;
@@ -791,24 +807,87 @@ static bool load_jpeg_preview(const char *path)
     heap_caps_free(pix);
     ESP_LOGI("files", "JPEG preview %dx%d -> %dx%d -> %dx%d in %lld ms", w, h, dw, dh, tw, th,
              (long long)((esp_timer_get_time() - t0) / 1000));
+    o->pix = small;
+    o->w = tw;
+    o->h = th;
+    return true;
+}
+
+/* The picture is decoded by a background task (psram_task): the LVGL task, which runs
+   show_details() with the display locked, froze for up to ~0.8 s on a big photo. The
+   details screen opens at once with "Loading..."; the task swaps the picture in under the
+   display lock. A newer request (another file, or leaving the screen) makes the result
+   stale: it is dropped, and the task decodes the newest file if one is waiting. */
+
+static void set_preview(prev_out_t *o)  // display lock held
+{
+    free(s_det_pix);
+    s_det_pix = o->pix;
     memset(&s_det_dsc, 0, sizeof(s_det_dsc));
     s_det_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     s_det_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-    s_det_dsc.header.w = tw;
-    s_det_dsc.header.h = th;
-    s_det_dsc.header.stride = tw * 2;
-    s_det_dsc.data_size = tw * th * 2;
+    s_det_dsc.header.w = o->w;
+    s_det_dsc.header.h = o->h;
+    s_det_dsc.header.stride = o->w * 2;
+    s_det_dsc.data_size = o->w * o->h * 2;
     s_det_dsc.data = s_det_pix;
+    // the source was set to NULL in free_preview(), so the new pixels are picked up
     lv_image_set_src(s_det_img, &s_det_dsc);
     lv_obj_remove_flag(s_det_img, LV_OBJ_FLAG_HIDDEN);
-    return true;
+}
+
+static void prev_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        bsp_display_lock(0);
+        uint32_t gen = s_prev_gen;
+        char path[STORAGE_PATH_MAX];
+        strlcpy(path, s_prev_path, sizeof(path));
+        bsp_display_unlock();
+        prev_out_t o = {0};
+        bool ok = path[0] && (is_jpg(path) ? decode_jpeg(path, &o) : decode_bmp(path, &o));
+        bsp_display_lock(0);
+        if (gen == s_prev_gen) {  // still the file on the screen
+            if (ok) {
+                set_preview(&o);
+                lv_obj_add_flag(s_det_loading, LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_label_set_text(s_det_loading, "No preview (format or size not supported)");
+            }
+            s_prev_running = false;
+            bsp_display_unlock();
+            break;
+        }
+        free(o.pix);  // stale: another file was opened meanwhile, or the screen was left
+        if (!s_prev_path[0]) {  // nothing waits
+            s_prev_running = false;
+            bsp_display_unlock();
+            break;
+        }
+        bsp_display_unlock();  // decode the newest request
+    }
+    psram_task_end();
+}
+
+static void request_preview(const char *path)  // display lock held (LVGL task)
+{
+    s_prev_gen++;
+    strlcpy(s_prev_path, path, sizeof(s_prev_path));
+    lv_label_set_text(s_det_loading, "Loading...");
+    lv_obj_remove_flag(s_det_loading, LV_OBJ_FLAG_HIDDEN);
+    if (s_prev_running) return;  // the running task picks the newest path up
+    s_prev_running = true;
+    if (!psram_task_start(&s_prev_task, prev_task, "preview", 6144, 3, NULL)) {
+        s_prev_running = false;
+        lv_label_set_text(s_det_loading, "No preview (not enough memory)");
+    }
 }
 
 static void show_details(const char *path, bool is_dir, lv_obj_t *ret)
 {
     free_preview();
-    if (!is_dir && is_bmp(path)) load_preview(path);  // picture on top; scroll for details
-    else if (!is_dir && is_jpg(path)) load_jpeg_preview(path);
+    if (!is_dir && (is_bmp(path) || is_jpg(path))) request_preview(path);  // picture on top, decoded in the background
     lv_obj_scroll_to_y(s_det_col, 0, LV_ANIM_OFF);
     strlcpy(s_sel, path, sizeof(s_sel));
     s_sel_is_dir = is_dir;
@@ -840,6 +919,8 @@ static void build_details(void)
     lv_obj_set_style_border_color(s_det_img, lv_color_hex(GL_MARK), 0);
     lv_obj_set_style_border_post(s_det_img, true, 0);
     lv_obj_add_flag(s_det_img, LV_OBJ_FLAG_HIDDEN);
+    s_det_loading = small_label(col);
+    lv_obj_add_flag(s_det_loading, LV_OBJ_FLAG_HIDDEN);
     s_det_name = lv_label_create(col);
     lv_obj_set_width(s_det_name, LV_PCT(100));
     lv_label_set_long_mode(s_det_name, LV_LABEL_LONG_WRAP);
