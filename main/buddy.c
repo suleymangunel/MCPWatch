@@ -631,8 +631,9 @@ void buddy_start(void)
     if (s_rx) return;
     store_load();
     s_mux = xSemaphoreCreateMutex();
-    // the 8 KB receive buffer in PSRAM; stacks stay internal (both tasks write NVS)
+    // the 8 KB receive buffer and both stacks in PSRAM (NVS / SD writes from a PSRAM
+    // stack are fine here, see psram_task.c; the tasks are never deleted)
     s_rx = xStreamBufferCreateWithCaps(RX_BUF, 1, MALLOC_CAP_SPIRAM);
-    xTaskCreate(rx_task, "buddy_rx", 4096, NULL, 4, NULL);   // writes the SD card (FAT) during a folder push
-    xTaskCreate(ask_task, "buddy_ask", 3072, NULL, 3, &s_ask_task);
+    xTaskCreateWithCaps(rx_task, "buddy_rx", 4096, NULL, 4, NULL, MALLOC_CAP_SPIRAM);  // SD writes in a folder push
+    xTaskCreateWithCaps(ask_task, "buddy_ask", 3072, NULL, 3, &s_ask_task, MALLOC_CAP_SPIRAM);
 }

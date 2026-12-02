@@ -632,6 +632,7 @@ bool file_server_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 7680;  // measured: ~5.7 KB used by the MCP screenshot
+    cfg.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;  // stack in PSRAM (2026-12-02)
     cfg.max_uri_handlers = 24;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;

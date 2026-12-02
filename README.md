@@ -603,7 +603,10 @@ watch or downloaded with the web file manager.
 - A folder with the same name is emptied first, so a transfer that was cut off leaves nothing half-written behind.
 - Needs an SD card with room for the folder plus 64 KB; otherwise the watch refuses at the start ("no SD card in the
   watch", "the SD card is full") and the desktop shows the reason.
-- MCP, the queue and permission prompts keep working during a transfer.
+- MCP, the queue and permission prompts keep working during a transfer. One exception: Claude Desktop sends its
+  permission prompts inside its heartbeat, and it sends no heartbeat while it pushes a folder, so **a Desktop prompt
+  may reach the watch late** - at the next gap between files or when the push ends. It shows in the Claude Desktop
+  window at once and can be answered there.
 
 **Notes from the implementation**
 - Claude Desktop validates every `status` field: `bat.pct/mV/mA/usb`, `sys.up/heap`, `stats.appr/deny/vel/nap/lvl`.

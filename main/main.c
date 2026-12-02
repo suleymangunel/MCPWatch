@@ -274,7 +274,7 @@ void app_main(void)
     bool bt_pending = settings_get_bt();
     int64_t bt_wait_from = esp_timer_get_time();
 
-    xTaskCreate(boot_button_task, "bootbtn", 7168, NULL, 3, NULL);  // big: renders the screenshot (LVGL) and writes the SD
+    xTaskCreateWithCaps(boot_button_task, "bootbtn", 7168, NULL, 3, NULL, MALLOC_CAP_SPIRAM);  // stack in PSRAM  // big: renders the screenshot (LVGL) and writes the SD
     while (true) {
         mcp_tick();  // MCP server follows its switch and Wi-Fi
         {   // low-battery warning: it keeps its own timing (30 s, 2 s while confirming)

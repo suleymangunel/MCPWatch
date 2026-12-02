@@ -1,3 +1,4 @@
+#include "psram_task.h"
 #include "esp_attr.h"
 #include "queue_client.h"
 
@@ -237,7 +238,8 @@ static bool answer(const char *ip, cJSON *a)
 // was answered in the terminal is "withdrawn" on the Mac (its hook ended): close it here.
 static char s_watch_ip[16], s_watch_id[16];
 static volatile bool s_watch_on;
-static TaskHandle_t s_watch_task;
+static psram_task_t s_watch_t;      // stack in PSRAM, reused (psram_task.c)
+static volatile bool s_watch_task;  // the watcher runs
 static void withdraw_watch_task(void *arg)
 {
     (void)arg;
@@ -256,8 +258,8 @@ static void withdraw_watch_task(void *arg)
             break;
         }
     }
-    s_watch_task = NULL;
-    vTaskDelete(NULL);
+    s_watch_task = false;
+    psram_task_end();
 }
 
 static void withdraw_watch(const char *ip, const char *id, bool on)
@@ -266,7 +268,8 @@ static void withdraw_watch(const char *ip, const char *id, bool on)
         strlcpy(s_watch_ip, ip, sizeof(s_watch_ip));
         strlcpy(s_watch_id, id, sizeof(s_watch_id));
         s_watch_on = true;
-        if (xTaskCreate(withdraw_watch_task, "q_withdraw", 4096, NULL, 3, &s_watch_task) != pdPASS) s_watch_task = NULL;
+        s_watch_task = true;
+        if (!psram_task_start(&s_watch_t, withdraw_watch_task, "q_withdraw", 4096, 3, NULL)) s_watch_task = false;
     } else {
         s_watch_on = false;
         for (int i = 0; i < 60 && s_watch_task; i++) vTaskDelay(pdMS_TO_TICKS(100));  // an HTTP call may be running
@@ -485,7 +488,7 @@ void queue_init(void)
         nvs_close(h);
     }
     // Wi-Fi and the first look wait for the watch face (queue_gate_wifi / queue_gate_mcp)
-    xTaskCreate(queue_task, "queue", 4608, NULL, 3, NULL);
+    xTaskCreateWithCaps(queue_task, "queue", 4608, NULL, 3, NULL, MALLOC_CAP_SPIRAM);  // stack in PSRAM
 }
 
 void queue_set_enabled(bool on)
