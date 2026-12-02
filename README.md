@@ -85,19 +85,25 @@ silent, remote live microphone that plays on the Mac.
                          home Wi-Fi (not exposed to the internet)
  ┌──────────────┐  HTTP MCP (JSON-RPC, Bearer token)  ┌──────────────────────────────┐
  │ Claude Code  │ ───────────────────────────────────►│            WATCH             │
- └──────────────┘                                     │  ESP32-S3 · AMOLED · touch   │
- ┌──────────────┐  stdio  ┌─────────────────────┐     │                              │
- │Claude Desktop│ ──────► │ watch_mcp_bridge.py │ ───►│  1 MCP server   POST /mcp    │
+ │  + hooks     │  /hook/event, /hook/permission      │  ESP32-S3 · AMOLED · touch   │
+ └──────────────┘ ───────────────────────────────────►│                              │
+ ┌──────────────┐  stdio  ┌─────────────────────┐     │  1 MCP server   POST /mcp    │
+ │Claude Desktop│ ──────► │ watch_mcp_bridge.py │ ───►│                 /hook/*      │
  │              │         │  (Mac, stdlib only) │     │  2 Tools        ask_choice   │
  │              │         └─────────────────────┘     │                 ask_text     │
+ │              │                                     │                 notify       │
  │              │                                     │                 live_listen_*│
- │              │  Bluetooth LE (Hardware Buddy)      │                 screenshot   │
+ │              │                                     │                 screenshot   │
+ │              │                                     │                 motion       │
+ │              │  Bluetooth LE (Hardware Buddy)      │                 battery      │
  │              │ ═══════════════════════════════════►│  7 Buddy        permission   │
- └──────────────┘  passkey pairing, encrypted         │                 prompts      │
- ┌──────────────┐  POST /ask ┌─────────────────┐ poll │  3 UI           question     │
- │ Claude / you │ ─────────► │ watch_queue.py  │◄─────│                 screen,      │
- │ (shell, hook)│            │ (Mac queue)     │ GET  │                 vibration,   │
- └──────────────┘            └─────────────────┘/pending                chime, Morse │
+ └──────────────┘  passkey pairing, encrypted         │                 prompts,     │
+ ┌──────────────┐  POST /ask ┌─────────────────┐ poll │                 session      │
+ │ Claude / you │ ─────────► │ watch_queue.py  │◄─────│                 state, push  │
+ │ (shell, hook)│            │ (Mac queue)     │signed│  3 UI           question     │
+ └──────────────┘            └─────────────────┘ GET  │                 screen,      │
+                                                      │                 vibration,   │
+                                                      │                 chime, Morse │
                                                       └──────────────────────────────┘
 ```
 
@@ -133,10 +139,10 @@ The seven building blocks of the system:
 | 1 | **MCP server** — JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>` | `main/mcp_server.c` |
 | 2 | **Tools** — `ask_choice`, `ask_text`, `live_listen_start`, `live_listen_stop`, `screenshot`, `notify`, `motion`, `battery` | `main/mcp_server.c` |
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
-| 4 | **Queue** — holds questions while the watch sleeps | `mac/watch_queue.py`, `main/queue_client.c` |
-| 5 | **Clients** — Claude Code (direct), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py` |
-| 6 | **Network and security** — home Wi-Fi, Bearer token, PIN for listening and files | `main/file_server.c` |
-| 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch, folder push to the SD card | `main/ble.c`, `main/buddy.c` |
+| 4 | **Queue** — holds questions and Claude Code permission prompts while the watch sleeps, passes the watch's battery notices to the Mac; the watch signs its requests | `mac/watch_queue.py`, `main/queue_client.c` |
+| 5 | **Clients** — Claude Code (direct, plus its hooks: what it is doing, permission prompts), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py`, `mac/watch_event.sh`, `mac/watch_permission.sh` |
+| 6 | **Network and security** — home Wi-Fi, Bearer token, signed queue requests, PIN with a lock-out for listening and files | `main/file_server.c`, `main/queue_client.c` |
+| 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch, session state on the face, folder push to the SD card | `main/ble.c`, `main/buddy.c` |
 
 ---
 
@@ -273,24 +279,33 @@ The seven building blocks of the system:
 ```
 mcpwatch/
 ├── main/                     firmware (ESP-IDF component "main")
-│   ├── main.c                boot, wake handling, BOOT button, sleep scheduling
-│   ├── mcp_server.c          MCP server and tools
+│   ├── main.c                boot, wake handling, BOOT button, sleep scheduling, power management
+│   ├── version.h             firmware version (with PROJECT_VER in CMakeLists.txt)
+│   ├── display.c             AMOLED panel and LVGL set-up, brightness, display on/off
+│   ├── lv_mem_psram.c        LVGL's allocations in PSRAM
+│   ├── mcp_server.c          MCP server, tools, resources, prompts, the permission hook endpoint
 │   ├── ble.c, buddy.c        Bluetooth: Claude Desktop Hardware Buddy protocol
 │   ├── cli_status.c          Claude Code (terminal) status from its hooks
 │   ├── queue_client.c        Mac queue client, timed checks, UDP discovery, Mac notices
 │   ├── power.cpp             PMIC (AXP2101): battery number, charge modes
 │   ├── battery_warn.c        low-battery warning (watch card + Mac notice)
 │   ├── psram_task.c          short-lived tasks with their stack in PSRAM
-│   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds)
+│   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds, charge)
+│   ├── glass_theme.c         the glass look: colours, font, icon circles, LVGL theme
 │   ├── directives_face.c     the "STATION LOG" watch face
 │   ├── tower_anim.c          state-driven Wardenclyffe animation
 │   ├── file_server.c         HTTP server: web files, Walkie, MCP endpoints
 │   ├── walkie.c, mic.c       microphone streaming (WebSocket)
 │   ├── alert.c, audio_hw.c   vibration, chime, Morse, shutter sound
-│   ├── wifi_mgr.c            Wi-Fi with fast reconnect
+│   ├── wifi_mgr.c            Wi-Fi: fast reconnect, saved networks, auto-join, time sync
+│   ├── storage.c             SD card and flash disk: mount, list, search, format
+│   ├── clock.c, timekeeper.c RTC (PCF85063), alarms, reminders, countdown
+│   ├── level_math.c          spirit level maths (shared with the host test)
 │   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
 │   ├── screenshot.c          screen capture: BOOT-hold BMP on SD, MCP screenshot as JPEG
-│   ├── *_icon.c, *565.c      generated images (icons, backgrounds)
+│   ├── *_icon.c, *565.c      generated images (icons, backgrounds; *_logo.c: the MCP and Claude logos)
+│   ├── secrets.example.h     empty template (no secrets in the source: everything is set on the watch)
+│   ├── idf_component.yml     component manager dependencies (LVGL, board package, …)
 │   ├── fonts/                TeX Gyre Adventor Bold + licence
 │   └── www/                  web pages (file manager, Walkie)
 ├── components/
@@ -303,10 +318,14 @@ mcpwatch/
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
 │   └── watch_listen.swift    live listening player
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages)
+├── .github/workflows/        CI: firmware build, host tests, Mac helper syntax check
 ├── test/                     host tests (timekeeper, level math)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
+├── LICENSE                   MIT
+├── CMakeLists.txt            project (PROJECT_VER)
+├── dependencies.lock         exact component versions
 ├── partitions.csv
 └── sdkconfig.defaults
 ```
