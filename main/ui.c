@@ -69,15 +69,10 @@ static char s_pass_ssid[33];
 static lv_obj_t *s_wifi_return;  // screen that opened the network list
 static bool s_scan_pending;
 
-static int s_last_sec = -1;
 static uint32_t s_tick;
 static power_status_t s_pwr;
 static bool s_pwr_ok;
 
-static const char *DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday",
-                             "Thursday", "Friday", "Saturday"};
-static const char *MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
 /* ---------- helpers ---------- */
 
@@ -194,23 +189,6 @@ lv_obj_t *small_label(lv_obj_t *parent)
     lv_obj_set_width(l, LV_PCT(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     return l;
-}
-
-static const char *battery_symbol(int pct)
-{
-    if (pct >= 85) return LV_SYMBOL_BATTERY_FULL;
-    if (pct >= 60) return LV_SYMBOL_BATTERY_3;
-    if (pct >= 35) return LV_SYMBOL_BATTERY_2;
-    if (pct >= 12) return LV_SYMBOL_BATTERY_1;
-    return LV_SYMBOL_BATTERY_EMPTY;
-}
-
-static uint32_t battery_color(int pct, bool charging)
-{
-    if (charging) return C_GOOD;
-    if (pct < 15) return C_BAD;
-    if (pct < 30) return C_WARN;
-    return 0xffffff;
 }
 
 /* ---------- watch face ---------- */

@@ -444,7 +444,6 @@ static esp_err_t h_format(httpd_req_t *req)
     httpd_resp_set_type(req, "application/json");
     if (!storage_mount(VOL_SD)) return send_err(req, "404 Not Found", "no SD card");
     storage_info_t in;
-    char b[200];
     if (!strcmp(step, "1")) {
         storage_info(VOL_SD, &in);
         storage_sd_layout_t lay;

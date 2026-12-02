@@ -282,7 +282,7 @@ mcpwatch/
 │   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
 │   ├── screenshot.c          screen capture: BOOT-hold BMP on SD, MCP screenshot as JPEG
 │   ├── *_icon.c, *565.c      generated images (icons, backgrounds)
-│   ├── fonts/                TeX Gyre Adventor, Montserrat, JetBrains Mono + licences
+│   ├── fonts/                TeX Gyre Adventor Bold + licence
 │   └── www/                  web pages (file manager, Walkie)
 ├── components/
 │   ├── wrist_wake/           deep sleep + raise-to-wake library (own README, host tests)
@@ -629,12 +629,14 @@ watch or downloaded with the web file manager.
   (~12.7 KB) for ever after the first sound, and the SD card then had no DMA memory left: screenshots were not saved,
   delete and format waited for ever, and a failed audio set-up crashed the watch on the next sound.
   `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
-  TX only, 4 buffers) and frees them afterwards. With task stacks sized from measurements and allocations above
-  512 bytes and our static buffers in PSRAM, about **79 KB** of internal RAM is free with Wi-Fi, Bluetooth, the SD
-  card and the MCP server running (`memory` in `watch://status`); it was ~10 KB before. Power management (light
-  sleep) takes ~14 KB of it back: ~65 KB free. Trimming Bluetooth to what a peripheral needs (no central / observer
-  role, no GATT client, no scanning, 2 controller activities instead of 6) gives ~45 KB back: ~110 KB free right
-  after a start.
+  TX only, 4 buffers) and frees them afterwards.
+- **Free internal RAM today: ~92 KB** right after a start with Wi-Fi, the MCP server, Bluetooth (Claude Desktop
+  linked) and the SD card running; the lowest point under load (folder push, MCP screenshot, live listening and
+  permission prompts at once) stays around 60 KB. It was ~10 KB at the start of this work. What got it there:
+  sound only while it plays, allocations above 512 bytes and our static buffers in PSRAM, Bluetooth trimmed to what a
+  peripheral needs (no central / observer role, no GATT client, no scanning, 2 controller activities instead of 6:
+  ~45 KB), and the task stacks in PSRAM (web server, BOOT button, queue, Buddy, file jobs: ~26 KB). Power management
+  (light sleep) costs ~14 KB. `memory` in `watch://status` shows the numbers.
 - **Power management:** the CPU runs at 80 MHz when idle and the chip light-sleeps between events while the screen
   is dark (Bluetooth or MCP keep the watch out of deep sleep); while the screen is lit it stays at 240 MHz. No light
   sleep while USB is connected (flashing and the serial port keep working).
@@ -790,8 +792,14 @@ components/wrist_wake/test/host/run_tests.sh
 - The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
 - Battery capacity and consumption have not been measured. During a Bluetooth folder push with Wi-Fi on and the
   screen awake the battery fell about 45–50 % per hour.
-- The internal RAM is the tight resource (see the Hardware Buddy notes). A smaller display buffer frees the most,
-  but 20 lines instead of 50 made animations visibly slower and tore the screen, so it stays at 50.
+- While Bluetooth or MCP keep the watch awake with the screen dark, BOOT and a wrist raise do not light the screen
+  (touch does); they only wake it from deep sleep.
+- During a Hardware Buddy folder push, Claude Desktop's permission prompts can reach the watch late (see the folder
+  push notes); live listening at the same time can stop the push ("chunk ack timeout").
+- Progressive JPEGs are not previewed in Files.
+- The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
+- The display buffer stays at 50 lines: 20 lines would free ~64 KB of internal RAM but made animations visibly
+  slower and tore the screen.
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,
   night/field red mode. See "Maybe someday" in `PROGRESS.md`.
 
@@ -808,10 +816,10 @@ and how.
 | [ESP-IDF](https://github.com/espressif/esp-idf) | Apache-2.0 |
 | [LVGL](https://github.com/lvgl/lvgl) 9.5 | MIT |
 | Waveshare board support package and drivers | see the component manager packages |
-| [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) (JPEG encoder, prebuilt library) | ESPRESSIF MIT (free for use on Espressif chips) |
+| [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) (JPEG encoder and decoder, prebuilt library) | ESPRESSIF MIT (free for use on Espressif chips) |
 | [XPowersLib](https://github.com/lewisxhe/XPowersLib) (`components/XPowersLib`) | MIT |
 | TeX Gyre Adventor (`main/fonts`) | GUST Font License |
-| Montserrat, JetBrains Mono (`main/fonts`) | SIL Open Font License 1.1 |
+| Montserrat, JetBrains Mono (`archive/unused_fonts`, not in the firmware) | SIL Open Font License 1.1 |
 | MCP logo (`main/mcp_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | Public domain; trademark of its owner (Model Context Protocol) |
 | Claude logo (`main/claude_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | CC0; trademark of Anthropic |
 | Clawd, Claude Code's pixel character (Buddy icon, drawn as rectangles in `main/ui.c`) | Character of Anthropic |

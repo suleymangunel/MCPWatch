@@ -12,7 +12,7 @@ library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-11-29):** ~~13~~ → 1 → 9 → 16 → 11 (19 done)
+**Suggested order (updated 2026-12-03):** ~~13~~ → 1 (live with the public repository) → 9 → 16 → 11 (19 done)
 (item 5, the biggest step, is done: next comes small-but-visible, then the numbers people ask for, then reach.)
 
 ---
@@ -117,8 +117,10 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   (`main/audio_hw.c`), task stacks from measurements, no endless wait when a job cannot start: idle free internal RAM
   ~10 → ~38 KB, and the crash under load (folder push + MCP + a permission prompt) is gone. 2026-11-29: allocations
   above 512 bytes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512): ~43 KB; our static buffers (and, by the
-  same option, Espressif's Wi-Fi / lwIP static data) to PSRAM: **~79 KB free** (DMA ~71 KB). Tried and dropped: a
-  20-line display buffer (visibly slower, tearing).
+  same option, Espressif's Wi-Fi / lwIP static data) to PSRAM: ~79 KB free (DMA ~71 KB). 2026-11-29..12-02: power
+  management costs ~14 KB; Bluetooth trimmed to a peripheral (+~45 KB) and the task stacks in PSRAM (+~26 KB):
+  **~92 KB free** right after a start with everything running, ~60 KB at the busiest moment. Tried and dropped: a
+  20-line display buffer (visibly slower, tearing); running the BLE controller from flash (+~20 KB) not needed.
 
 ---
 

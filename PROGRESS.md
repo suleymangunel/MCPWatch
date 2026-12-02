@@ -321,13 +321,17 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Scrolling does not follow the finger**; the page jumps once the gesture ends.
 - **Queue delivery stops while the Mac sleeps** (`sleep 1`, `womp 0`); `caffeinate` was used for tests.
 - **The queue server does not start by itself when the Mac logs in.**
-- **The watch IP can change via DHCP** (last: 192.168.1.50); the Claude Code configuration uses a fixed IP.
+- **The watch IP can change via DHCP**; the Claude Code configuration uses a fixed IP (the Desktop bridge and the
+  hooks find it in `~/.mcpwatch_ip`).
 - Battery capacity and consumption not measured (a Bluetooth folder push with Wi-Fi on and the screen awake: ~45–50 %
   per hour).
 - **BOOT and movement do not light a dark screen while the watch stays awake** (Bluetooth or MCP on): they only
   wake it from deep sleep; touch does. Not added yet (2026-11-29).
-- **Internal RAM**: ~65 KB free at idle with power management (was ~10 KB, ~79 KB before power management). The last big item is the display buffer (82 KB at 50 lines);
-  fewer lines would free more but slows the animations.
+- **Internal RAM**: ~92 KB free right after a start with Wi-Fi, MCP, Bluetooth and the SD card running, ~60 KB at the
+  busiest moment (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines); fewer lines would free
+  more but slows the animations. Running the BLE controller from flash (+~20 KB) was not needed.
+- **Claude Desktop prompts during a folder push** can reach the watch late (no heartbeat while it pushes).
+- **Progressive JPEGs** are not previewed in Files.
 - The double-shake gesture is experimental (needs the FIFO + gyroscope).
 
 ## 8. Renamed names (2026-11-25)
