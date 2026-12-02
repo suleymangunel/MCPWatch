@@ -62,12 +62,12 @@ silent, remote live microphone that plays on the Mac.
   <tr>
     <td align="center"><img src="docs/screenshots/level.jpg" width="205" alt="Level (spirit level)"><br><sub>Level (spirit level)</sub></td>
     <td align="center"><img src="docs/screenshots/time.jpg" width="205" alt="Time: alarms, stopwatch, timer, reminders"><br><sub>Time: alarms, stopwatch, timer, reminders</sub></td>
-    <td align="center"><img src="docs/screenshots/settings.jpg" width="205" alt="Settings"><br><sub>Settings</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.jpg" width="205" alt="Settings: Bluetooth sleep without Claude Desktop"><br><sub>Settings: Bluetooth sleep without Claude Desktop</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/charge.jpg" width="205" alt="Charge: Limit keeps the battery at about 80 %"><br><sub>Charge: Limit keeps the battery at about 80 %</sub></td>
     <td align="center"><img src="docs/screenshots/claude_desktop.jpg" width="205" alt="Buddy: Claude Desktop over Bluetooth"><br><sub>Buddy: Claude Desktop over Bluetooth</sub></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/claude_code.jpg" width="205" alt="Buddy: Claude Code in the terminal, through its hooks"><br><sub>Buddy: Claude Code in the terminal, through its hooks</sub></td>
   </tr>
 </table>
 
