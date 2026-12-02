@@ -33,7 +33,7 @@ extern const char walkie_html_end[] asm("_binary_walkie_html_end");
 #define MAX_HITS 200
 
 static httpd_handle_t s_server;
-static int s_refs;  // Files screen, Walkie and Guard each hold the server
+static int s_refs;  // Files screen, Walkie and MCP each hold the server
 static char s_pin[5];
 static char s_auth[64];          // expected "Basic ..." header
 static char s_activity[96] = "Waiting for a browser";
@@ -72,20 +72,43 @@ static esp_err_t files_off(httpd_req_t *req)
     return httpd_resp_sendstr(req, "File server is off - start it in the Files app on the watch.");
 }
 
-static bool authorized(httpd_req_t *req)
+// A wrong PIN counts the same everywhere: /api/login, and the "Basic watch:PIN" header on the
+// file API, /api/auth and the microphone WebSocket. Without this the 4-digit PIN could be
+// tried without limit through the header (the lock-out was on /api/login only).
+static void pin_failed(void)
+{
+    if (++s_fails >= MAX_FAILS) {
+        s_fails = 0;
+        s_lock_until_us = esp_timer_get_time() + LOCK_US;
+    }
+}
+static bool locked_out(void) { return esp_timer_get_time() < s_lock_until_us; }
+
+// cookie or Basic header; a wrong Basic header is a failed PIN try
+static bool pin_ok(httpd_req_t *req)
 {
     char hdr[160];
+    if (httpd_req_get_hdr_value_str(req, "Cookie", hdr, sizeof(hdr)) == ESP_OK && strstr(hdr, s_cookie)) {
+        return true;
+    }
+    if (httpd_req_get_hdr_value_str(req, "Authorization", hdr, sizeof(hdr)) != ESP_OK) return false;
+    if (locked_out()) return false;
+    if (!strcmp(hdr, s_auth)) {
+        s_fails = 0;
+        return true;  // still accepted for scripts (curl -u watch:PIN)
+    }
+    pin_failed();
+    activity("Wrong PIN entered");
+    return false;
+}
+
+static bool authorized(httpd_req_t *req)
+{
     if (!s_files_on) {
         files_off(req);
         return false;
     }
-    if (httpd_req_get_hdr_value_str(req, "Cookie", hdr, sizeof(hdr)) == ESP_OK && strstr(hdr, s_cookie)) {
-        return true;
-    }
-    if (httpd_req_get_hdr_value_str(req, "Authorization", hdr, sizeof(hdr)) == ESP_OK &&
-        !strcmp(hdr, s_auth)) {
-        return true;  // still accepted for scripts (curl -u watch:PIN)
-    }
+    if (pin_ok(req)) return true;
     httpd_resp_set_status(req, "401 Unauthorized");
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"error\":\"login\"}");
@@ -105,10 +128,7 @@ static esp_err_t h_login(httpd_req_t *req)
     char pin[8] = "";
     query(req, "pin", pin, sizeof(pin));
     if (strcmp(pin, s_pin) != 0) {
-        if (++s_fails >= MAX_FAILS) {
-            s_fails = 0;
-            s_lock_until_us = now + LOCK_US;
-        }
+        pin_failed();
         activity("Wrong PIN entered");
         httpd_resp_set_status(req, "403 Forbidden");
         return httpd_resp_sendstr(req, "{\"error\":\"Wrong PIN\"}");
@@ -308,10 +328,12 @@ static esp_err_t h_upload(httpd_req_t *req)
     size_t left = req->content_len, total = req->content_len;
     int last_pct = -1;
     bool ok = true;
+    int stalls = 0;  // a browser that stopped sending must not hold the (single) server for ever
     while (left > 0) {
         int r = httpd_req_recv(req, buf, left < IO_BUF ? left : IO_BUF);
-        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (r == HTTPD_SOCK_ERR_TIMEOUT && ++stalls < 4) continue;  // 15 s each
         if (r <= 0) { ok = false; break; }
+        stalls = 0;
         if (fwrite(buf, 1, r, f) != (size_t)r) { ok = false; break; }
         left -= r;
         int pct = (int)((total - left) * 100 / (total ? total : 1));
@@ -551,12 +573,7 @@ void file_server_ws_broadcast(const void *data, size_t len)
 
 // ESP-IDF v6: the uri handler is NOT called for the handshake any more;
 // pre/post handshake callbacks do the PIN check and register the listener.
-static bool authorized_quiet(httpd_req_t *req)
-{
-    char hdr[160];
-    if (httpd_req_get_hdr_value_str(req, "Cookie", hdr, sizeof(hdr)) == ESP_OK && strstr(hdr, s_cookie)) return true;
-    return httpd_req_get_hdr_value_str(req, "Authorization", hdr, sizeof(hdr)) == ESP_OK && !strcmp(hdr, s_auth);
-}
+static bool authorized_quiet(httpd_req_t *req) { return pin_ok(req); }
 
 // "am I logged in?" for the walkie page: 200 / 401, also while the file manager is off
 // (its /api/info answers 503 then, which the page took as "logged in" -> no sound)

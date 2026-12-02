@@ -697,7 +697,10 @@ watch_queue.py permission                  # the PermissionRequest hook (watch_p
 watch_queue.py hook                        # older queue-only PermissionRequest hook (kept for compatibility)
 ```
 Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
-While it runs, the watch can also post **`POST /notice`** (watch token, `{"title","text"}`) to it, which becomes a
+The watch **signs** its requests to the queue instead of sending the token (`Authorization: MCPW-HMAC <time> <HMAC-SHA256>`,
+valid for 2 minutes and only once; a watch clock that is off is corrected by the queue's time). A plain `Bearer`
+token from older firmware is still accepted.
+While it runs, the watch can also post **`POST /notice`** (signed, `{"title","text"}`) to it, which becomes a
 macOS notification (used by the low-battery warning), and asks **`GET /state?id=`** while a queued question is on the
 screen (`withdrawn` = answered in the terminal: the watch closes it).
 
@@ -746,7 +749,20 @@ Limit** keeps the battery at about 80 % (see Features).
 
 - The watch is meant for a **home network that is not exposed to the internet**.
 - Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`.
-- The web file server and live listening need a **PIN** shown on the watch; repeated wrong PINs are rate-limited.
+- The web file server and live listening need a **PIN** shown on the watch. Five wrong PINs lock every PIN check
+  for 30 s - the login page, the `Basic watch:PIN` header on the file API, `/api/auth` and the microphone
+  WebSocket alike.
+- The watch never sends its token to the queue: it signs each request (HMAC-SHA256, a time stamp, each signature
+  accepted once), so a device that answers the queue's discovery broadcast learns nothing it can reuse.
+- The Desktop bridge asks a possible watch without the token first (`401 token required`) and sends the token only
+  to an address that answers like the watch, not to every device it scans.
+- The queue's `/ask` accepts only local, non-browser requests (no `Origin` header, `Content-Type: application/json`),
+  so a web page open on the Mac cannot put questions on the watch.
+- `watch_event.sh` hands the token to `curl` through a file descriptor, so it does not show in `ps`.
+- **Limits (plain HTTP on the home network):** the MCP and hook requests from the Mac to the watch carry the Bearer
+  token unencrypted. A device on the same network that captures traffic (for example by ARP spoofing) can read it
+  and then use the watch's tools, including the silent microphone. Keep the watch on a network you trust, and make
+  a **New token** on the watch if you suspect it leaked.
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
 - The Claude Desktop bridge runs locally and never opens a port.
 - `/mcp` refuses requests that carry an `Origin` header (a page in a browser trying to reach the watch).
@@ -763,8 +779,11 @@ Limit** keeps the battery at about 80 % (see Features).
 | `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token |
 | `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | Bearer token |
 | `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN cookie |
-| `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN |
-| `GET /api/auth` | PIN check for the Walkie page | PIN |
+| `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN (with the lock-out) |
+| `GET /api/auth` | PIN check for the Walkie page | PIN (with the lock-out) |
+
+On the Mac, the queue (`watch_queue.py serve`, port 8765): `POST /ask` (local, non-browser only), and from the
+watch, signed: `GET /pending`, `GET /state?id=`, `POST /answer`, `POST /notice`.
 | `GET /font.otf` | the UI font for the web pages | — |
 
 ---

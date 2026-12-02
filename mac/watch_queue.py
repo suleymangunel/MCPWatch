@@ -19,12 +19,15 @@ Discovery: the watch broadcasts "MCPWATCH-QUEUE?" to UDP 8766, we answer "MCPWAT
 Endpoints (port 8765):
   POST /ask      localhost only: {"type":"choice"|"text","message",...} -> waits -> answer
                  {"type":"notify","message",...} -> queued at once (shown when the watch looks)
-  GET  /pending  watch (Bearer token): oldest waiting question, 204 if none
-  GET  /state?id=ID  watch (Bearer token): {"state": "waiting"|"answered"|"withdrawn"|"unknown"} - while a
+  The watch signs its requests (see Handler.watch_ok): the token itself is never sent.
+  GET  /pending  watch (signed): oldest waiting question, 204 if none
+  GET  /state?id=ID  watch (signed): {"state": "waiting"|"answered"|"withdrawn"|"unknown"} - while a
                  question is on the watch it asks this; "withdrawn" = answered in the terminal, close it
-  POST /answer   watch (Bearer token): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true} | {"id", "shown": true}
-  POST /notice   watch (Bearer token): {"title", "text"} -> a macOS notification (e.g. low battery)
+  POST /answer   watch (signed): {"id", "index"} | {"id", "text"} | {"id", "cancelled": true} | {"id", "shown": true}
+  POST /notice   watch (signed): {"title", "text"} -> a macOS notification (e.g. low battery)
 """
+import hashlib
+import hmac
 import json
 import os
 import socket
@@ -44,6 +47,10 @@ TOKEN_FILE = os.path.join(HOME, ".mcpwatch_token")   # same token as the watch's
 LOG = os.path.join(HOME, ".mcpwatch_queue.log")
 HOOK_WAIT_S = 570       # Claude Code hook timeout is 600 s
 PERMISSION_WAIT_S = 86400  # `permission`: the terminal can answer at any time, so the watch may take its time
+
+SIG_WINDOW_S = 120     # a signed request from the watch must be this fresh
+seen_sigs = {}          # signature -> time seen: each signature is accepted once (no replay)
+sig_lock = threading.Lock()
 
 lock = threading.Condition()
 queue = []              # dicts: id, type, message, buttons, placeholder, created, expires, answer
@@ -95,20 +102,67 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def body(self):
+    def raw_body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+        if not 0 < n <= 65536:
+            return b""
+        return self.rfile.read(n)
 
-    def watch_ok(self):
+    def body(self, raw=None):
+        raw = self.raw_body() if raw is None else raw
+        try:
+            return json.loads(raw) if raw else {}
+        except ValueError:
+            return {}
+
+    def watch_ok(self, body=b""):
+        """The watch signs its requests (firmware 1.2.1+), so the token never crosses the network:
+        Authorization: MCPW-HMAC <unix time> <hex HMAC-SHA256(token, "<time>\\n<METHOD>\\n<path>\\n<body>")>.
+        A plain "Bearer <token>" from older firmware is still accepted."""
         t = token()
-        return t and self.headers.get("Authorization") == "Bearer " + t
+        if not t:
+            return False
+        auth = self.headers.get("Authorization") or ""
+        if auth.startswith("Bearer "):
+            return hmac.compare_digest(auth, "Bearer " + t)
+        parts = auth.split(" ")
+        if len(parts) != 3 or parts[0] != "MCPW-HMAC" or not parts[1].isdigit():
+            return False
+        ts, sig = int(parts[1]), parts[2]
+        now = time.time()
+        if abs(now - ts) > SIG_WINDOW_S:
+            self.clock_hint = True  # the reply tells the watch our time
+            return False
+        msg = ("%d\n%s\n%s\n" % (ts, self.command, self.path)).encode() + body
+        want = hmac.new(t.encode(), msg, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, want):
+            return False
+        with sig_lock:
+            for s, at in list(seen_sigs.items()):
+                if now - at > 2 * SIG_WINDOW_S:
+                    del seen_sigs[s]
+            if sig in seen_sigs:
+                return False  # replayed
+            seen_sigs[sig] = now
+        return True
+
+    def denied(self):
+        """401; with our clock in X-MCPWatch-Time when the watch's clock was off."""
+        body = json.dumps({"error": "token"}).encode()
+        self.send_response(401)
+        if getattr(self, "clock_hint", False):
+            self.send_header("X-MCPWatch-Time", str(int(time.time())))
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         if self.path == "/health":
             return self.reply(200, {"ok": True})
         if self.path.startswith("/state?id="):
             if not self.watch_ok():
-                return self.reply(401, {"error": "token"})
+                return self.denied()
             qid = self.path.split("=", 1)[1]
             with lock:
                 q = next((q for q in queue if q["id"] == qid), None)
@@ -118,7 +172,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/pending":
             return self.reply(404, {"error": "not found"})
         if not self.watch_ok():
-            return self.reply(401, {"error": "token"})
+            return self.denied()
         with lock:
             prune()
             waiting = [q for q in queue if not q.get("answer")]
@@ -138,9 +192,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path == "/notice":
-            if not self.watch_ok():
-                return self.reply(401, {"error": "token"})
-            n = self.body()
+            raw = self.raw_body()
+            if not self.watch_ok(raw):
+                return self.denied()
+            n = self.body(raw)
             title, text = str(n.get("title", "MCPWatch"))[:60], str(n.get("text", ""))[:300]
             log("notice: %s" % text)
             # built-in macOS notification; the texts go in as arguments, so no quoting issues
@@ -152,11 +207,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/ask":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self.reply(403, {"error": "localhost only"})
+            # a web page in a browser on this Mac could post here too: browsers send Origin,
+            # and a JSON content type needs a CORS preflight that this server never allows
+            if self.headers.get("Origin") or \
+                    (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+                return self.reply(403, {"error": "browser requests are not accepted"})
             return self.ask(self.body())
         if self.path == "/answer":
-            if not self.watch_ok():
-                return self.reply(401, {"error": "token"})
-            a = self.body()
+            raw = self.raw_body()
+            if not self.watch_ok(raw):
+                return self.denied()
+            a = self.body(raw)
             with lock:
                 for q in queue:
                     if q["id"] == a.get("id") and q.get("answer"):

@@ -96,6 +96,27 @@ def is_watch(ip):
         return False
 
 
+def looks_like_watch(ip):
+    """Without the token: the watch answers /mcp with 401 "token required". The scan asks this
+    first, so the token goes only to an address that answers like the watch, not to every
+    device on the network."""
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            "http://%s/mcp" % ip, data=b"{}", headers={"Content-Type": "application/json"}), timeout=PROBE_TIMEOUT)
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code == 401 and e.read(64).strip() == b"token required"
+        except Exception:
+            return False
+    except Exception:
+        return False
+    return False
+
+
+def scan_probe(ip):
+    return looks_like_watch(ip) and is_watch(ip)
+
+
 def local_prefix():
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -128,7 +149,7 @@ def find_watch(force=False):
         log("looking for the watch on %s.0/24 ..." % prefix)
         with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
             ips = ["%s.%d" % (prefix, i) for i in range(1, 255)]
-            for ip, ok in zip(ips, ex.map(is_watch, ips)):
+            for ip, ok in zip(ips, ex.map(scan_probe, ips)):
                 if ok:
                     watch_ip = ip
                     try:

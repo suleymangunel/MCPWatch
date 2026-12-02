@@ -10,6 +10,9 @@
 #include <string.h>
 
 #include "cJSON.h"
+#include "mbedtls/md.h"
+#include "psa/crypto.h"
+#include <stdlib.h>
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -127,15 +130,66 @@ static bool resolve(char *ip, size_t len, bool fresh)
     return true;
 }
 
-// HTTP to the queue; returns status code, body (PSRAM, caller frees) for 200
-static int http(const char *ip, const char *path, const char *post, char **body)
+/* Requests to the queue are signed, the token itself never goes over the network: a device
+ * that answers the discovery broadcast (or listens) does not learn it.
+ *   Authorization: MCPW-HMAC <unix time> <hex HMAC-SHA256(token, "<time>\n<METHOD>\n<path>\n<body>")>
+ * The Mac accepts a time within 2 minutes and each signature once. If the watch's clock is off,
+ * the Mac answers 401 with X-MCPWatch-Time and the watch retries once with that offset. */
+static int64_t s_time_offset;  // queue time - our time, seconds (0 until the Mac corrects us)
+
+// HMAC-SHA256 (RFC 2104) over head + body, built on the plain SHA-256 of mbedTLS (mbedTLS 4
+// keeps its streaming HMAC functions private). The key (the token) is shorter than a block.
+static bool sha256_parts(const uint8_t *a, size_t al, const void *b, size_t bl, const void *c, size_t cl,
+                         uint8_t out[32])
 {
-    char url[96], auth[48];
+    mbedtls_md_context_t ctx;
+    mbedtls_md_init(&ctx);
+    bool ok = mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) == 0 &&
+              mbedtls_md_starts(&ctx) == 0 && mbedtls_md_update(&ctx, a, al) == 0 &&
+              (!bl || mbedtls_md_update(&ctx, b, bl) == 0) && (!cl || mbedtls_md_update(&ctx, c, cl) == 0) &&
+              mbedtls_md_finish(&ctx, out) == 0;
+    mbedtls_md_free(&ctx);
+    return ok;
+}
+
+static bool hmac_sha256(const char *key, const char *head, size_t hl, const char *body, uint8_t out[32])
+{
+    size_t kl = strlen(key);
+    if (kl > 64) return false;
+    uint8_t ipad[64], opad[64], inner[32];
+    for (int i = 0; i < 64; i++) {
+        uint8_t k = i < (int)kl ? (uint8_t)key[i] : 0;
+        ipad[i] = k ^ 0x36;
+        opad[i] = k ^ 0x5c;
+    }
+    psa_crypto_init();  // mbedTLS 4: hashes run through PSA; does nothing after the first call
+    return sha256_parts(ipad, 64, head, hl, body, body ? strlen(body) : 0, inner) &&
+           sha256_parts(opad, 64, inner, 32, NULL, 0, out);
+}
+
+static void sign(char *out, size_t len, const char *method, const char *path, const char *post)
+{
+    long long ts = (long long)time(NULL) + s_time_offset;
+    char head[160];
+    int hl = snprintf(head, sizeof(head), "%lld\n%s\n%s\n", ts, method, path);
+    const char *tok = mcp_token();
+    uint8_t mac[32];
+    bool ok = hmac_sha256(tok, head, hl, post, mac);
+    if (!ok) memset(mac, 0, sizeof(mac));  // the Mac refuses it: like a wrong token
+    int o = snprintf(out, len, "MCPW-HMAC %lld ", ts);
+    for (int i = 0; i < 32 && o + 2 < (int)len; i++) o += snprintf(out + o, len - o, "%02x", mac[i]);
+}
+
+// HTTP to the queue; returns status code, body (PSRAM, caller frees) for 200
+static int http_once(const char *ip, const char *path, const char *post, char **body, bool *clock_fixed)
+{
+    char url[96], auth[112];
     snprintf(url, sizeof(url), "http://%s:%d%s", ip, PORT, path);
-    snprintf(auth, sizeof(auth), "Bearer %s", mcp_token());
+    sign(auth, sizeof(auth), post ? "POST" : "GET", path, post);
     esp_http_client_config_t cfg = {.url = url, .timeout_ms = 4000,
                                     .method = post ? HTTP_METHOD_POST : HTTP_METHOD_GET};
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return -1;  // no memory for the client: like a lost connection
     esp_http_client_set_header(c, "Authorization", auth);
     if (post) esp_http_client_set_header(c, "Content-Type", "application/json");
     int code = -1;
@@ -149,6 +203,15 @@ static int http(const char *ip, const char *path, const char *post, char **body)
             ESP_LOGW(TAG, "%s: no reply (headers %d, status %d)", path, len, code);
             code = -1;  // the Mac may have answered: treated like a lost connection
         }
+        char *qt = NULL;
+        if (code == 401 && clock_fixed && esp_http_client_get_header(c, "X-MCPWatch-Time", &qt) == ESP_OK && qt) {
+            long long mac_now = atoll(qt);
+            if (mac_now > 1700000000LL) {  // a plausible time: use it as the offset, retry once
+                s_time_offset = mac_now - (long long)time(NULL);
+                *clock_fixed = true;
+                ESP_LOGW(TAG, "clock differs from the Mac by %lld s: signing with the Mac's time", s_time_offset);
+            }
+        }
         if (body && code == 200) {
             int cap = len > 0 ? len : 4096;
             if (cap > 8192) cap = 8192;
@@ -160,6 +223,14 @@ static int http(const char *ip, const char *path, const char *post, char **body)
         }
     }
     esp_http_client_cleanup(c);
+    return code;
+}
+
+static int http(const char *ip, const char *path, const char *post, char **body)
+{
+    bool fixed = false;
+    int code = http_once(ip, path, post, body, &fixed);
+    if (code == 401 && fixed) code = http_once(ip, path, post, body, NULL);  // signed with the Mac's time
     return code;
 }
 

@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-12-03 · Firmware version: `v1.2.0` (`main/version.h`, `PROJECT_VER`)
+Last updated: 2026-12-03 · Firmware version: `v1.2.1` (`main/version.h`, `PROJECT_VER`)
 
 ## 1. Project goal
 
@@ -204,6 +204,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | Previews decoded in the background with a PSRAM reserve (2026-12-02) | The decode ran in the LVGL task with the display locked (UI frozen up to ~0.8 s), and a big file read whole into PSRAM could leave Wi-Fi, lwIP or LVGL without memory for that second. Now a `psram_task` decodes, "Loading..." shows meanwhile, a newer request makes the result stale; JPEG files at most 3 MB, and a preview runs only if the largest free PSRAM block holds file + output + 1 MB |
 | Persistent task stacks in PSRAM (2026-12-02): web server (`task_caps`), `bootbtn`, `queue`, `buddy_rx`, `buddy_ask` via `xTaskCreateWithCaps`; `hook_watch` and `q_withdraw` via `psram_task` | After the PSRAM-stack test (1500 NVS writes under load) these ~26 KB moved too: free internal RAM right after a start 66.5 → 92.5 KB, the lowest point 39.8 → 59.7 KB; the MCP screenshot 0.73-0.83 s (was ~0.9 s). Kept internal: LVGL and its draw tasks (drawing speed), the sound tasks, IDF's own tasks |
 | **Rule: no flash mmap** (`esp_partition_mmap`, `spi_flash_mmap`, `esp_mmu_map`) | With `SPIRAM_FETCH_INSTRUCTIONS` + `SPIRAM_RODATA` the flash driver keeps the cache on for reads and for writes while no mmap page is left (`spi_flash_os_func_app.c`, `MMAP_EXECUTABLES_FROM_FLASH` = 0); that is what makes PSRAM stacks safe. An mmap page left open makes flash writes disable the cache and a PSRAM-stack task asserts (`esp_task_stack_is_sane_cache_disabled`). If mmap is ever needed: move those stacks back to internal RAM, or add `esp_flash_dispatcher` |
+| Watch → queue requests signed with HMAC-SHA256 instead of the Bearer token (2026-12-03) | The watch finds the queue by a UDP broadcast and sent its token to whoever answered: a device on the network could pose as the queue and get the token (and with it the microphone). Now `Authorization: MCPW-HMAC <time> <hex>` over time, method, path and body; the Mac accepts 2 minutes either way and each signature once, and sends `X-MCPWatch-Time` with a 401 so a watch with a wrong clock retries once with the Mac's time. Built on plain SHA-256 (mbedTLS 4 keeps its HMAC functions private). Old `Bearer` still accepted by the Mac. Not encryption: the Mac → watch MCP requests still carry the token in plain HTTP (README, Security) |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
@@ -215,6 +216,18 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved in from a shared folder outside the repository on 2026-11-25; a backup of the old copy is kept locally). If a second project needs it: separate repository + submodule |
 
 ## 6. Important bugs fixed
+
+- **Pre-release code review (2026-12-03)** — found by reading every network-facing part:
+  - The PIN lock-out (5 wrong, 30 s) was on `/api/login` only; the `Basic watch:PIN` header on the file API,
+    `/api/auth` and the microphone WebSocket could try PINs without limit (4 digits: minutes). One shared counter now.
+  - A browser that stopped sending in the middle of an upload kept the single web server busy for ever (timeouts
+    were retried endlessly): MCP and permission prompts stalled. Now it gives up after four 15 s timeouts.
+  - `esp_http_client_init` was not checked in `queue_client.c` (a crash when there is no memory).
+  - The Desktop bridge's /24 scan sent the Bearer token to every address; now only to one that answers
+    `401 token required` without it.
+  - Any web page open on the Mac could post to the queue's `/ask` (localhost) and put questions on the watch; it now
+    refuses requests with an `Origin` header or without `Content-Type: application/json`.
+  - The token was on `curl`'s command line in `watch_event.sh` (visible in `ps`); it now goes through a file descriptor.
 
 - **Boot loop in Wi-Fi init** — internal RAM ran out → LVGL and mbedTLS allocations moved to PSRAM (`lv_mem_psram.c`).
 - **LVGL `wait_for_flushing` deadlock** — the esp_lcd SPI transaction counter is not thread-safe → panel commands
