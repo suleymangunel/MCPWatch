@@ -293,10 +293,11 @@ mcpwatch/
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch
 │   └── watch_listen.swift    live listening player
-├── docs/                     diagram, screenshots, ROADMAP.md
+├── docs/                     diagrams, screenshots, install page (GitHub Pages)
 ├── test/                     host tests (timekeeper, level math)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
+├── ROADMAP.md                the plan ahead, with the status of each item
 ├── partitions.csv
 └── sdkconfig.defaults
 ```
@@ -794,7 +795,7 @@ components/wrist_wake/test/host/run_tests.sh
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,
   night/field red mode. See "Maybe someday" in `PROGRESS.md`.
 
-The plan ahead, with the status of each item, is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+The plan ahead, with the status of each item, is in [`ROADMAP.md`](ROADMAP.md).
 See [`PROGRESS.md`](PROGRESS.md) for the full log: design decisions with their reasons, the bugs that were fixed
 and how.
 
