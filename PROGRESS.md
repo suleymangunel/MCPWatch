@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-11-29 · Firmware version: `v1.2.0` (`main/version.h`, `PROJECT_VER`)
+Last updated: 2026-12-03 · Firmware version: `v1.2.0` (`main/version.h`, `PROJECT_VER`)
 
 ## 1. Project goal
 
@@ -18,17 +18,20 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 1. **MCP server** (on the watch) — `POST /mcp`, JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>`.
 2. **Tools** — `ask_choice` (message + 1–4 buttons), `ask_text` (message + Turkish keyboard),
    `live_listen_start(minutes)` / `live_listen_stop` (switch the microphone on/off silently),
-   `screenshot` (JPEG of the screen, silent, nothing saved).
+   `screenshot` (JPEG of the screen, silent, nothing saved), `notify` (a message, no answer), `motion` (the
+   accelerometer as numbers), `battery`.
 3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
 4. **Queue (Mac)** — `mac/watch_queue.py`; holds questions while the watch is asleep.
 5. **Clients** — Claude Code (direct HTTP MCP), Claude Desktop (`mac/watch_mcp_bridge.py` stdio bridge).
 6. **Network and security** — home Wi-Fi not exposed to the internet, Bearer token, PIN for live listening and files.
+7. **Bluetooth** — Claude Desktop's Hardware Buddy protocol (`main/ble.c`, `main/buddy.c`): permission prompts,
+   session state, folder push to the SD card.
 
 ## 2. Hardware and pin settings
 
 | Part | Chip | Note |
 |---|---|---|
-| MCU | ESP32-S3, 16 MB flash (QIO), Octal PSRAM 80 MHz | 240 MHz |
+| MCU | ESP32-S3, 32 MB flash on the board (the firmware uses 16 MB, QIO), Octal PSRAM 80 MHz | 240 MHz; no 32 kHz crystal on the ESP32 (XTAL_32K pins are GPIO15/16) |
 | Display | 410×502 AMOLED, CO5300 / SH8601 driver, QSPI | corners ~100 px radius (measured) |
 | Touch | FT3168 (ft5x06 driver) | |
 | PMIC | AXP2101 | via XPowersLib |
@@ -48,6 +51,9 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 | LCD DATA0–3 | 4, 5, 6, 7 |
 | LCD RST | 8 |
 | Touch RST / INT | 9 / 38 |
+| IMU INT1 (wake on motion, ext0) | 21 |
+| RTC INT (PCF85063) | 39 |
+| PMIC IRQ (AXP2101) | not connected to the ESP32 (10 kΩ pull-up only, net `EXIO5`) |
 | SD D0 / CMD / CLK | 3 / 1 / 2 |
 | Vibration motor | 18 (high = on) |
 | BOOT button | 0 |
@@ -72,7 +78,7 @@ Original factory flash backup: a 32 MB dump in `backup/` (not in the repository,
 | `espressif/usb` | 1.6.1 |
 | `espressif/mdns` | 1.15.1 |
 | `espressif/cjson` | 1.7.19~2 |
-| `espressif/esp_new_jpeg` | 1.0.2 — JPEG encoder for the `screenshot` MCP tool |
+| `espressif/esp_new_jpeg` | 1.0.2 — JPEG encoder for the `screenshot` MCP tool, decoder for the Files preview |
 | `components/XPowersLib` | local copy in the repository (AXP2101) |
 | `components/wrist_wake` | 1.0.0 — our own library: deep sleep, wrist raise, button/timer wake (depends on `waveshare/qmi8658` 2.0.1). Host tests: `components/wrist_wake/test/host/run_tests.sh` |
 | Font | TeX Gyre Adventor Bold (GUST licence, full Turkish) + Montserrat symbol fallback, LVGL Tiny TTF |
@@ -82,6 +88,10 @@ Exact versions are in `dependencies.lock`.
 Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_MALLOC=y` (LVGL in PSRAM),
 `CONFIG_LV_USE_SNAPSHOT=y` (screenshots), `CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y` (fast reconnect),
 `CONFIG_HTTPD_WS_SUPPORT=y` (Walkie WebSocket), `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y`, NimBLE on.
+For the internal RAM and the battery: `CONFIG_PM_ENABLE` + `CONFIG_FREERTOS_USE_TICKLESS_IDLE` (80-240 MHz, light
+sleep), `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, Bluetooth trimmed to
+a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GATT client, no scanning; BLE 5.0 on),
+`CONFIG_BT_CTRL_MODEM_SLEEP` with the main XTAL, `CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION`.
 
 ## 4. Features (current state)
 
@@ -97,7 +107,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   - idle → a beacon ring every 15 s (two on the hour), sparks every 3–7 s, a blue charge every 20 s,
     a scan band (6 s sweep + 8 s rest); 18:00–06:00 stars and far-off sheet lightning
 - **Desktop apps**: Time (alarm, stopwatch, countdown, reminders; HH:MM:ss on top), Info, Settings,
-  Files (SD + flash browser, BMP preview, PIN-protected web file server), Walkie (watch microphone → browser),
+  Files (SD + flash browser, BMP and JPEG preview decoded in the background, PIN-protected web file server), Walkie (watch microphone → browser),
   Level (blue-glass spirit level), MCP.
 - **Icons**: natural-colour ARGB8888; translucent glass circle + top-left glare; no shadow.
 - **MCP menu**: Server, Connection, Tools, Recent calls, Check messages (interval 1/3/5/10/15/30/60 min),
@@ -115,11 +125,11 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   answer times are kept in NVS (`bd_*` keys).
 - **Folder push (Hardware Buddy, 2026-11-28)**: a folder dropped on the Hardware Buddy window is written to
   `/sdcard/ClaudeBuddyFolder/<name>` (`char_begin` / `file` / `chunk` / `file_end` / `char_end`, every ack carries the
-  byte count). Claude Desktop's limits: 1.8 MB, files only. ~1.4 KB/s with a 30 ms connection interval during the
-  transfer; 1.37 MB (7 photos) in ~13.5 min, all files identical by SHA-256. A folder with the same name is emptied
-  first.
-- **Low-battery warning (2026-11-28)**: a card with sound (60 s) below 20 % and 10 %; Developer mode: threshold 10–90 %
-  and every further 10 % step. The same text goes to the Mac (`POST /notice` on the queue → macOS notification),
+  byte count). Claude Desktop's limits: 1.8 MB, files only. ~2.3–3.7 KB/s with a 30 ms connection interval during
+  the transfer (first measured ~1.4 KB/s); 1.37 MB (7 photos) in 6–10 min, all files identical by SHA-256. A folder
+  with the same name is emptied first.
+- **Low-battery warning (2026-11-28)**: a card with sound (60 s) on reaching 20 % and 10 % (the number on the face,
+  only at a level number, see section 6); Developer mode: threshold 10–90 % and every further 10 % step. The same text goes to the Mac (`POST /notice` on the queue → macOS notification),
   sent by the queue task and retried when Wi-Fi is back (up to 30 min). `battery` MCP tool.
 - **Audio on demand (2026-11-28)**: `main/audio_hw.c` replaces the BSP's audio set-up; the I2S channels and their
   DMA buffers exist only while a sound plays or the microphone runs (see section 6).
@@ -137,17 +147,24 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Screenshot**: hold BOOT for 2 s → `/sdcard/screenshots/DDMMYYYYHHMMSS.bmp` (24-bit), flash + shutter sound.
   MCP `screenshot` tool (2026-11-26): the same capture (`screenshot_capture()`), JPEG in memory, sent to Claude;
   no sound, no flash, nothing saved.
-- **Developer mode** (Settings): allows timed checks below 15 min.
+- **Developer mode** (Settings): allows timed checks below 15 min and a low-battery threshold other than 20 %.
+- **Restart** (Settings, 2026-12-02): a full restart after a Yes / No question; the SD card and the flash disk are
+  unmounted first.
+- **Bluetooth sleep** (Settings → Bluetooth, 2026-11-30): "Sleep without Claude Desktop" 1 / 2 / 5 / 10 min / Never.
 - **Mac helpers** (`mac/`):
-  - `watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`), UDP 8766 discovery
-    (`MCPWATCH-QUEUE?`), token `~/.mcpwatch_token`, store `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
-    Usage: `watch_queue.py serve | ask "msg" B1 [B2 ...] | status`.
+  - `watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`, `/state`, `/notice`), UDP 8766
+    discovery (`MCPWATCH-QUEUE?`), token `~/.mcpwatch_token`, store `~/.mcpwatch_queue.json`, log
+    `~/.mcpwatch_queue.log`. Usage: `watch_queue.py serve | ask "msg" B1 [B2 ...] | notify "msg" | status |
+    permission` (the PermissionRequest hook) `| hook` (older, queue only).
+  - `watch_event.sh` (Claude Code hooks → `/hook/event`, `sh` + `curl`) and `watch_permission.sh` (the
+    PermissionRequest hook; runs `watch_queue.py permission`).
   - `watch_mcp_bridge.py` — stdio↔HTTP bridge for Claude Desktop (server name `watch`); finds the watch on the
     network (`~/.mcpwatch_ip`), caches the tool list (`~/.mcpwatch_tools.json`), plays live sound on the Mac.
   - `watch_listen.swift` — live listening player: `watch_listen <ip> <pin> [--gain 3] [--record f.wav]`
     (build: `swiftc -O watch_listen.swift -o watch_listen`; the binary is not in the repository).
 - **Archive** (`archive/`): the Wardenclyffe background generators (`theme_wardenclyffe_generators/`), the home guard (`home_guard/`,
-  Wi-Fi CSI motion detection), the MCP spirit-level service (`mcp_level_tool/`), a ruler (`ruler/`).
+  Wi-Fi CSI motion detection), the MCP spirit-level service (`mcp_level_tool/`), a ruler (`ruler/`), UI sources
+  no longer built (`unused_ui/`) and fonts the firmware does not embed (`unused_fonts/`).
 
 ## 5. Decisions and reasons
 
@@ -165,15 +182,15 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | Confirmation with a Set timer button | Choices stay pending, and it is clear when the timer was set (toast + log) |
 | No queue check on a spontaneous (alarm) wake | No needless Wi-Fi/sound if the user did not wake the watch |
 | BMP screenshots | No conversion/compression needed, easy to preview on the watch |
-| Hardware Buddy BLE next to MCP (not instead) | Official, but Claude Desktop only (developer mode) and only permission prompts; MCP keeps Claude Code CLI and the watch's own tools |
+| Hardware Buddy BLE next to MCP (not instead) | Official, but Claude Desktop only (developer mode): permission prompts, session state and folder push; MCP keeps Claude Code CLI and the watch's own tools |
 | Bluetooth name `Claude-MCPWatch-XXXX`, everything else stays MCPWatch | The desktop's picker lists only names starting with "Claude" |
-| Bluetooth on keeps the watch awake (screen dark) | Deep sleep turns the radio off; the desktop could not reach the watch for a prompt |
+| Bluetooth on keeps the watch awake (screen dark) — *until 2026-11-30, see "Sleep without Claude Desktop" below* | Deep sleep turns the radio off; the desktop could not reach the watch for a prompt |
 | Charge modes Normal / Limit (4.0 V, ~80 %) / Off (Settings → Charge) | A lithium battery wears fastest when held full at 4.2 V; the watch often sits on USB. 4.0 V is about 80 % and restarts below ~3.9 V |
 | Battery percentage from the voltage, not the PMIC gauge | The gauge jumps to 100 % when the charger reports done, which with Limit happens at 4.0 V |
 | MCP screenshot as JPEG, silent and unsaved | MCP clients need PNG/JPEG (BMP is ~600 KB); one capture function for BOOT and MCP; the user asked for no sound, flash or file |
 | Own audio layer (`audio_hw.c`) instead of `bsp_audio_*` | The BSP keeps both I2S channels and ~12.7 KB of internal DMA RAM after the first sound and asserts after a failed init; we need that RAM for the SD card |
 | Sound only while it plays; the speaker alone opens TX only, 4 DMA buffers | Idle DMA use 0 instead of 12.7 KB; ~30–50 ms set-up per sound is not noticeable |
-| Task stacks sized from measured high-water marks, not moved to PSRAM | Every task that reads a setting touches flash (NVS), and a PSRAM stack must not run while the flash cache is off; smaller internal stacks are safe |
+| Task stacks sized from measured high-water marks, not moved to PSRAM — *superseded 2026-12-02: tested, PSRAM stacks are safe here (see below)* | Every task that reads a setting touches flash (NVS), and a PSRAM stack must not run while the flash cache is off; smaller internal stacks are safe |
 | Display buffer stays at 50 lines | 20 lines freed ~64 KB but animations were visibly slower and the screen tore (2026-11-28, reverted) |
 | `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512 (2026-11-29) | Allocations above 512 bytes go to PSRAM; +~4 KB internal (less than expected: Wi-Fi, lwIP and NimBLE already prefer PSRAM) |
 | Our static buffers in PSRAM (`EXT_RAM_BSS_ATTR`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, 2026-11-29) | ~20 KB of sound, text, Wi-Fi scan and log buffers; none goes to DMA directly or is touched by an interrupt. The option also moves Espressif's Wi-Fi / lwIP static data (~14 KB, supported by IDF). Kept internal: the tower's line points (read every frame) and the reminders (written to flash) |
@@ -220,7 +237,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Settings page overflow** — in `page()`, `pad_all` came after `pad_bottom` and reset it.
 - **Stored settings used the Turkish NVS namespace `saat`** → moved to `mcpwatch` by a one-time migration in `settings_load()` (typed copy, `migrated` flag written last, legacy namespace erased); the migration code was removed after it ran.
 - **The repository did not build on its own** — `wrist_wake` was outside the repository → moved to `components/wrist_wake`.
-- **The watch IP changed (.108 → .109)** → `~/.claude.json` updated; the bridge finds the IP by itself.
+- **The watch IP changed (DHCP)** → the Claude Code MCP URL updated; the bridge finds the IP by itself.
 - **Tests and docs used Turkish names** → files, folders, comments, messages and Mac helpers renamed to English (`git mv`, history kept).
 - **Screenshot** — `lv_obj_get_ext_draw_size` is a private API → the offset is computed from the snapshot size.
 - **Hardware Buddy "No response" (2026-11-28)** — Claude Desktop validates every `status` field (`bat.mA`,
@@ -299,14 +316,15 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 - **Vibration kept running after a crash (2026-11-28)** — GPIO18 (motor, high = on) keeps its level through a
   software reset and nothing switched it off at boot. `app_main()` now sets it low first thing.
 - **Delete / format stuck on "Deleting…" / "0 %" (2026-11-28)** — not the SD card: the 8 KB `files_job` task could
-  not be created (largest free internal block 7.7 KB) and the result was never checked. Now 5 KB, and a failed
-  start shows "Not enough memory right now" (web format: `503`). An early-boot audio init that reserved the I2S
+  not be created (largest free internal block 7.7 KB) and the result was never checked. Now 5 KB (since 2026-12-02
+  on a PSRAM stack), and a failed start shows "Not enough memory right now" (web format: `503`). An early-boot audio init that reserved the I2S
   DMA memory for good made the format hang every time and was reverted.
 - **Internal RAM (2026-11-28/29)** — task stacks from measured high-water marks (LVGL draw threads 8 → 4.5 KB ×2,
   bootbtn 12 → 7, queue 6 → 4.5, buddy_rx 6 → 4, buddy_ask 4 → 3, web server 8 → 7.5 KB; 6 KB was too little for the
   MCP screenshot: 436 bytes left), `ALWAYSINTERNAL` 512 (~43 KB) and our static buffers in PSRAM: idle free
   internal RAM ~10 KB → **~79 KB**, DMA ~3 → ~71 KB; MCP response times unchanged (~80 ms, screenshot ~0.9 s).
-  `watch://status` reports `memory` and `last_reset`.
+  `watch://status` reports `memory` and `last_reset`. Later (2026-12-01/02) Bluetooth trimmed and the task stacks in
+  PSRAM: ~92 KB (see section 5).
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.
@@ -344,7 +362,7 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
 | MCP server name `saat` (Claude Code, Claude Desktop) | `watch` (tools `mcp__watch__*`) |
 | UDP discovery `SAAT-KUYRUK?` | `MCPWATCH-QUEUE?` |
 | NVS namespace `saat` | `mcpwatch` (migrated once on first boot, legacy namespace erased) |
-| mDNS `amoled-saat`, BLE `AMOLED-Saat` | `mcpwatch`, `MCPWatch` |
+| mDNS `amoled-saat`, BLE `AMOLED-Saat` | `mcpwatch`, `MCPWatch` (BLE later `Claude-MCPWatch-XXXX`, for Hardware Buddy) |
 | `project(amoled_saat)` → `amoled_saat.bin` | `project(mcpwatch)` → `mcpwatch.bin` |
 | Local folder `~/esp/projeler/amoled_saat` | `~/esp/projeler/mcpwatch` (Claude Desktop bridge path updated) |
 

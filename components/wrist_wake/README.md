@@ -65,6 +65,9 @@ Extra functions:
 - `wrist_wake_face_up()`: returns the watch's current "face up" value. Flat face up +1, on its side 0, face down -1.
 - `wrist_wake_set_gesture()`: changes the gesture type. Storing it persistently is the app's job.
 - `wrist_wake_set_sources(button, motion)`: chooses which sources wake the watch from deep sleep (default: both). Both cannot be turned off at once; the button stays on. With motion off, the IMU is powered down during sleep.
+- `wrist_wake_read_accel()`: one accelerometer reading while awake (the app's own use, e.g. a spirit level).
+- `wrist_wake_set_next_timer(seconds)`: a one-off timer wake for the next sleep only (alarms, timed checks).
+- `wrist_wake_reason_str()`: the wake reason as text, for logs.
 
 All thresholds can be changed at build time, for example `-DWRIST_RAISE_UP_MIN=0.45f`. The list is in `include/wrist_gesture.h`.
 
@@ -116,6 +119,19 @@ test/host/run_tests.sh
 - **Synthetic cases:** `test/host/gesture_test.c`.
 - **Real recordings:** `test/data/*.csv`. These are labelled wake recordings taken from the watch: wrist raise, lowering the arm, walking, table hits. Run the tests after every threshold change; if a real behaviour breaks, a test fails.
 - **Adding a recording:** with `dump_samples=true`, put the `S,ms,ax,ay,az` lines from the USB log into a `.csv` file. The first line must be `# expect=ACCEPT|REJECT prev_up=<value from the log>`.
+
+## Power management (automatic light sleep)
+
+If the app enables `CONFIG_PM_ENABLE` with tickless idle and `light_sleep_enable`, switch light sleep off and clear
+the wake sources in `before_sleep`, before the library arms its own:
+```c
+esp_pm_config_t pm = { .max_freq_mhz = 240, .min_freq_mhz = 240, .light_sleep_enable = false };
+esp_pm_configure(&pm);
+esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+```
+Without this, wake sources and pad settings left by the automatic light sleep made the deep-sleep wake unreliable on
+the ESP32-S3 (the button needed several presses, motion never woke it). The library also sets the sleep direction and
+pull of the wake pins itself.
 
 ## Porting to another board
 - `imu_int_gpio` must be an RTC pin.

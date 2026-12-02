@@ -117,7 +117,7 @@ There are three ways to reach the watch:
 
 | | Claude Desktop (Cowork, Code tab) | Claude Code (terminal) |
 |---|---|---|
-| Permission prompts (Allow / Deny) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_permission.sh` hook) |
+| Permission prompts (Allow / Deny) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_permission.sh` hook), or the **queue** while the watch sleeps |
 | What Claude is doing (face, Buddy pages) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_event.sh` hook) |
 | The watch's tools (`ask_choice`, `notify`, `screenshot`, …) | **Wi-Fi + MCP server** (through the bridge) | **Wi-Fi + MCP server** (direct) |
 | The queue (questions while the watch sleeps) | — | **Wi-Fi** (the watch looks when it wakes; no MCP server needed) |
@@ -154,8 +154,9 @@ The seven building blocks of the system:
 - **Check messages** on every wake or on a timer (1/3/5/10/15/30/60 min), **Check messages now**, and
   **Sleep between checks**: the watch wakes from deep sleep on a timer with the screen dark, checks the queue and
   goes straight back to sleep (about 5.6 s awake).
-- **Claude Code hooks** (part of the set-up): permission prompts on the watch (Allow / Deny / Ask in terminal), and
-  what Claude is doing in the terminal on the face, the tower and the **Buddy → Claude Code** page.
+- **Claude Code hooks** (part of the set-up): permission prompts on the watch (Allow / Deny / Ask in terminal) - at
+  once when the watch is awake, through the queue when it sleeps, and withdrawn from the watch when answered in the
+  terminal - and what Claude is doing in the terminal on the face, the tower and the **Buddy → Claude Code** page.
 
 **Watch face "STATION LOG"**
 - A blueprint of Tesla's Wardenclyffe tower with an animation that shows the real state:
@@ -171,9 +172,11 @@ The seven building blocks of the system:
   not previewed), and a PIN-protected web file server.
 - **Walkie** — the watch microphone in a browser or on the Mac.
 - **Level** — two-axis spirit level with calibration.
-- **Settings** — brightness, **Restart** (with a Yes / No question; a full restart, settings kept), **Animations** (Full / Reduced: only the states, 10 frames/s / Off: nothing moves,
-  the dome's colour shows the state), wrist gesture, sleep time, Wi-Fi, Bluetooth, **System Sounds** (master volume,
-  system sounds, screenshot sound, MCP sounds), **Charge** (see below), **Developer mode**.
+- **Settings** — Wi-Fi (saved networks, see below), brightness, **Animations** (Full; Reduced: only the states,
+  10 frames/s; Off: nothing moves, the dome's colour shows the state), Bluetooth (with **Sleep without Claude
+  Desktop**: 1 / 2 / 5 / 10 min or Never), sleep time, wake-up (BOOT button, movement: raise wrist or double
+  shake), **System Sounds** (master volume, system sounds, screenshot sound, MCP sounds), **Charge** (see below),
+  **Developer mode**, **Sleep now** and **Restart** (with a Yes / No question; settings are kept).
 - **Saved Wi-Fi networks** — every network the watch joined is remembered (up to 10, with its password), so going
   back to one asks for nothing. **Settings → Wi-Fi → Connect…** shows each network's security (Open, WPA2,
   WPA2/WPA3, WPA3, Enterprise…), a ✓ on saved ones and, below, the saved networks that are not in range. Tap a saved
@@ -233,7 +236,7 @@ The seven building blocks of the system:
 
 | Part | Chip | Notes |
 |---|---|---|
-| MCU | ESP32-S3, 240 MHz | 16 MB flash (QIO), 8 MB Octal PSRAM at 80 MHz |
+| MCU | ESP32-S3, 240 MHz | 32 MB flash on the board (the firmware uses 16 MB, QIO), 8 MB Octal PSRAM at 80 MHz; no 32 kHz crystal on the ESP32 |
 | Display | 410×502 AMOLED, CO5300 / SH8601 driver, QSPI | rounded corners (~100 px radius) |
 | Touch | FT3168 (ft5x06 driver) | |
 | Power | AXP2101 PMIC | via XPowersLib |
@@ -253,6 +256,9 @@ The seven building blocks of the system:
 | LCD DATA0–3 | 4, 5, 6, 7 |
 | LCD RST | 8 |
 | Touch RST / INT | 9 / 38 |
+| IMU INT1 (wake on motion) | 21 |
+| RTC INT (PCF85063) | 39 |
+| PMIC IRQ (AXP2101) | not connected to the ESP32 (only a pull-up) |
 | SD D0 / CMD / CLK | 3 / 1 / 2 |
 | Vibration motor | 18 (high = on) |
 | BOOT button | 0 |
@@ -271,7 +277,10 @@ mcpwatch/
 │   ├── mcp_server.c          MCP server and tools
 │   ├── ble.c, buddy.c        Bluetooth: Claude Desktop Hardware Buddy protocol
 │   ├── cli_status.c          Claude Code (terminal) status from its hooks
-│   ├── queue_client.c        Mac queue client, timed checks, UDP discovery
+│   ├── queue_client.c        Mac queue client, timed checks, UDP discovery, Mac notices
+│   ├── power.cpp             PMIC (AXP2101): battery number, charge modes
+│   ├── battery_warn.c        low-battery warning (watch card + Mac notice)
+│   ├── psram_task.c          short-lived tasks with their stack in PSRAM
 │   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds)
 │   ├── directives_face.c     the "STATION LOG" watch face
 │   ├── tower_anim.c          state-driven Wardenclyffe animation
@@ -288,10 +297,10 @@ mcpwatch/
 │   ├── wrist_wake/           deep sleep + raise-to-wake library (own README, host tests)
 │   └── XPowersLib/           AXP2101 driver (MIT)
 ├── mac/
-│   ├── watch_queue.py        question queue server + CLI
+│   ├── watch_queue.py        question queue server, CLI and the permission hook
 │   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
-│   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch
+│   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
 │   └── watch_listen.swift    live listening player
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages)
 ├── test/                     host tests (timekeeper, level math)
@@ -325,7 +334,7 @@ The page and its files live in [`docs/install/`](docs/install/); to try it local
   (`/usr/bin/python3`) and `swiftc`; the Mac helpers need nothing else.
 
 ```bash
-git clone git@github.com:suleymangunel/MCPWatch.git mcpwatch
+git clone https://github.com/suleymangunel/MCPWatch.git mcpwatch
 cd mcpwatch
 . $IDF_PATH/export.sh          # or your ESP-IDF export script
 idf.py set-target esp32s3      # only on the first build
@@ -337,7 +346,10 @@ idf.py -p /dev/cu.usbmodem* flash monitor
 
 Key `sdkconfig.defaults` options: Octal PSRAM with LVGL allocations in PSRAM (`CONFIG_LV_USE_CUSTOM_MALLOC`),
 `CONFIG_LV_USE_SNAPSHOT` (screenshots), `CONFIG_LWIP_DHCP_RESTORE_LAST_IP` (fast reconnect),
-`CONFIG_HTTPD_WS_SUPPORT` (Walkie), `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP` (fast wake).
+`CONFIG_HTTPD_WS_SUPPORT` (Walkie), `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP` (fast wake), and for the
+internal RAM: `CONFIG_PM_ENABLE` + tickless idle (80-240 MHz, light sleep), `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512`,
+`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, Bluetooth trimmed to a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no
+central / observer role, no GATT client, no scanning), static Wi-Fi buffers 10 RX / 8 TX.
 
 Exact dependency versions are pinned in `dependencies.lock`.
 
@@ -388,8 +400,9 @@ The tools then appear as `mcp__watch__ask_choice`, `mcp__watch__ask_text`, and s
 *"ask me on the watch whether to continue"*.
 
 ### 4. Claude Code hooks: what Claude is doing, and permission prompts
-Two small scripts (built-in `sh` and `curl` only) connect Claude Code's
-[hooks](https://docs.claude.com/en/docs/claude-code/hooks) to the watch:
+Two small scripts connect Claude Code's [hooks](https://code.claude.com/docs/en/hooks) to the watch
+(`watch_event.sh`: built-in `sh` and `curl`; `watch_permission.sh` hands over to `watch_queue.py permission`, Python
+standard library):
 
 - `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background.
   The face line `8:MCP SRV` shows **WORKING** / **WAITING**, the tower reacts, and **Buddy → Claude Code** lists what
@@ -438,9 +451,10 @@ whichever Claude you use, the watch shows what it is doing and lets you approve 
 
 **Turning it off.** The set-up only adds a `hooks` block to `~/.claude/settings.json`; nothing else is installed and
 the scripts stay in your clone. To remove it for good, delete those entries (or use `/hooks` inside Claude Code).
-To pause it without editing anything, switch **MCP → Server** off on the watch: both scripts then exit quietly and
-Claude Code asks in the terminal as before. The same happens whenever the watch is asleep, off, or out of reach, so
-leaving the hooks installed never blocks Claude Code.
+Leaving the hooks installed never blocks Claude Code: the terminal prompt always comes up as well, and the first
+answer wins. With the watch asleep or **MCP → Server** off, `watch_event.sh` exits quietly and `watch_permission.sh`
+passes the question to the queue (if `watch_queue.py serve` runs; without it, only the terminal asks). To keep
+permission questions off the watch for a while, stop the queue and switch **MCP → Server** off.
 
 ### 5. Claude Desktop (optional)
 Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge
@@ -488,7 +502,8 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 - Live listening is **silent on purpose**: no prompt, no sound, no vibration, and the screen stays off, so it can be
   used outdoors (for example, near wildlife). It stops by itself after `minutes`.
 - `screenshot` is silent too: no sound, no flash, nothing saved on the watch. It uses the same capture code as
-  the BOOT-button screenshot (`main/screenshot.c`) and encodes it as JPEG (quality 80, about 25–50 KB, ~0.5 s).
+  the BOOT-button screenshot (`main/screenshot.c`) and encodes it as JPEG (quality 80, about 40–70 KB, ~0.7–0.9 s;
+  ~1.9 s while the screen is dark, as the CPU then runs at 80 MHz).
   The watch's HTTP server handles one request at a time, so while a direct `ask_choice` / `ask_text` call waits for
   an answer, `screenshot` waits too. A question from the queue does not block it (the watch fetches those itself).
 
@@ -600,9 +615,10 @@ click and choose one). The watch writes it to the SD card as **`/sdcard/ClaudeBu
 watch or downloaded with the web file manager.
 - Claude Desktop's own limits: at most **1.8 MB** per folder, **files only** (sub-folders and files starting with `.`
   are not sent). The folder name is the folder's own, or `name` from a `manifest.json` in it.
-- It is slow: Claude Desktop sends 256-byte pieces and waits for each acknowledgement, about **1.4 KB/s** even with
-  the 30 ms connection interval the watch asks for during the transfer. A 1.37 MB folder (7 photos) took about
-  13.5 minutes; every file arrived intact (checked with SHA-256).
+- It is slow: Claude Desktop sends 256-byte pieces and waits for each acknowledgement, about **2.3–3.7 KB/s** with
+  the 30 ms connection interval the watch asks for during the transfer. A 1.37 MB folder (7 photos) takes about
+  6–10 minutes (Wi-Fi traffic on the watch slows it down, as the two share the radio); every file arrived intact
+  (checked with SHA-256).
 - A folder with the same name is emptied first, so a transfer that was cut off leaves nothing half-written behind.
 - Needs an SD card with room for the folder plus 64 KB; otherwise the watch refuses at the start ("no SD card in the
   watch", "the SD card is full") and the desktop shows the reason.
@@ -625,7 +641,8 @@ watch or downloaded with the web file manager.
   the link is gone, the minute, the screen timeout).
 - **Wi-Fi and Bluetooth together** need internal RAM: with the default Wi-Fi buffers only ~8 KB was left and Wi-Fi
   could not even send a frame (`wifi:m f ...`, beacon timeouts). The static Wi-Fi buffers are 10 RX / 8 TX instead
-  of 16 / 16 (`sdkconfig.defaults`), leaving ~30 KB free with both running. Bluetooth starts only after Wi-Fi has
+  of 16 / 16 (`sdkconfig.defaults`), which left ~30 KB free with both running at the time (today: see below).
+  Bluetooth starts only after Wi-Fi has
   joined (they share the radio), advertises slowly (400-500 ms) and asks for a 60-120 ms connection interval.
 - **Sound shares that RAM too.** The speaker's I2S DMA buffers live in internal RAM. The board package kept them
   (~12.7 KB) for ever after the first sound, and the SD card then had no DMA memory left: screenshots were not saved,
@@ -644,6 +661,7 @@ watch or downloaded with the web file manager.
   sleep while USB is connected (flashing and the serial port keep working).
 - During a folder push Claude Desktop sends no heartbeat, so the pieces of the transfer count as link activity
   (otherwise face line `5:BT` fell back to `ON` after 30 s).
+
 **Timings (measured on this watch with a MacBook)**
 
 | What | How long | Why |
@@ -654,7 +672,7 @@ watch or downloaded with the web file manager.
 | Status in the Hardware Buddy window | every 2 s | the desktop polls `status` and waits 3 s; a rare **No response** is a poll delayed by the shared radio |
 | Heartbeat from the desktop | every 10 s, or on any change | after 30 s without one the watch treats the link as gone (`5:BT` back to `ON`) |
 | A permission prompt reaching the watch | under a second | connection interval 120 ms with latency 4 |
-| Folder push | ~1.4 KB/s (1 MB ≈ 12 min) | one 256-byte piece per acknowledgement; the watch asks for a 30 ms interval while it receives |
+| Folder push | ~2.3–3.7 KB/s (1.37 MB in 6–10 min) | one 256-byte piece per acknowledgement; the watch asks for a 30 ms interval while it receives; Wi-Fi traffic slows it |
 
 Starting Bluetooth before Wi-Fi with fast advertising cut the reconnect to ~7 s, but status polls then came 3–5 s
 late more often (frequent **No response**), so the slower, Wi-Fi-first start was kept.
@@ -666,7 +684,7 @@ late more often (frequent **No response**), so the slower, Wi-Fi-first start was
 
 ## The Mac helpers
 
-All three use only what ships with macOS: no `pip install`, no Homebrew packages.
+All of them use only what ships with macOS: no `pip install`, no Homebrew packages.
 
 ### `mac/watch_queue.py` — question queue
 ```bash
@@ -674,11 +692,14 @@ watch_queue.py serve                       # run the queue (HTTP 8765, UDP disco
 watch_queue.py notify "Build done" [--quiet] [--seconds N]   # a notification, returns at once
 watch_queue.py ask "Deploy now?" Yes No    # ask from the shell; prints the answer as JSON
 watch_queue.py status                      # list waiting questions
-watch_queue.py hook                        # Claude Code PermissionRequest hook (stdin -> stdout)
+watch_queue.py permission                  # the PermissionRequest hook (watch_permission.sh runs it): the watch
+                                           # directly, else the queue; withdrawn when answered in the terminal
+watch_queue.py hook                        # older queue-only PermissionRequest hook (kept for compatibility)
 ```
 Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
 While it runs, the watch can also post **`POST /notice`** (watch token, `{"title","text"}`) to it, which becomes a
-macOS notification (used by the low-battery warning).
+macOS notification (used by the low-battery warning), and asks **`GET /state?id=`** while a queued question is on the
+screen (`withdrawn` = answered in the terminal: the watch closes it).
 
 ### `mac/watch_mcp_bridge.py` — Claude Desktop bridge
 stdio ↔ HTTP bridge. Remembers the last watch IP (`~/.mcpwatch_ip`) and caches the tool list
@@ -712,8 +733,10 @@ Fast reconnect keeps the BSSID, channel and last IP in RTC memory, so Wi-Fi is u
 The Level screen keeps the watch awake while it moves and falls back to the normal sleep timer after one
 minute of stillness.
 
-With **MCP → Server** or **Bluetooth** on, the watch never deep-sleeps (only the screen goes dark), so Claude can reach it at any
-time; switch the server off for the longest battery life. **Sleep between checks** stops its timed wake-ups when
+With **MCP → Server** on, the watch never deep-sleeps (only the screen goes dark), so Claude can reach it at any
+time; switch the server off for the longest battery life. With **Bluetooth** on it stays awake while Claude Desktop is
+linked, and deep-sleeps after **Settings → Bluetooth → Sleep without Claude Desktop** (default 2 min) without a link.
+While the screen is dark and the watch stays awake, the CPU slows to 80 MHz and light-sleeps between events. **Sleep between checks** stops its timed wake-ups when
 the battery is below 20 % and the watch is not on USB. For a watch that lives on a charger, **Settings → Charge →
 Limit** keeps the battery at about 80 % (see Features).
 
@@ -780,7 +803,7 @@ components/wrist_wake/test/host/run_tests.sh
 | Hardware Buddy does not reconnect after the Mac slept | Quit (⌘Q) and reopen Claude Desktop. Its Bluetooth scanner does not restart after sleep (no new `[buddy-ble]` lines in `~/Library/Logs/Claude/main.log`); the watch keeps advertising and reconnects without a code. |
 | Wi-Fi fails with Bluetooth on | Internal RAM: keep the reduced Wi-Fi buffers in `sdkconfig.defaults`; the serial log names the disconnect reason. |
 | Hardware Buddy folder push fails at once | No SD card, or not enough room on it: the reason is shown in the Hardware Buddy window. Folders over 1.8 MB or with sub-folders are refused by Claude Desktop itself. |
-| Files: "Not enough memory right now" | The watch could not start the delete / format job (internal RAM). Nothing was changed: try again a moment later. |
+| Files: "Not enough memory right now" | The watch could not start the delete / format job (its stack comes from PSRAM, so this is rare). Nothing was changed: try again a moment later. |
 | A sound is missing, the watch only vibrates | No internal DMA memory for the speaker at that moment (for example during an SD format); the next sound plays normally. |
 | The watch restarted by itself | Read `last_reset` in `watch://status` (`panic`, `task_watchdog`, `brownout`, …). |
 

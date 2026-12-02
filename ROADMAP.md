@@ -41,7 +41,7 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   Claude Desktop (Cowork, Claude Code Desktop) permission prompts are answered on the watch (Allow / Deny), with
   passkey pairing, the status panel in the Hardware Buddy window, and the session state on the watch. MCP over Wi-Fi
   and Bluetooth run at the same time. **Folder push** (done 2026-11-28): a folder dropped on the Hardware Buddy window
-  lands on the SD card in `ClaudeBuddyFolder/<name>` (Claude Desktop's limits: 1.8 MB, files only; ~1.4 KB/s).
+  lands on the SD card in `ClaudeBuddyFolder/<name>` (Claude Desktop's limits: 1.8 MB, files only; ~2.3–3.7 KB/s, 1.37 MB in 6–10 min).
   Left out on purpose: the GIF desk pets.
 
 - ✅ **6. A screen that shows what Claude is doing** — *done 2026-11-28*
@@ -51,7 +51,9 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 
 - ✅ **7. Permission prompts in the default set-up** — *done 2026-11-28*
   A set-up step in the README: `mac/watch_permission.sh` as the `PermissionRequest` hook (Allow / Deny / Ask in
-  terminal; the terminal prompt when the watch cannot be reached). No token in the settings file.
+  terminal). The terminal asks at the same time and the first answer wins; a sleeping watch gets the question through
+  the queue (2026-11-29), and a question answered in the terminal is withdrawn from the watch. No token in the
+  settings file.
 
 ## 3. Make the wrist advantage real
 
