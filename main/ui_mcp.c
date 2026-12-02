@@ -113,7 +113,7 @@ static void refresh(void)
     lv_label_set_text_fmt(s_conn_tok, "%.6s\n%s", tok, tok + 6);
     lv_label_set_text_fmt(s_conn_cmd,
                           "Token above: type it as ONE word (%d characters, no spaces).\n\nClaude Code:\nclaude mcp add "
-                          "--transport http watch http://%s/mcp --header \"Authorization: Bearer <token>\"",
+                          "--scope user --transport http watch http://%s/mcp --header \"Authorization: Bearer <token>\"",
                           (int)strlen(tok), w.ip[0] ? w.ip : "<ip>");
     if (queue_enabled()) lv_obj_add_state(s_q_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_q_sw, LV_STATE_CHECKED);
