@@ -264,6 +264,10 @@ Important `sdkconfig` options: `CONFIG_SPIRAM=y` (Octal), `CONFIG_LV_USE_CUSTOM_
   appears (allowed and run, or denied) or the request is interrupted. The queue withdraws a question when the hook
   process is gone (`/state?id=` says "withdrawn"); the watch asks that every 3 s while a queue question is on the
   screen, and watches the hook's connection (peek = closed) for a direct question, and closes it.
+- **A grayscale JPEG showed up garbled in Files (2026-12-02)** — Faraday.jpg is one-channel (gray) with a sampling
+  factor of 2x2 in its frame header; with one component the picture is decoded in 8x8 blocks whatever that field
+  says, but `esp_new_jpeg` followed it. Before decoding, our in-memory copy of a one-channel JPEG gets 1x1 there
+  (`fix_gray_sampling()` in `main/ui_files.c`); the file on the card is not touched.
 - **Deep-sleep wake broken by automatic light sleep (2026-11-29)** — after power management came in, BOOT needed
   several presses to wake the watch from deep sleep and movement never woke it. Bisected: the firmware before power
   management woke at once; with frequency scaling but no light sleep (tickless idle off) it woke at once too; so the

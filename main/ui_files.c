@@ -720,6 +720,28 @@ static bool is_jpg(const char *path)
 
 static int up8(int v) { return (v + 7) & ~7; }
 
+// A one-channel (grayscale) JPEG is decoded in 8x8 blocks whatever its sampling factor
+// says (one component = a non-interleaved scan). Some programs write 2x2 there, and the
+// decoder then mis-reads the picture (Faraday.jpg, 2026-12-02): set it to 1x1 in our
+// copy of the file.
+static void fix_gray_sampling(uint8_t *d, long n)
+{
+    long i = 2;
+    while (i + 9 < n && d[i] == 0xFF) {
+        uint8_t m = d[i + 1];
+        int len = d[i + 2] << 8 | d[i + 3];
+        if (m == 0xC0 || m == 0xC1 || m == 0xC2) {  // start of frame
+            if (d[i + 9] == 1 && i + 11 < n && d[i + 11] != 0x11) {
+                ESP_LOGI("files", "JPEG: grayscale with sampling 0x%02x, read as 1x1", d[i + 11]);
+                d[i + 11] = 0x11;
+            }
+            return;
+        }
+        if (m == 0xD8 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+        i += 2 + len;
+    }
+}
+
 static bool decode_jpeg(const char *path, prev_out_t *o)
 {
     FILE *f = fopen(path, "rb");
@@ -733,6 +755,7 @@ static bool decode_jpeg(const char *path, prev_out_t *o)
     bool ok = d && fread(d, 1, n, f) == (size_t)n;
     fclose(f);
     if (!ok) { free(d); return false; }
+    fix_gray_sampling(d, n);
     int64_t t0 = esp_timer_get_time();
     jpeg_dec_config_t cfg = DEFAULT_JPEG_DEC_CONFIG();
     cfg.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
