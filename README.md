@@ -352,16 +352,18 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 
 | Step | Prompt for Claude Code |
 |---|---|
-| Build and flash | *Build this MCPWatch firmware with ESP-IDF v6.1 (README, "Building and flashing") and flash it to the watch on `/dev/cu.usbmodem*`. Do not install anything else on my Mac.* |
+| Build and flash | *Build this MCPWatch firmware with ESP-IDF v6.1 (README, "Building and flashing") and flash it to the watch on `/dev/cu.usbmodem*`. Do not erase the flash (my settings stay), and do not install anything else on my Mac.* |
 | — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome or Edge. |
 | 1. Wi-Fi, 2. MCP server | **on the watch:** Settings → Wi-Fi, then MCP → Server on; MCP → Connection shows the IP and the token. |
 | Token and address files | *Create `~/.mcpwatch_token` with permissions 600 and open it in TextEdit so I can paste the token from my watch; write `<watch-ip>` to `~/.mcpwatch_ip`. Never print the token.* |
-| 3. Claude Code | *Add the MCPWatch MCP server to Claude Code as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* |
-| 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, and use the full path of this clone.* |
+| 3. Claude Code | *Add the MCPWatch MCP server to Claude Code for all my projects (user scope) as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* |
+| 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, use the full path of this clone, and give the `PermissionRequest` hook a timeout of 86400.* |
 | 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
 | Live listening on the Mac | *Build `mac/watch_listen.swift` with `swiftc -O` into `mac/watch_listen`.* |
-| 6. The queue | *Start the MCPWatch queue in the background with `/usr/bin/python3 -I mac/watch_queue.py serve` and show me `watch_queue.py status`.* |
-| Bluetooth (Claude Desktop) | **on the watch:** Settings → Bluetooth on; **in Claude Desktop:** Developer → Open Hardware Buddy → Connect, type the code from the watch. |
+| 6. The queue | *Start the MCPWatch queue in the background with `/usr/bin/python3 -I mac/watch_queue.py serve` and show me `watch_queue.py status`.* (It brings questions and permission prompts to a sleeping watch and shows the watch's battery notices on the Mac; start it again after the Mac restarts.) |
+| — on the watch | **on the watch:** MCP → Check messages on, an interval, and **Sleep between checks** for the longest battery life. |
+| Bluetooth (Claude Desktop) | **on the watch:** Settings → Bluetooth on; **in Claude Desktop:** Help → Troubleshooting → Enable Developer Mode, then Developer → Open Hardware Buddy → Connect, and type the code from the watch within ~30 s. |
+| Check that it works | *Use the `watch` MCP server: show me `watch://status`, then ask me on the watch with `ask_choice` "Is MCPWatch set up?" with the buttons Yes and No, and send a `notify` "Set-up done".* |
 | Turn the hooks off | *Remove the MCPWatch hooks from `~/.claude/settings.json` (back it up first) and keep my other settings.* |
 
 Claude Code will ask before it writes files or runs commands; the prompts above tell it not to install packages and
@@ -379,7 +381,7 @@ Claude Code. A new token can be generated with **MCP → New token**.
 
 ### 3. Claude Code
 ```bash
-claude mcp add --transport http watch http://<watch-ip>/mcp \
+claude mcp add --scope user --transport http watch http://<watch-ip>/mcp \
   --header "Authorization: Bearer <token>"
 ```
 The tools then appear as `mcp__watch__ask_choice`, `mcp__watch__ask_text`, and so on. Ask Claude something like
