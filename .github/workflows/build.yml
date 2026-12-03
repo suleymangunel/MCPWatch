@@ -1,10 +1,24 @@
 # Every push and pull request: build the firmware from scratch with ESP-IDF v6.1 and run
 # the host tests (no hardware needed). Runs on GitHub's servers, nothing on the Mac.
+# Skipped when a push or pull request changes only documentation (Markdown, screenshots,
+# diagrams, claude-collab/ notes); a run can still be started by hand (workflow_dispatch).
 name: build
 
 on:
   push:
+    paths-ignore:
+      - '**/*.md'
+      - 'claude-collab/**'
+      - 'docs/screenshots/**'
+      - 'docs/*.png'
+      - 'docs/*.svg'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'claude-collab/**'
+      - 'docs/screenshots/**'
+      - 'docs/*.png'
+      - 'docs/*.svg'
   workflow_dispatch:
 
 jobs:
