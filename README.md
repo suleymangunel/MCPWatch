@@ -814,7 +814,9 @@ watch, signed: `GET /pending`, `GET /state?id=`, `POST /answer`, `POST /notice`.
 
 Every push and pull request runs [`.github/workflows/build.yml`](.github/workflows/build.yml) on GitHub: a clean
 firmware build with ESP-IDF v6.1 (the `espressif/idf:v6.1` image; the binaries are kept for 30 days as an artifact)
-and the host tests below, plus a syntax check of the Mac helpers. To run the tests locally:
+and the host tests below, plus a syntax check of the Mac helpers. A push or pull request that changes only
+documentation (Markdown, screenshots, diagrams, `claude-collab/`) is skipped; the workflow can still be started by
+hand from the Actions tab. To run the tests locally:
 
 ```bash
 # wrist_wake gesture detection: synthetic cases + 19 labelled real recordings
