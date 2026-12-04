@@ -1,4 +1,5 @@
 Wardenclyffe watch-face background generators (Python standard library only).
+wtower2.png - the tower drawing and its caption - is the project author's own work (MIT, like the rest).
   tower_bg.py          the wtower2 blueprint -> main/face_bg565.c (RGB565), and with "lit" -> main/face_bg_lit565.c
                        (the lit lines of the scan band). It reads a 24-bit BMP: convert first, e.g.
                        sips -s format bmp wtower2.png --out wtower2.bmp

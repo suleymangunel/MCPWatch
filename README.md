@@ -1186,8 +1186,9 @@ and how.
 The logos and the character identify the services the watch talks to; this project is not affiliated with or endorsed
 by Anthropic or the Model Context Protocol project.
 
-The Wardenclyffe tower background is generated from a blueprint-style drawing by
-`archive/theme_wardenclyffe_generators/tower_bg.py`.
+The Wardenclyffe tower drawing and its caption (the watch-face and desktop background) are the project author's own
+work, released with the rest of the project under the MIT License. `archive/theme_wardenclyffe_generators/tower_bg.py`
+turns the drawing (`wtower2.png`) into the RGB565 images in `main/`.
 
 ---
 
