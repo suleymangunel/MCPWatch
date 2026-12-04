@@ -11,7 +11,7 @@ that offers tools to Claude; the user sees the question on the watch and answers
 
 The project is also being developed as an example for an article (diagram: `docs/mcpwatch_diagram.png`).
 
-Core constraint: **nothing gets installed on the Mac; everything lives in the watch.** The Mac-side helpers
+Core constraint: **nothing gets installed on the Mac (apart from Apple's Command Line Tools); everything lives in the watch.** The Mac-side helpers
 use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 
 ### Core components of the system
@@ -191,7 +191,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | Own audio layer (`audio_hw.c`) instead of `bsp_audio_*` | The BSP keeps both I2S channels and ~12.7 KB of internal DMA RAM after the first sound and asserts after a failed init; we need that RAM for the SD card |
 | Sound only while it plays; the speaker alone opens TX only, 4 DMA buffers | Idle DMA use 0 instead of 12.7 KB; ~30–50 ms set-up per sound is not noticeable |
 | Task stacks sized from measured high-water marks, not moved to PSRAM — *superseded 2026-12-02: tested, PSRAM stacks are safe here (see below)* | Every task that reads a setting touches flash (NVS), and a PSRAM stack must not run while the flash cache is off; smaller internal stacks are safe |
-| Display buffer stays at 50 lines | 20 lines freed ~64 KB but animations were visibly slower and the screen tore (2026-11-28, reverted) |
+| Display buffer stays at 50 lines | 20 lines would free ~48 KB (82 → 33 KB; first written as ~64 KB, a miscalculation) but animations were visibly slower and the screen tore (2026-11-28, reverted) |
 | `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512 (2026-11-29) | Allocations above 512 bytes go to PSRAM; +~4 KB internal (less than expected: Wi-Fi, lwIP and NimBLE already prefer PSRAM) |
 | Our static buffers in PSRAM (`EXT_RAM_BSS_ATTR`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, 2026-11-29) | ~20 KB of sound, text, Wi-Fi scan and log buffers; none goes to DMA directly or is touched by an interrupt. The option also moves Espressif's Wi-Fi / lwIP static data (~14 KB, supported by IDF). Kept internal: the tower's line points (read every frame) and the reminders (written to flash) |
 | Saved networks in our own NVS blob, written from the esp_timer task | esp_wifi's storage keeps only one network; the Wi-Fi event task has a 2.3 KB stack, too small for NVS writes |

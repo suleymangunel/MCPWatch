@@ -1,0 +1,28 @@
+# Security policy
+
+## Reporting a problem
+
+Please do **not** open a public issue for a security problem. Use GitHub's private reporting instead:
+**Security → Report a vulnerability** on this repository. Describe what an attacker needs (same Wi-Fi, USB access,
+Bluetooth range, …), what they can do, and the firmware version (`watch://status` → `firmware`, or **Info** on the
+watch). You will get an answer as soon as possible; this is a one-person hobby project, so please allow some days.
+
+## Supported versions
+
+Only the latest release (and `main`) gets fixes. Update with the [install page](https://suleymangunel.github.io/MCPWatch/install/)
+("keep" keeps your settings) or by building from source.
+
+## What MCPWatch protects, and what it does not
+
+The full list is in the README, section [Security](README.md#security). In short:
+
+- **Designed for a home network that is not reachable from the internet.** MCP, the hooks and the web pages use
+  plain HTTP. A device on the same network that captures traffic can read the MCP token and then use the watch's
+  tools, including the silent microphone.
+- **Protected:** every MCP and hook call needs the token; the file manager and live listening need a PIN with a
+  lock-out; the watch signs its requests to the Mac queue instead of sending the token; Bluetooth needs a passkey
+  pairing and an encrypted link; browsers are refused on `/mcp` and on the queue.
+- **Not protected (known, planned):** the token is 48 bits, the watch does not check the queue's answers, and the
+  watch's flash is not encrypted (USB access reveals Wi-Fi passwords, the token and Bluetooth keys).
+
+Reports that go beyond these known limits are especially welcome.

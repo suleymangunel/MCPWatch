@@ -7,7 +7,7 @@ Goal: a watch that does everything Anthropic's maker example
 > works only while Claude Desktop is in developer mode and is not an officially supported product feature, so it may
 > change. MCPWatch is built on MCP, an open standard; MCP stays the main path, Bluetooth is the extra one.
 
-Project rule for every item: **nothing gets installed on the computer.** Built-in macOS tools only (Python standard
+Project rule for every item: **nothing gets installed on the computer** (apart from Apple's Command Line Tools). Built-in macOS tools only (Python standard
 library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
@@ -52,8 +52,8 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 - ✅ **7. Permission prompts in the default set-up** — *done 2026-11-28*
   A set-up step in the README: `mac/watch_permission.sh` as the `PermissionRequest` hook (Allow / Deny / Ask in
   terminal). The terminal asks at the same time and the first answer wins; a sleeping watch gets the question through
-  the queue (2026-11-29), and a question answered in the terminal is withdrawn from the watch. No token in the
-  settings file.
+  the queue (2026-11-29), and a question answered in the terminal is withdrawn from the watch. No token in
+  `~/.claude/settings.json` (the MCP server's token is in `~/.claude.json`, written by `claude mcp add`).
 
 ## 3. Make the wrist advantage real
 

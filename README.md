@@ -17,8 +17,9 @@ and you answer with a button or the on-screen keyboard.
 The watch can also lend its hardware to the computer: `live_listen_start` turns the watch microphone into a
 silent, remote live microphone that plays on the Mac.
 
-> Core rule of the project: **nothing gets installed on the computer.** Everything lives in the watch; the Mac
-> helpers use only built-in macOS tools (the Python standard library and Swift).
+> Core rule of the project: **nothing gets installed on the computer** apart from Apple's own Command Line Tools
+> (`xcode-select --install`, for `python3` and `swiftc`). Everything lives in the watch; the Mac helpers use only the
+> Python standard library, Swift and tools that ship with macOS.
 
 ---
 
@@ -592,6 +593,7 @@ mcpwatch/
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
 ├── LICENSE                   MIT
+├── SECURITY.md               how to report a security problem
 ├── CMakeLists.txt            project (PROJECT_VER)
 ├── dependencies.lock         exact component versions
 ├── partitions.csv
@@ -655,7 +657,7 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 | — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome or Edge. |
 | 1. Wi-Fi, 2. MCP server | **on the watch:** Settings → Wi-Fi, then MCP → Server on; MCP → Connection shows the IP and the token. |
 | Token and address files | *Create `~/.mcpwatch_token` with permissions 600 and open it in TextEdit so I can paste the token from my watch; write `<watch-ip>` to `~/.mcpwatch_ip`. Never print the token.* |
-| 3. Claude Code | *Add the MCPWatch MCP server to Claude Code for all my projects (user scope) as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* |
+| 3. Claude Code | *Add the MCPWatch MCP server to Claude Code for all my projects (user scope) as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* (Claude Code then keeps the token in plain text in `~/.claude.json`.) |
 | 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, use the full path of this clone, and give the `PermissionRequest` hook a timeout of 86400.* |
 | 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
 | Live listening on the Mac | *Build `mac/watch_listen.swift` with `swiftc -O` into `mac/watch_listen`.* |
@@ -704,7 +706,8 @@ standard library):
   - no time limit (the terminal waits anyway): give the hook a timeout of **86400** s.
 
 Both read the watch address from `~/.mcpwatch_ip` (one line; the Desktop bridge keeps it up to date) and the token
-from `~/.mcpwatch_token`, so no secret goes into the settings file:
+from `~/.mcpwatch_token`, so no secret goes into `~/.claude/settings.json` (the MCP server added in step 3 is a
+different matter: `claude mcp add --header` stores the token in plain text in `~/.claude.json`):
 
 ```bash
 echo 192.168.1.50 > ~/.mcpwatch_ip        # your watch's IP (MCP → Connection)
@@ -1044,10 +1047,16 @@ Limit** keeps the battery at about 80 % (see Features).
 - The web file server and live listening need a **PIN** shown on the watch. Five wrong PINs lock every PIN check
   for 30 s - the login page, the `Basic watch:PIN` header on the file API, `/api/auth` and the microphone
   WebSocket alike.
-- The watch never sends its token to the queue: it signs each request (HMAC-SHA256, a time stamp, each signature
-  accepted once), so a device that answers the queue's discovery broadcast learns nothing it can reuse.
-- The Desktop bridge asks a possible watch without the token first (`401 token required`) and sends the token only
-  to an address that answers like the watch, not to every device it scans.
+- The watch never sends its token to the queue: it signs each request (HMAC-SHA256 over a time stamp, the path and
+  the body; each signature accepted once). A device that answers the queue's discovery broadcast gets neither the
+  token nor a signature it could send again. It does get signed requests, and today's token is short (48 bits), so
+  it could try to find the token offline from them; a longer token is planned.
+- The watch does not check the queue's answers yet: a device that answers the broadcast could show its own
+  questions or notifications on the watch (planned: the queue signs its answers too).
+- While scanning the network, the Desktop bridge asks a possible watch without the token first (`401 token
+  required`) and sends the token only to an address that answers like the watch. The address saved in
+  `~/.mcpwatch_ip` gets the token directly (from the bridge, the hooks and the queue); if DHCP has given that address
+  to another device, the token goes to that device (planned: the same check there).
 - The queue's `/ask` accepts only local, non-browser requests (no `Origin` header, `Content-Type: application/json`),
   so a web page open on the Mac cannot put questions on the watch.
 - `watch_event.sh` hands the token to `curl` through a file descriptor, so it does not show in `ps`.
@@ -1056,6 +1065,13 @@ Limit** keeps the battery at about 80 % (see Features).
   and then use the watch's tools, including the silent microphone. Keep the watch on a network you trust, and make
   a **New token** on the watch if you suspect it leaked.
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
+- **On the watch itself nothing is encrypted:** flash encryption, NVS encryption and Secure Boot are off. Anyone who
+  can plug the watch into a computer can read the Wi-Fi passwords, the MCP token and the Bluetooth bond keys from
+  the flash (`esptool.py read_flash`), or flash other firmware. Keep the watch with you as you would a phone with no
+  lock screen. After losing it: change the Wi-Fi passwords it knew, remove it from Claude Code
+  (`claude mcp remove watch`) and the queue (`~/.mcpwatch_token`), and forget it in Claude Desktop and in macOS
+  Bluetooth.
+- How to report a security problem: [`SECURITY.md`](SECURITY.md).
 - The Claude Desktop bridge runs locally and never opens a port.
 - `/mcp` refuses requests that carry an `Origin` header (a page in a browser trying to reach the watch).
 - Bluetooth: the Hardware Buddy link carries transcript snippets and tool hints, so it requires **LE Secure
@@ -1139,7 +1155,7 @@ components/wrist_wake/test/host/run_tests.sh
 - Progressive JPEGs are not previewed in Files.
 - The time zone is fixed at UTC+3; the `watch://screen` resource ignores the **Screenshot** switch (both planned).
 - The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
-- The display buffer stays at 50 lines: 20 lines would free ~64 KB of internal RAM but made animations visibly
+- The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,
   night/field red mode. See "Maybe someday" in `PROGRESS.md`.
@@ -1158,7 +1174,7 @@ and how.
 | [LVGL](https://github.com/lvgl/lvgl) 9.5 | MIT |
 | Waveshare board support package and drivers | see the component manager packages |
 | [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) (JPEG encoder and decoder, prebuilt library) | ESPRESSIF MIT (free for use on Espressif chips) |
-| [XPowersLib](https://github.com/lewisxhe/XPowersLib) (`components/XPowersLib`) | MIT |
+| [XPowersLib](https://github.com/lewisxhe/XPowersLib) (`components/XPowersLib`, licence in `components/XPowersLib/LICENSE`) | MIT |
 | TeX Gyre Adventor (`main/fonts`) | GUST Font License |
 | Montserrat, JetBrains Mono (`archive/unused_fonts`, not in the firmware) | SIL Open Font License 1.1 |
 | MCP logo (`main/mcp_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | Public domain; trademark of its owner (Model Context Protocol) |
