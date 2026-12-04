@@ -134,7 +134,7 @@ static esp_err_t h_login(httpd_req_t *req)
         return httpd_resp_sendstr(req, "{\"error\":\"Wrong PIN\"}");
     }
     s_fails = 0;
-    char set[64];
+    char set[sizeof(s_cookie) + 40];
     snprintf(set, sizeof(set), "%s; Path=/; HttpOnly; SameSite=Strict", s_cookie);
     httpd_resp_set_hdr(req, "Set-Cookie", set);
     activity("Browser logged in");
@@ -205,6 +205,9 @@ static void json_str(char *out, size_t len, const char *s)
 
 static esp_err_t h_logout(httpd_req_t *req)
 {
+    // a new session token: the old cookie stops working on the watch too, not only in this browser
+    snprintf(s_cookie, sizeof(s_cookie), "wpin=%08lx%08lx", (unsigned long)esp_random(),
+             (unsigned long)esp_random());
     httpd_resp_set_hdr(req, "Set-Cookie", "wpin=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
     httpd_resp_set_type(req, "application/json");
     activity("Browser logged out");
@@ -281,7 +284,7 @@ static esp_err_t h_download(httpd_req_t *req)
     FILE *f = fopen(p, "rb");
     if (!f) return send_err(req, "404 Not Found", "file not found");
     const char *name = strrchr(p, '/') ? strrchr(p, '/') + 1 : p;
-    char disp[STORAGE_NAME_MAX + 40];
+    char disp[STORAGE_PATH_MAX + 40];
     snprintf(disp, sizeof(disp), "attachment; filename=\"%s\"", name);
     httpd_resp_set_type(req, "application/octet-stream");
     httpd_resp_set_hdr(req, "Content-Disposition", disp);
@@ -349,11 +352,25 @@ static esp_err_t h_upload(httpd_req_t *req)
         activity("Upload of %s failed", name);
         return send_err(req, "500 Internal Server Error", "write failed or connection lost");
     }
-    remove(p);  // replace an existing file
-    if (!storage_rename(tmp, p)) {
-        remove(tmp);
-        return send_err(req, "500 Internal Server Error", "rename failed");
+    // replace an existing file without ever losing both: the old one steps aside first and is
+    // put back if the new one cannot take its place (FAT rename does not overwrite)
+    char old[STORAGE_PATH_MAX + 8];
+    snprintf(old, sizeof(old), "%s.old", p);
+    struct stat st;
+    bool had_old = stat(p, &st) == 0;
+    if (had_old) {
+        remove(old);
+        if (!storage_rename(p, old)) {
+            remove(tmp);
+            return send_err(req, "500 Internal Server Error", "could not replace the existing file");
+        }
     }
+    if (!storage_rename(tmp, p)) {
+        if (had_old) storage_rename(old, p);  // the old file is back
+        remove(tmp);
+        return send_err(req, "500 Internal Server Error", "rename failed (the old file was kept)");
+    }
+    if (had_old) remove(old);
     char sz[16];
     storage_human_size(total, sz, sizeof(sz));
     activity("Received %s (%s)", name, sz);
@@ -587,9 +604,15 @@ static esp_err_t h_auth(httpd_req_t *req)
 
 static esp_err_t ws_pre_handshake(httpd_req_t *req)
 {
-    if (authorized_quiet(req)) return ESP_OK;
-    ESP_LOGW(TAG, "ws handshake without PIN rejected");
-    return ESP_FAIL;
+    if (!authorized_quiet(req)) {
+        ESP_LOGW(TAG, "ws handshake without PIN rejected");
+        return ESP_FAIL;
+    }
+    if (file_server_ws_clients() >= WS_MAX) {  // a 5th listener would connect but get no sound
+        ESP_LOGW(TAG, "ws handshake rejected: %d listeners already", WS_MAX);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
 }
 
 static esp_err_t ws_post_handshake(httpd_req_t *req)

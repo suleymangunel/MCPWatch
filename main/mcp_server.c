@@ -164,6 +164,19 @@ static cJSON *json_result(cJSON *o)
 #define MSG_MAX 600
 #define BTN_MAX_CHARS 24
 
+// Copies at most len-1 bytes of src, cut at a UTF-8 character boundary (snprintf could split a
+// character in two, and a cut button caption goes back to Claude in the JSON answer).
+static void utf8_cut(char *dst, size_t len, const char *src)
+{
+    size_t n = strlen(src);
+    if (n >= len) {
+        n = len - 1;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;
+    }
+    memcpy(dst, src, n);
+    dst[n] = 0;
+}
+
 static int timeout_arg(const cJSON *args, int def)
 {
     const cJSON *t = cJSON_GetObjectItem(args, "timeout_seconds");
@@ -193,11 +206,11 @@ static cJSON *tool_ask_choice(const cJSON *args)
     for (int i = 0; i < n; i++) {
         const cJSON *b = cJSON_GetArrayItem(bs, i);
         if (!cJSON_IsString(b) || !b->valuestring[0]) return NULL;
-        snprintf(caps[i], sizeof(caps[i]), "%s", b->valuestring);
+        utf8_cut(caps[i], sizeof(caps[i]), b->valuestring);
         ptrs[i] = caps[i];
     }
     char msg[MSG_MAX * 2 + 1];
-    snprintf(msg, sizeof(msg), "%s", m->valuestring);
+    utf8_cut(msg, sizeof(msg), m->valuestring);
     int timeout = timeout_arg(args, 120);
     int idx = -1;
     ui_ask_result_t r = ui_ask_choice(msg, ptrs, n, timeout, &idx);
@@ -220,7 +233,7 @@ static cJSON *tool_ask_text(const cJSON *args)
     const cJSON *ph = cJSON_GetObjectItem(args, "placeholder");
     if (!cJSON_IsString(m)) return NULL;
     char msg[MSG_MAX * 2 + 1];
-    snprintf(msg, sizeof(msg), "%s", m->valuestring);
+    utf8_cut(msg, sizeof(msg), m->valuestring);
     int timeout = timeout_arg(args, 300);
     static EXT_RAM_BSS_ATTR char text[512];
     ui_ask_result_t r = ui_ask_text(msg, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
@@ -241,7 +254,7 @@ static cJSON *tool_live_listen_start(const cJSON *args)
 {
     const cJSON *m = cJSON_GetObjectItem(args, "minutes");
     int minutes = cJSON_IsNumber(m) ? m->valueint : 30;
-    if (minutes < 0) minutes = 0;
+    if (minutes < 0) return NULL;  // invalid; 0 means "until stopped", so a negative value must not become 0
     if (minutes > 720) minutes = 720;
     wifi_mgr_status_t st;
     wifi_mgr_get_status(&st);
@@ -347,7 +360,7 @@ static cJSON *tool_notify(const cJSON *args)
     s = s < 3 ? 3 : s > 300 ? 300 : s;
     bool quiet = cJSON_IsTrue(cJSON_GetObjectItem(args, "quiet"));
     char msg[MSG_MAX * 2 + 1];
-    snprintf(msg, sizeof(msg), "%s", m->valuestring);
+    utf8_cut(msg, sizeof(msg), m->valuestring);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "status", ui_ask_notify(msg, s, quiet) ? "shown" : "error");
     cJSON_AddNumberToObject(o, "seconds", s);
@@ -413,6 +426,8 @@ typedef struct {
     cJSON *(*fn)(const cJSON *args);
 } tool_t;
 
+// The on/off switches are stored as bits in this order (NVS "mcp_tools"): only ever add new tools at the
+// END of this list, never reorder or remove one, or the saved switches move to other tools.
 static const tool_t TOOLS[] = {
     {"ask_choice", "Question + buttons",
      "{\"name\":\"ask_choice\",\"description\":\"Ask the user on their wrist watch: shows the message and 1-4 "
@@ -488,6 +503,12 @@ const char *mcp_tool_title(int i) { return TOOLS[i].title; }
 static int switch_of(int i) { return (!TOOLS[i].title && i > 0) ? switch_of(i - 1) : i; }
 bool mcp_tool_has_row(int i) { return TOOLS[i].title != NULL; }
 bool mcp_tool_enabled(int i) { return (settings_get_i32("mcp_tools", -1) >> switch_of(i)) & 1; }
+static bool tool_enabled_by_name(const char *name)
+{
+    for (int i = 0; i < TOOL_N; i++)
+        if (!strcmp(TOOLS[i].name, name)) return mcp_tool_enabled(i);
+    return false;
+}
 void mcp_tool_set_enabled(int i, bool on)
 {
     int32_t m = settings_get_i32("mcp_tools", -1);
@@ -545,6 +566,8 @@ static cJSON *resources_list(void)
     cJSON *r = cJSON_CreateObject();
     cJSON *arr = cJSON_AddArrayToObject(r, "resources");
     for (int i = 0; i < RES_N; i++) {
+        // the screen follows the Screenshot switch: switched off on the watch, it is not offered
+        if (!strcmp(RES[i].uri, "watch://screen") && !tool_enabled_by_name("screenshot")) continue;
         cJSON *o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "uri", RES[i].uri);
         cJSON_AddStringToObject(o, "name", RES[i].name);
@@ -651,6 +674,7 @@ static cJSON *resource_read(const char *uri)
         return text_contents(uri, "application/json", o);
     }
     if (!strcmp(uri, "watch://screen")) {
+        if (!tool_enabled_by_name("screenshot")) return NULL;  // Screenshot switched off on the watch
         uint8_t *jpg;
         size_t len;
         if (!screenshot_jpeg(&jpg, &len)) return NULL;
@@ -777,8 +801,10 @@ static cJSON *dispatch(const cJSON *req)
                                 "live_listen_start / live_listen_stop switch the watch microphone on/off for live "
                                 "listening in a browser, silently. screenshot returns a picture of the watch screen, "
                                 "silently. notify tells the user something without waiting for an answer. motion reads "
-                                "the accelerometer (numbers in the screen's axes). Resources: "
-                                "watch://status, watch://screen, watch://calls, watch://claude-code.");
+                                "the accelerometer (numbers in the screen's axes). battery reads the battery (percent "
+                                "as on the face, voltage, USB, charging). A tool the user switched off on the watch "
+                                "is not listed. Resources: watch://status, watch://screen (only while screenshot is "
+                                "on), watch://calls, watch://claude-code.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();
     } else if (!strcmp(m, "tools/list")) {
@@ -917,7 +943,10 @@ static void utf8_copy(char *dst, size_t dst_len, const char *src, size_t max)
         while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;
         cut = true;
     }
-    if (n > dst_len - 4) n = dst_len - 4;
+    if (n > dst_len - 4) {
+        n = dst_len - 4;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;  // not inside a character either
+    }
     memcpy(dst, src, n);
     strcpy(dst + n, cut ? "..." : "");
 }

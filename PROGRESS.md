@@ -217,6 +217,29 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Review 05, group 2 (2026-12-05)** — fixes from the pre-release review (claude-collab 05 / 07):
+  - Time zone: was fixed at UTC+3 (`CLOCK_TZ`). Now **Settings → Time zone**, 21 POSIX zones with daylight saving
+    (`CLOCK_ZONES` in `clock.c`, NVS `tz` = index, append-only; default 0 = UTC+3). The one-time "RTC held local time"
+    conversion is gone: on a fresh install (empty NVS) it shifted a correct RTC by 3 h until NTP. The build time
+    (RTC invalid) now counts as UTC.
+  - `watch://screen` ignored the Screenshot switch: now hidden from `resources/list` and refused by `resources/read`
+    while Screenshot is off.
+  - Upload over an existing file: the old file was deleted before the rename; a failed rename lost both. The old
+    file now steps aside as `.old` and comes back on failure.
+  - Desktop bridge: a tool call whose answer was lost was sent again after a re-scan (a second notify, the same
+    question asked twice). Now only when the request never reached the watch; `ping` / lists / reads may repeat.
+  - Permission hook: with its own tool call not found in the transcript, any `tool_result` withdrew the question
+    (a parallel tool or a sub-agent). Now only its own result, an interrupted request, or Claude Code ending.
+  - `live_listen_start` with negative minutes became 0 = "until stopped": now an error.
+  - Captions and messages are cut at a UTF-8 character boundary (`utf8_cut`; `utf8_copy`'s second cut too).
+  - Log out renews the session cookie on the watch; a fifth WebSocket listener is refused instead of hearing nothing.
+  - Instructions sent at `initialize` (firmware and bridge) name all eight tools.
+  - `-Wno-format` removed from the whole build: it hid six possible truncations (`file_server.c`, `ui_files.c`,
+    `buddy.c`, the face's date). Paths that would not fit are now refused instead of cut; text buffers were made
+    large enough. `cmake_minimum_required` 3.16; a stale `Kconfig.projbuild` note removed from `partitions.csv`.
+    Our sources build with no warnings.
+  - `TOOLS[]` now says that switches are stored by position (append only).
+
 - **README depth (2026-12-05, claude-collab 09 and 10)** — new "Using the watch" section (watch face lines and tower
   states, questions and notifications, sounds, Time, Level, Files and the web file server, Walkie, MCP menu,
   Settings, Developer mode) and "The queue" section, each checked against the code; Features now links to them.

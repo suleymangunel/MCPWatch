@@ -127,7 +127,7 @@ static void make_lines(bool blink_off)
                      : buddy_linked()         ? "DESKTOP"
                                               : "ON";
     const char *val[N_LINES] = {"", NULL, NULL, batt, fsrv, bt, walk, wifi, mcp};
-    char tbuf[8], dbuf[12];
+    char tbuf[24], dbuf[40];  // room for any int: the compiler cannot bound the fields
     snprintf(tbuf, sizeof(tbuf), "%02d:%02d", tm.tm_hour, tm.tm_min);
     snprintf(dbuf, sizeof(dbuf), "%02d.%02d.%04d", tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900);
     val[1] = tbuf;

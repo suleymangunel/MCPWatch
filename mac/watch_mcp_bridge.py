@@ -48,8 +48,10 @@ LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this 
 INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). ask_choice / ask_text ask "
                 "the user something on the watch and wait for the answer; live_listen_start / live_listen_stop "
                 "switch the watch microphone on/off; the sound plays on this Mac's speaker by itself (no "
-                "browser); screenshot returns a picture of the watch screen, silently. The watch "
-                "must be awake with its MCP server on; otherwise calls answer that it is not reachable.")
+                "browser); screenshot returns a picture of the watch screen, silently; notify tells the user "
+                "something without waiting for an answer; motion reads the accelerometer; battery reads the "
+                "battery. The watch must be awake with its MCP server on; otherwise calls answer that it is "
+                "not reachable.")
 
 out_lock = threading.Lock()
 ip_lock = threading.Lock()
@@ -162,18 +164,33 @@ def find_watch(force=False):
         return None
 
 
+# requests that change nothing on the watch: safe to send twice
+SAFE_METHODS = ("ping", "tools/list", "resources/list", "resources/read", "prompts/list", "prompts/get")
+
+
 def forward(msg, timeout):
-    """send to the watch; one retry after looking for it again (its IP may have changed)"""
+    """send to the watch; one retry after looking for it again (its IP may have changed).
+    A tool call is sent again only when it never reached the watch (no connection, or the
+    request could not be sent): after that, a lost answer must not run it twice (a second
+    notify, the same question asked again)."""
+    global watch_ip
     for attempt in (0, 1):
         ip = find_watch(force=attempt == 1)
         if not ip:
             return None
         try:
             return post(ip, msg, timeout)
-        except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
+        except urllib.error.HTTPError as e:  # the watch answered (401, 503 MCP off, ...): no retry
+            log("watch at %s: HTTP %s" % (ip, e.code))
+            return None
+        except urllib.error.URLError as e:   # connecting or sending failed: the watch did not get it
             log("watch at %s: %s" % (ip, e))
-            global watch_ip
             watch_ip = None
+        except (socket.timeout, ConnectionError, OSError, ValueError) as e:  # sent, the answer was lost
+            log("watch at %s: %s (after sending)" % (ip, e))
+            watch_ip = None
+            if msg.get("method") not in SAFE_METHODS:
+                return None
     return None
 
 

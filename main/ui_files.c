@@ -509,7 +509,7 @@ static void on_entry(lv_event_t *e)
     int idx = (int)(intptr_t)lv_event_get_user_data(e);
     storage_entry_t *en = &s_entries[idx];
     char p[STORAGE_PATH_MAX];
-    snprintf(p, sizeof(p), "%s/%s", s_dir, en->name);
+    if (snprintf(p, sizeof(p), "%s/%s", s_dir, en->name) >= (int)sizeof(p)) return;  // path too long: never a cut one
     if (en->is_dir && lv_event_get_code(e) == LV_EVENT_SHORT_CLICKED) {
         strlcpy(s_dir, p, sizeof(s_dir));
         load_dir();
@@ -523,8 +523,7 @@ static void mkdir_entered(const char *name)
 {
     if (*name && !strchr(name, '/')) {
         char p[STORAGE_PATH_MAX];
-        snprintf(p, sizeof(p), "%s/%s", s_dir, name);
-        storage_mkdir(p);
+        if (snprintf(p, sizeof(p), "%s/%s", s_dir, name) < (int)sizeof(p)) storage_mkdir(p);  // too long: not created
     }
     load_dir();
     go(s_br, false);
@@ -593,7 +592,7 @@ static void do_delete(void) { start_job(JOB_DELETE, s_sel_is_dir ? "Deleting fol
 static void on_delete(lv_event_t *e)
 {
     (void)e;
-    char t[STORAGE_NAME_MAX + 80];
+    char t[STORAGE_PATH_MAX + 80];
     snprintf(t, sizeof(t), "Delete %s\n\"%s\"?%s", s_sel_is_dir ? "folder" : "file", base_name(s_sel),
              s_sel_is_dir ? "\n\nEverything inside it is deleted too." : "");
     ask_confirm(t, "Delete", do_delete, s_det);

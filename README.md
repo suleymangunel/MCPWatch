@@ -342,9 +342,9 @@ Alarms, the countdown and reminders are kept in flash and **wake the watch from 
 event missed by up to 10 minutes (for example while the watch was restarting) still rings when the watch is up; one
 missed by more is skipped (`test/time_test.c` covers both).
 
-The time comes from the RTC (PCF85063, kept in UTC) and is corrected by NTP whenever Wi-Fi is up. **The time zone is
-fixed at UTC+3 (Turkey) for now** (`CLOCK_TZ` in `main/clock.h`); a time zone setting is planned. Change the define
-and rebuild for another zone.
+The time comes from the RTC (PCF85063, kept in UTC) and is corrected by NTP whenever Wi-Fi is up. **Settings → Time
+zone** picks the local zone from a list of 21, with their daylight-saving rules (default: UTC+3 Istanbul). To add a
+zone, append its POSIX string to `CLOCK_ZONES` in `main/clock.c`.
 
 ### Level
 
@@ -390,7 +390,9 @@ curl -u watch:<PIN> "http://<watch-ip>/api/search?vol=sd&path=/&q=*.bmp"
 ```
 
 `vol` is `sd` or `flash`. Limits: a folder lists at most 400 entries and a search returns at most 200 hits; a path
-with `..` is refused; an upload is written to `<name>.part` first and needs the free space up front. Five wrong PINs
+with `..` is refused; an upload is written to `<name>.part` first and needs the free space up front; a file of the
+same name is replaced only once the new one is complete (if that fails, the old one stays). **Log out** ends the
+session on the watch too. Five wrong PINs
 lock every PIN check for 30 s ([Security](#security)). Plain HTTP: use it on a network you trust.
 
 **From Claude:** there is no MCP tool for the file server. Claude Desktop can still put files on the watch over
@@ -421,7 +423,8 @@ hand). The watch stays awake while it streams.
 
 <p align="center"><img src="docs/screenshots/walkie_claude_desktop.png" width="620" alt="Claude Desktop starting live listening on the watch"></p>
 
-Audio: 16 kHz, 16-bit mono PCM in 20 ms frames over a WebSocket (`/ws/audio`); up to 4 listeners at once. Same PIN
+Audio: 16 kHz, 16-bit mono PCM in 20 ms frames over a WebSocket (`/ws/audio`); up to 4 listeners at once (a fifth
+is refused). Same PIN
 and lock-out as the file manager.
 
 ### The MCP menu
@@ -430,7 +433,7 @@ and lock-out as the file manager.
 |---|---|
 | **Server** | the MCP server on / off. While it is on the watch does not deep-sleep. |
 | **Connection** | the address, the token (shown in two halves, typed as one word) and the `claude mcp add` command. Do not share a photo of this screen. |
-| **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`. Note: the `watch://screen` resource still returns the screen when **Screenshot** is off (to be fixed). |
+| **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`; with **Screenshot** off, the `watch://screen` resource is gone too. |
 | **Recent calls** | the last tool calls with their time and result. |
 | **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; below 15 min needs Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "Mac not found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
 | **New token** | asks once more, then makes a new token: the old one stops working at once. Update `~/.mcpwatch_token` on the Mac and run `claude mcp add` again. |
@@ -444,6 +447,7 @@ and lock-out as the file manager.
 | Animations | Full / Reduced / Off ([watch face](#the-watch-face-station-log)) | Full | not measured (Reduced and Off draw less) |
 | Bluetooth | on / off; **Sleep without Claude Desktop** 1 / 2 / 5 / 10 min / Never | off; 2 min | keeps the watch awake while Claude Desktop is linked |
 | Sleep timer | screen-off time: 5, 10, 15, 30, 60, 120 s | 15 s | shorter = less |
+| Time zone | 21 zones with daylight saving ([Time](#time)) | UTC+3 Istanbul | — |
 | Wake up: BOOT button | wakes from deep sleep with BOOT | on | — |
 | Wake up: Movement | **Raise Wrist**, or **Double Shake** (experimental: needs the IMU FIFO and the gyroscope) | on, Raise Wrist | a rejected raise keeps the chip awake (screen off) for up to 2.5 s |
 | System Sounds, Charge | [Sounds](#sounds-and-vibration), [battery care](#features) | | |
@@ -782,7 +786,7 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
 |---|---|---|
 | `ask_choice` | `message`, `buttons` (1–4 captions), `timeout_seconds` (5–600, default 120) | `{"status":"answered","button":"Yes","index":0}`, or `timeout`, `busy` (another question is on the screen), `cancelled` |
 | `ask_text` | `message`, `placeholder`, `timeout_seconds` (5–600, default 300) | `{"status":"answered","text":"..."}`, or `timeout`, `busy`, `cancelled` |
-| `live_listen_start` | `minutes` (default 30, at most 720, `0` = until stopped) | URL and PIN for the browser; the Mac bridge plays it directly |
+| `live_listen_start` | `minutes` (default 30, at most 720, `0` = until stopped; a negative value is an error) | URL and PIN for the browser; the Mac bridge plays it directly |
 | `live_listen_stop` | — | microphone off |
 | `screenshot` | — | JPEG picture of the screen (410×502) plus the time it was taken |
 | `notify` | `message`, `seconds` (3–300, default 15), `quiet` | `{"status":"shown"}` at once; the watch shows the message until OK or the time is up |
@@ -850,7 +854,7 @@ instructions; Claude Code lists them as slash commands such as `/mcp__watch__awa
 | Resource | Type | Content |
 |---|---|---|
 | `watch://status` | JSON | battery, Wi-Fi, Bluetooth (and the Claude Desktop link), firmware, uptime, `last_reset` (power_on, panic, watchdog, brownout, …), `memory` (free internal / DMA / PSRAM bytes), local time |
-| `watch://screen` | JPEG | the display now, taken silently |
+| `watch://screen` | JPEG | the display now, taken silently (only while the **Screenshot** tool is switched on) |
 | `watch://calls` | JSON | the last tool calls |
 | `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
 
@@ -1153,7 +1157,6 @@ components/wrist_wake/test/host/run_tests.sh
 - During a Hardware Buddy folder push, Claude Desktop's permission prompts can reach the watch late (see the folder
   push notes); live listening at the same time can stop the push ("chunk ack timeout").
 - Progressive JPEGs are not previewed in Files.
-- The time zone is fixed at UTC+3; the `watch://screen` resource ignores the **Screenshot** switch (both planned).
 - The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.

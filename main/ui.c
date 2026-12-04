@@ -28,6 +28,7 @@
 #include <time.h>
 
 #include "ble.h"
+#include "clock.h"
 #include "esp_err.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
@@ -567,6 +568,11 @@ static void on_wake_src(lv_event_t *e)
     else lv_obj_add_state(s_dd_wake, LV_STATE_DISABLED);
 }
 
+static void on_tz_dd(lv_event_t *e)
+{
+    clock_set_zone((int)lv_dropdown_get_selected(lv_event_get_target(e)));  // the face follows at its next refresh
+}
+
 static void on_bt_idle_dd(lv_event_t *e)
 {
     static const int8_t BT_IDLE[] = {1, 2, 5, 10, 0};
@@ -743,6 +749,21 @@ static void build_settings(void)
         if (SLEEP_CHOICES[i] == cur) lv_dropdown_set_selected(s_dd_sleep, i);
     }
     lv_obj_add_event_cb(s_dd_sleep, on_sleep_dd, LV_EVENT_VALUE_CHANGED, NULL);
+
+    // Time zone (POSIX rules with daylight saving, main/clock.c); the clock itself comes from the RTC and NTP
+    r = row(col, LV_SYMBOL_LOOP "  Time zone");
+    {
+        static char opts[CLOCK_ZONES_MAX_OPTS];
+        if (!opts[0]) {
+            for (int i = 0; i < CLOCK_ZONES_N; i++) {
+                strlcat(opts, CLOCK_ZONES[i].label, sizeof(opts));
+                if (i + 1 < CLOCK_ZONES_N) strlcat(opts, "\n", sizeof(opts));
+            }
+        }
+        lv_obj_t *dd_tz = dropdown(r, opts, LV_PCT(100));
+        lv_dropdown_set_selected(dd_tz, clock_zone());
+        lv_obj_add_event_cb(dd_tz, on_tz_dd, LV_EVENT_VALUE_CHANGED, NULL);
+    }
 
     // Wake up: BOOT button and/or movement (raise wrist / double shake)
     lv_obj_t *wt = small_label(col);

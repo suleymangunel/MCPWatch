@@ -232,7 +232,7 @@ static void clear_dir(const char *dir)
     char p[300];
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.') continue;
-        snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+        if (snprintf(p, sizeof(p), "%s/%s", dir, e->d_name) >= (int)sizeof(p)) continue;  // never a cut path
         unlink(p);
     }
     closedir(d);

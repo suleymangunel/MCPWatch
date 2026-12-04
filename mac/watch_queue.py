@@ -464,8 +464,10 @@ def permission():
             except OSError:
                 continue
             pos += len(new)
-            if (tool_id and tool_id.encode() in new and b"tool_result" in new) or \
-                    (not tool_id and b"tool_result" in new) or b"[Request interrupted" in new:
+            # only OUR tool call's result counts: with no id found, any tool_result (a parallel
+            # tool, a sub-agent) would withdraw an unanswered question - then rely on the process
+            # ending and on an interrupted request only
+            if (tool_id and tool_id.encode() in new and b"tool_result" in new) or b"[Request interrupted" in new:
                 log("permission: answered in the terminal - withdrawn")
                 os._exit(0)
         os._exit(0)
