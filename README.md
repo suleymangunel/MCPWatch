@@ -27,6 +27,11 @@ silent, remote live microphone that plays on the Mac.
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Features](#features)
+- [Using the watch](#using-the-watch): [watch face](#the-watch-face-station-log),
+  [questions](#questions-and-notifications), [sounds](#sounds-and-vibration), [Time](#time), [Level](#level),
+  [Files](#files-and-the-web-file-server), [Walkie](#walkie-live-listening), [MCP menu](#the-mcp-menu),
+  [Settings](#settings), [Developer mode](#developer-mode)
+- [The queue](#the-queue-questions-while-the-watch-sleeps)
 - [Hardware](#hardware)
 - [Repository layout](#repository-layout)
 - [Install from the browser](#install-from-the-browser)
@@ -68,6 +73,16 @@ silent, remote live microphone that plays on the Mac.
     <td align="center"><img src="docs/screenshots/charge.jpg" width="205" alt="Charge: Limit keeps the battery at about 80 %"><br><sub>Charge: Limit keeps the battery at about 80 %</sub></td>
     <td align="center"><img src="docs/screenshots/claude_desktop.jpg" width="205" alt="Buddy: Claude Desktop over Bluetooth"><br><sub>Buddy: Claude Desktop over Bluetooth</sub></td>
     <td align="center"><img src="docs/screenshots/claude_code.jpg" width="205" alt="Buddy: Claude Code in the terminal, through its hooks"><br><sub>Buddy: Claude Code in the terminal, through its hooks</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/files_watch.jpg" width="205" alt="Files: the web file server with its address and PIN"><br><sub>Files: the web file server with its address and PIN</sub></td>
+    <td align="center"><img src="docs/screenshots/walkie_watch.jpg" width="205" alt="Walkie: the microphone in a browser"><br><sub>Walkie: the microphone in a browser</sub></td>
+    <td align="center"><img src="docs/screenshots/notify.jpg" width="205" alt="notify: a card with OK"><br><sub><code>notify</code>: a card with OK</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/permission.jpg" width="205" alt="A Claude Code permission prompt (hook)"><br><sub>A Claude Code permission prompt (hook)</sub></td>
+    <td align="center"><img src="docs/screenshots/buddy_push_watch.jpg" width="205" alt="Hardware Buddy folder push: saved to the SD card"><br><sub>Hardware Buddy folder push: saved to the SD card</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -165,19 +180,17 @@ The seven building blocks of the system:
   terminal - and what Claude is doing in the terminal on the face, the tower and the **Buddy → Claude Code** page.
 
 **Watch face "STATION LOG"**
-- A blueprint of Tesla's Wardenclyffe tower with an animation that shows the real state:
-  lightning when a question arrives, a red pulsing dome while it waits for you, charge climbing up and rings flying
-  out when the reply is sent, sparks while checking, a dark dome only on a real connection problem.
-- Idle life: a beacon ring every 15 s, flickering static sparks, a blue charge every 20 s, a slow scan band, and
-  stars with far-off sheet lightning between 18:00 and 06:00.
+- Eight status lines typed in like a teleprinter, over a blueprint of Tesla's Wardenclyffe tower whose animation
+  shows the real state: a question arriving, waiting for you, the reply going out, a check, a connection problem.
+  Every line and every animation: [The watch face](#the-watch-face-station-log).
 
 **Apps**
-- **Time** — alarms, stopwatch, countdown, reminders.
+- **Time** — alarms, stopwatch, countdown, reminders ([details](#time)).
 - **Files** — SD card and flash browser with BMP and JPEG preview (baseline JPEG up to 3 MB, scaled while decoding:
   a 1460×1984 photo shows in ~0.8 s, decoded in the background while the screen stays usable; progressive JPEGs are
-  not previewed), and a PIN-protected web file server.
-- **Walkie** — the watch microphone in a browser or on the Mac.
-- **Level** — two-axis spirit level with calibration.
+  not previewed), and a PIN-protected web file server ([details](#files-and-the-web-file-server)).
+- **Walkie** — the watch microphone in a browser or on the Mac ([details](#walkie-live-listening)).
+- **Level** — two-axis spirit level with calibration ([details](#level)).
 - **Settings** — Wi-Fi (saved networks, see below), brightness, **Animations** (Full; Reduced: only the states,
   10 frames/s; Off: nothing moves, the dome's colour shows the state), Bluetooth (with **Sleep without Claude
   Desktop**: 1 / 2 / 5 / 10 min or Never), sleep time, wake-up (BOOT button, movement: raise wrist or double
@@ -190,7 +203,8 @@ The seven building blocks of the system:
   watch scans once and joins the strongest saved network with Auto-join on: leaving home for a phone hotspot and
   coming back needs no taps (measured: back on the home network ~20 s after the hotspot went off). Cost: ~0.5 KB of
   internal RAM, 104 bytes of NVS per network, +5 KB of firmware.
-- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token).
+- **Info** and **MCP** (server, connection, tools, recent calls, check messages, new token;
+  [details](#the-mcp-menu)). Questions, notifications and sounds: [Using the watch](#using-the-watch).
 - **Buddy** — what Claude is doing, from the desktop: **Claude Code** (the terminal, through its hooks: now, recent
   steps, waiting / done) and **Claude Desktop** (Hardware Buddy over Bluetooth: link, sessions, tokens today, recent
   lines, your approve / deny counts). Its icon is Clawd, Claude Code's pixel character.
@@ -233,6 +247,260 @@ The seven building blocks of the system:
   Claude can also look at the screen with the `screenshot` MCP tool (silent, nothing saved).
 - One font everywhere (TeX Gyre Adventor Bold, also served to the web pages as `/font.otf`).
 - Deep sleep with raise-to-wake (`components/wrist_wake`).
+
+---
+
+## Using the watch
+
+What each screen shows and does on the watch itself. The MCP side (what Claude calls) is in
+[MCP tools](#mcp-tools).
+
+### The watch face (STATION LOG)
+
+On every wake-up the face types its lines in one by one, like a teleprinter. Two lines also start something when
+they are typed: **`7:WIFI`** switches Wi-Fi on (if Settings has it on, or a message check needs it), and
+**`8:MCP SRV`** starts the message check. A wake-up that ends before then (a rejected wrist raise) costs no radio
+time. After the typing, the values refresh four times a second; states marked *blinking* flash.
+
+| Line | Values | Meaning |
+|---|---|---|
+| `1:TIME`, `2:DATE` | `14:05`, `03.12.2026` | local time (see [Time](#time) for the time zone) |
+| `3:BATTERY` | `79%`, `79% ⚡`, `79% FULL`, `USB`, `--` | the battery number ([how it is computed](#features)); ⚡ charging; on USB a heart shows the **Limit** charge mode and a plug **Off**; `FULL` when the charger stopped at 100 % |
+| `4:FILE SRV` | `OFF`, `ON`, `TRANSFERRING` (blinking) | the web file manager ([Files](#files-and-the-web-file-server)) |
+| `5:BT` | `OFF`, `ON`, `PAIRING`, `DESKTOP`, `WORKING` / `APPROVE` (blinking) | Bluetooth: on but not linked, pairing, Claude Desktop linked, a Desktop session at work, a Desktop permission prompt waiting |
+| `6:WALKIE` | `OFF`, `STARTING`, `ON`, `LIVE 2` | live microphone ([Walkie](#walkie-live-listening)); `LIVE n` = n listeners |
+| `7:WIFI` | `OFF`, `CONNECTING` (blinking), `ONLINE`, `FAILED`, `NO NETWORK` | Wi-Fi |
+| `8:MCP SRV` | `OFFLINE`, `STANDBY`, `ACTIVE`, `CHECKING` / `WORKING` / `WAITING` (blinking), `AWAIT REPLY`, `REPLY SENT` | MCP server and queue both off; on but no Wi-Fi yet; online; looking at the queue; Claude Code at work or waiting for you (its hooks); a question on the screen; the answer went out |
+
+The tower behind the lines shows the same state:
+
+| Tower | What happened |
+|---|---|
+| Lightning hits the dome, a charge runs down the tower | a question or a permission prompt arrived |
+| The dome pulses red | something waits for your answer (a question, a Desktop or Claude Code prompt) |
+| A charge climbs up, rings fly out | the reply was sent |
+| Sparks crackle on the dome | checking the queue, or Claude (Desktop or Code) is at work |
+| Rings stream out | live listening is on |
+| The dome goes dark, a weak spark now and then | a real connection problem: Wi-Fi should be up and is not (Wi-Fi switched off on purpose is not shown) |
+| Idle: a soft glow, a beacon ring every 15 s (two on the hour), sparks every 3–7 s, a blue charge every 20 s, a slow scan band; between 18:00 and 06:00 stars and far-off sheet lightning | nothing to do |
+
+**Settings → Animations** changes how much of this moves:
+
+| Animations | Frames per second | What you see |
+|---|---|---|
+| Full (default) | 20 | everything above |
+| Reduced | 10 | only the states (lightning, red pulse, sparks, rings); idle is a still glow, no stars or scan band |
+| Off | 2 | nothing moves: the dome's colour and brightness show the state (red = waiting for you, dark = no link) |
+
+The face is not refreshed while the screen is dark.
+
+### Questions and notifications
+
+| What | On the watch |
+|---|---|
+| `ask_choice` | The screen comes on with the Claude logo, a chime and a double vibration. The message, then 1–4 buttons: one or two side by side, three or four under each other; the first is highlighted. A long message scrolls. |
+| `ask_text` | The message, a text box with the placeholder and a keyboard: Turkish letters (ı, ş, ğ, ü, ö, ç, İ), **ABC** / **abc** for capitals, **1#** for digits and symbols, ↵ for a new line, ← → to move the cursor, ✓ to send. There is no "hide keyboard" key on purpose. |
+| Ends | with an answer, or when `timeout_seconds` runs out (`timeout`). A question that is answered somewhere else (a permission prompt answered in the terminal or in Claude Desktop) closes by itself (`cancelled`). While one question is open, a second one gets `busy`. |
+| `notify` | A card with the message and **OK**; it closes after `seconds` (default 15) or on OK. A chime and a double vibration unless `quiet`. A newer notification replaces the older one. |
+| Low-battery warning | The same card with a "Battery" heading instead of the Claude logo (see [Features](#features)). |
+| Claude Code permission prompt (hook) | The project, "Run this command?" / "Edit this file?" / …, the command or file, and **Allow / Deny / Ask in terminal**. The terminal shows its own prompt at the same time ([hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts)). |
+| Claude Desktop permission prompt (Bluetooth) | "Claude Desktop: allow *tool*?" with a short hint and **Allow / Deny** ([Hardware Buddy](#claude-desktop-over-bluetooth-hardware-buddy)). |
+
+<p align="center">
+  <img src="docs/screenshots/ask_choice.jpg" width="205" alt="ask_choice with three buttons">
+  <img src="docs/screenshots/notify.jpg" width="205" alt="A notify card">
+  <img src="docs/screenshots/permission.jpg" width="205" alt="A Claude Code permission prompt">
+</p>
+
+### Sounds and vibration
+
+| Sound / vibration | When | Switched off by |
+|---|---|---|
+| Beep-beep with vibration, once a second, up to 60 s | an alarm, the countdown timer, a reminder | **Snooze** / **OK** on the ringing screen; volume: **Master volume** |
+| Chime + double vibration | a question or a notification arrives, the low-battery warning | the chime: **MCP sounds**; a `notify` with `quiet` has neither |
+| Morse **CQ** (`-.-. --.-`) | each time the watch looks at the queue while you use it (on wake-up, **Check messages now**) | **MCP sounds** |
+| Morse **CQ** on a timed silent check | when the watch wakes by itself for **Sleep between checks** | off by default: **Morse on timed checks** |
+| Camera shutter | BOOT held for 2 s (screenshot) | **Screenshot** |
+
+"CQ" is the radio operators' general call, "is anyone there?": the watch is a small radio station looking for
+messages, which fits the STATION LOG theme. **Settings → System Sounds** has **Master volume** (every sound of the
+watch, default 80 %) and **System sounds** (a share of it for the chime, Morse and shutter, default 70 %), and
+**Test** plays the shutter, the Morse call and the chime. Vibration is not switched off by any of these.
+
+### Time
+
+| Part | Notes |
+|---|---|
+| Alarms | up to 6; a time and the weekdays (none = once). A one-time alarm switches itself off after it rang. **Snooze 5 min** on the ringing screen. |
+| Countdown | start, pause, resume, cancel; rings when done. |
+| Stopwatch | start / stop / reset; it keeps running through deep sleep (kept in RTC memory). |
+| Reminders | up to 10, a date and time with a short text (40 characters). |
+
+Alarms, the countdown and reminders are kept in flash and **wake the watch from deep sleep** (the timer wake in
+[Power and wake behaviour](#power-and-wake-behaviour)); that wake shows the alarm and does not check the queue. An
+event missed by up to 10 minutes (for example while the watch was restarting) still rings when the watch is up; one
+missed by more is skipped (`test/time_test.c` covers both).
+
+The time comes from the RTC (PCF85063, kept in UTC) and is corrected by NTP whenever Wi-Fi is up. **The time zone is
+fixed at UTC+3 (Turkey) for now** (`CLOCK_TZ` in `main/clock.h`); a time zone setting is planned. Change the define
+and rebuild for another zone.
+
+### Level
+
+Lay the watch flat for a two-axis bubble level, or stand it on an edge for a tube level. The big number is the
+total tilt; **X** and **Y** are the two edges. **SENSOR x y z** is the raw accelerometer in g, in the sensor's own axes
+(the `motion` tool uses the screen's axes instead).
+
+- **Calibrate** removes the sensor's own offset: measure, turn the watch 180° on the same spot, press **Next**, done.
+  Both positions must be the same way (flat or on the edge). Stored in NVS.
+- **Axes** learns how the sensor sits in the case: lay it flat, raise the right edge, lay it flat, raise the top edge
+  (each step goes on by itself after about a second of stillness). Needed only after a reset of the settings; then
+  press **Calibrate**.
+- The watch stays awake while the reading changes and falls back to the normal sleep timer after a minute of
+  stillness.
+
+### Files and the web file server
+
+**On the watch:** **Files** browses the SD card and the flash disk, previews BMP and JPEG pictures (see
+[Features](#features)), and deletes or formats. **File server** switches the web file manager on: the screen shows
+the address and a **PIN** (a new one each time the server starts). Leaving the screen asks **STOP** (the browser
+loses the connection) or **BACKGROUND** (the server keeps running and the watch stays awake with the screen dark,
+which uses the battery fast).
+
+**In a browser:** open `http://<watch-ip>/`, type the PIN. The **Watch Files** page:
+
+- **SD card** / **Watch memory** (the 7 MB flash disk), with the free space,
+- **Upload files** or drag files onto the page, **New folder**, **Open**, **Download**, **Rename**, **Delete**,
+- **Search** in the current folder and below: plain words must all appear in the name; `*` and `?` work as
+  wildcards (`*.jpg`, `IMG_00??.*`),
+- **Format SD card** in two steps: a one-time code, then **Quick format** (the FAT partition only) or **Erase whole
+  card**, with progress,
+- **Log out**.
+
+<p align="center"><img src="docs/screenshots/files_browser.png" width="820" alt="The Watch Files page in a browser"></p>
+
+**From the command line** the same API answers HTTP Basic with the user `watch` and the PIN:
+
+```bash
+curl -u watch:<PIN> "http://<watch-ip>/api/list?vol=sd&path=/"                      # JSON list
+curl -u watch:<PIN> -o photo.jpg "http://<watch-ip>/api/download?vol=sd&path=/photo.jpg"
+curl -u watch:<PIN> --data-binary @notes.txt "http://<watch-ip>/api/upload?vol=flash&path=/notes.txt"
+curl -u watch:<PIN> "http://<watch-ip>/api/search?vol=sd&path=/&q=*.bmp"
+```
+
+`vol` is `sd` or `flash`. Limits: a folder lists at most 400 entries and a search returns at most 200 hits; a path
+with `..` is refused; an upload is written to `<name>.part` first and needs the free space up front. Five wrong PINs
+lock every PIN check for 30 s ([Security](#security)). Plain HTTP: use it on a network you trust.
+
+**From Claude:** there is no MCP tool for the file server. Claude Desktop can still put files on the watch over
+Bluetooth: drop a folder on its Hardware Buddy window and it lands in `ClaudeBuddyFolder/<name>` on the SD card
+([folder push](#claude-desktop-over-bluetooth-hardware-buddy)), where **Files** and the web page show it.
+
+<p align="center">
+  <img src="docs/screenshots/buddy_window.png" width="460" alt="Claude Desktop's Hardware Buddy window with the drop area">
+  <img src="docs/screenshots/buddy_push_watch.jpg" width="205" alt="The watch: Saved to ClaudeBuddyFolder">
+</p>
+
+### Walkie: live listening
+
+**On the watch:** **Walkie** switches the microphone on. The screen shows `http://<watch-ip>/walkie`, the PIN and how
+many are listening. Leaving it asks **STOP** (microphone off), **BACKGROUND** (keeps streaming with the screen dark)
+or **CANCEL**.
+
+**In a browser:** `http://<watch-ip>/walkie` → **Watch Walkie**: type the PIN, press **Listen**, set the volume. The
+page shows the level, the delay (about 160 ms on a home network) and dropouts.
+
+<p align="center"><img src="docs/screenshots/walkie_browser.png" width="320" alt="The Watch Walkie page while listening"></p>
+
+**From Claude, silently:** `live_listen_start` (`minutes`, default 30, `0` = until `live_listen_stop`) switches the
+same stream on without a sound, a vibration or the screen: only the face line `6:WALKIE` and the tower's rings show
+it when you look. Through the Claude Desktop bridge the sound plays on the Mac by itself
+([`watch_listen`](#macwatch_listenswift--live-listening-player), with `--gain` and `--record out.wav` when run by
+hand). The watch stays awake while it streams.
+
+<p align="center"><img src="docs/screenshots/walkie_claude_desktop.png" width="620" alt="Claude Desktop starting live listening on the watch"></p>
+
+Audio: 16 kHz, 16-bit mono PCM in 20 ms frames over a WebSocket (`/ws/audio`); up to 4 listeners at once. Same PIN
+and lock-out as the file manager.
+
+### The MCP menu
+
+| Item | What it does |
+|---|---|
+| **Server** | the MCP server on / off. While it is on the watch does not deep-sleep. |
+| **Connection** | the address, the token (shown in two halves, typed as one word) and the `claude mcp add` command. Do not share a photo of this screen. |
+| **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`. Note: the `watch://screen` resource still returns the screen when **Screenshot** is off (to be fixed). |
+| **Recent calls** | the last tool calls with their time and result. |
+| **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; below 15 min needs Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "Mac not found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
+| **New token** | asks once more, then makes a new token: the old one stops working at once. Update `~/.mcpwatch_token` on the Mac and run `claude mcp add` again. |
+
+### Settings
+
+| Setting | What it does | Default | Battery |
+|---|---|---|---|
+| Wi-Fi | on / off, **Connect…** (saved networks, see [Features](#features)) | off until you join a network | needed for MCP and the queue; off between checks with **Sleep between checks** |
+| Brightness | 10–100 % | 60 % | not measured |
+| Animations | Full / Reduced / Off ([watch face](#the-watch-face-station-log)) | Full | not measured (Reduced and Off draw less) |
+| Bluetooth | on / off; **Sleep without Claude Desktop** 1 / 2 / 5 / 10 min / Never | off; 2 min | keeps the watch awake while Claude Desktop is linked |
+| Sleep timer | screen-off time: 5, 10, 15, 30, 60, 120 s | 15 s | shorter = less |
+| Wake up: BOOT button | wakes from deep sleep with BOOT | on | — |
+| Wake up: Movement | **Raise Wrist**, or **Double Shake** (experimental: needs the IMU FIFO and the gyroscope) | on, Raise Wrist | a rejected raise keeps the chip awake (screen off) for up to 2.5 s |
+| System Sounds, Charge | [Sounds](#sounds-and-vibration), [battery care](#features) | | |
+| Developer mode | [below](#developer-mode) | off | |
+| Sleep now | deep sleep at once | | |
+| Restart | a full restart after a Yes / No question; settings are kept | | |
+
+Battery life in each mode has not been measured yet (planned, ROADMAP 9).
+
+### Developer mode
+
+Settings that are useful for testing but drain the battery or change safe defaults:
+
+- **Check every** 1, 3, 5 or 10 minutes for the queue (otherwise 15 minutes at least). Switching Developer mode off
+  cancels such a timer.
+- **Settings → Charge → Warn below**: a low-battery threshold other than 20 % (10–90 %).
+
+## The queue: questions while the watch sleeps
+
+Most of the time the watch is in deep sleep and cannot be reached. The queue on the Mac (`mac/watch_queue.py`)
+keeps questions until the watch looks:
+
+```
+ Claude Code hook / watch_queue.py ask, notify
+        │  POST /ask (local only)
+        ▼
+ ┌───────────────┐   the watch wakes (wrist, BOOT, timer) and finds the Mac
+ │ watch_queue.py│◄──────────── UDP broadcast "MCPWATCH-QUEUE?" ─────────── watch
+ │  (on the Mac) │──── question ──► GET /pending (signed)  ──► on the screen
+ │               │◄─── answer  ──── POST /answer (signed)  ◄── you
+ └───────────────┘
+        │  the answer
+        ▼
+ Claude (or the shell)
+```
+
+1. Claude Code's permission hook (watch asleep or MCP off), or `watch_queue.py ask` / `notify` from a shell, puts a
+   question in the queue. The queue server starts by itself if it is not running.
+2. The watch looks at the queue when it wakes: a wrist raise or BOOT (with **Check on every wake-up**), a timed
+   silent wake (**Sleep between checks**), or **Check messages now**. It finds the Mac by a UDP broadcast.
+3. The question shows on the watch; the answer goes back to the queue and from there to the hook or the shell.
+4. A permission prompt answered in the terminal first is withdrawn: never shown, or closed on the watch within a
+   few seconds.
+
+**Which setting:**
+
+| You want | Set |
+|---|---|
+| answers while you use the watch | **Check on every wake-up** |
+| questions to reach you even if you do not look at the watch | **Check every** 15–60 min + **Sleep between checks** + **Set timer** (the watch wakes silently with the screen dark, checks, sleeps again; about 5.6 s awake each time) |
+| the longest battery life | MCP **Server** off, the timer as long as you can bear |
+
+Below 20 % on battery the timed wake-ups stop. During a check the watch plays Morse **CQ** (see
+[Sounds](#sounds-and-vibration)) and **MCP → Check messages** shows the last result.
+
+Limits: the Mac must be awake and on the same network; the queue does not start at login yet (a LaunchAgent is
+planned). The watch signs its requests, but it does not check the queue's answers yet, so a device on the network
+that answers the broadcast could show its own questions ([Security](#security)).
 
 ---
 
@@ -611,6 +879,8 @@ Claude's own tools, Bluetooth for Claude Desktop's permission prompts.
    starting with `Claude`; everything else in the project stays "MCPWatch").
 2. In Claude Desktop: **Help → Troubleshooting → Enable Developer Mode**, then **Developer → Open Hardware Buddy… →
    Connect** and pick the watch.
+
+   <img src="docs/screenshots/buddy_pair.png" width="460" alt="Claude Desktop: Choose your Buddy">
 3. The watch shows a **6-digit code**; type it on the computer within about 30 seconds (LE Secure Connections,
    passkey, bonded: later connections reuse the key without a code).
 4. The Hardware Buddy window then shows the watch's battery, uptime, free memory, the approve / deny counts and how
@@ -867,6 +1137,7 @@ components/wrist_wake/test/host/run_tests.sh
 - During a Hardware Buddy folder push, Claude Desktop's permission prompts can reach the watch late (see the folder
   push notes); live listening at the same time can stop the push ("chunk ack timeout").
 - Progressive JPEGs are not previewed in Files.
+- The time zone is fixed at UTC+3; the `watch://screen` resource ignores the **Screenshot** switch (both planned).
 - The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
 - The display buffer stays at 50 lines: 20 lines would free ~64 KB of internal RAM but made animations visibly
   slower and tore the screen.

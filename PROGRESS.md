@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-12-03 · Firmware version: `v1.2.1` (`main/version.h`, `PROJECT_VER`)
+Last updated: 2026-12-05 · Firmware version: `v1.2.1` (`main/version.h`, `PROJECT_VER`)
 
 ## 1. Project goal
 
@@ -216,6 +216,14 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved in from a shared folder outside the repository on 2026-11-25; a backup of the old copy is kept locally). If a second project needs it: separate repository + submodule |
 
 ## 6. Important bugs fixed
+
+- **README depth (2026-12-05, claude-collab 09 and 10)** — new "Using the watch" section (watch face lines and tower
+  states, questions and notifications, sounds, Time, Level, Files and the web file server, Walkie, MCP menu,
+  Settings, Developer mode) and "The queue" section, each checked against the code; Features now links to them.
+  New screenshots: files_watch, walkie_watch, notify, permission, buddy_push_watch (watch), files_browser,
+  walkie_browser, buddy_window, buddy_pair, walkie_claude_desktop (Mac). A `demo/` folder on the SD card holds
+  the example files. Found while writing: the face's `8:MCP SRV` has ten values, not the few the docs named; the
+  "MCP: live listening on" text is a log line only, nothing on the screen.
 
 - **Pre-release code review (2026-12-03)** — found by reading every network-facing part:
   - The PIN lock-out (5 wrong, 30 s) was on `/api/login` only; the `Basic watch:PIN` header on the file API,
