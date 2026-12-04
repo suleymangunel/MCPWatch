@@ -10,6 +10,7 @@ esp_err_t mcp_handle(httpd_req_t *req);
 // Claude Code PermissionRequest hook endpoint: POST /hook/permission
 esp_err_t mcp_hook_handle(httpd_req_t *req);
 const char *mcp_token(void);   // created once and stored in NVS
+bool mcp_token_is_short(void);  // an old 12-character token: New token makes a long one
 void mcp_new_token(void);
 
 // Service: on/off (remembered). Start/stop happen only in mcp_tick() from the

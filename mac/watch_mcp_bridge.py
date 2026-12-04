@@ -142,7 +142,8 @@ def find_watch(force=False):
         except OSError:
             pass
         for ip in cands:
-            if ip and is_watch(ip):
+            # the saved address too is asked without the token first: DHCP may have given it to another device
+            if ip and looks_like_watch(ip) and is_watch(ip):
                 watch_ip = ip
                 return ip
         prefix = local_prefix()

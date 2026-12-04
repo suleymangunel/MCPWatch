@@ -8,6 +8,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
+#include <strings.h>
 
 #include "cJSON.h"
 #include "mbedtls/md.h"
@@ -180,19 +182,58 @@ static void sign(char *out, size_t len, const char *method, const char *path, co
     for (int i = 0; i < 32 && o + 2 < (int)len; i++) o += snprintf(out + o, len - o, "%02x", mac[i]);
 }
 
+/* The queue's answer is signed too (2026-12-05): X-MCPWatch-Sig = hex HMAC-SHA256(token,
+ * "<our request's signature>\n<status>\n<body>"). Bound to the request we just signed, so it cannot be
+ * replayed and needs no clock. Without it a device answering the discovery broadcast could put its own
+ * questions on the watch. Response headers come only through the event handler
+ * (esp_http_client_get_header() reads the REQUEST headers - the clock fix below never worked with it). */
+typedef struct {
+    char mac_time[24];  // X-MCPWatch-Time (with a 401: the Mac's clock)
+    char sig[72];       // X-MCPWatch-Sig
+} resp_hdr_t;
+
+static esp_err_t on_http_event(esp_http_client_event_t *ev)
+{
+    resp_hdr_t *h = ev->user_data;
+    if (ev->event_id == HTTP_EVENT_ON_HEADER && h && ev->header_key && ev->header_value) {
+        if (!strcasecmp(ev->header_key, "X-MCPWatch-Time")) strlcpy(h->mac_time, ev->header_value, sizeof(h->mac_time));
+        else if (!strcasecmp(ev->header_key, "X-MCPWatch-Sig")) strlcpy(h->sig, ev->header_value, sizeof(h->sig));
+    }
+    return ESP_OK;
+}
+
+static bool answer_signed(const char *auth, int code, const char *body, const char *sig)
+{
+    const char *req_sig = strrchr(auth, ' ');  // "MCPW-HMAC <ts> <hex>": our signature is the last part
+    if (!req_sig || strlen(sig) != 64) return false;
+    char head[96];
+    int hl = snprintf(head, sizeof(head), "%s\n%d\n", req_sig + 1, code);
+    uint8_t mac[32];
+    if (hl <= 0 || hl >= (int)sizeof(head) || !hmac_sha256(mcp_token(), head, hl, body, mac)) return false;
+    char hex[65];
+    for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", mac[i]);
+    uint8_t diff = 0;  // compare in constant time
+    for (int i = 0; i < 64; i++) diff |= (uint8_t)(hex[i] ^ tolower((unsigned char)sig[i]));
+    return diff == 0;
+}
+
+#define HTTP_UNSIGNED (-3)  // the answer did not carry the queue's signature: not our queue
+
 // HTTP to the queue; returns status code, body (PSRAM, caller frees) for 200
 static int http_once(const char *ip, const char *path, const char *post, char **body, bool *clock_fixed)
 {
     char url[96], auth[112];
     snprintf(url, sizeof(url), "http://%s:%d%s", ip, PORT, path);
     sign(auth, sizeof(auth), post ? "POST" : "GET", path, post);
-    esp_http_client_config_t cfg = {.url = url, .timeout_ms = 4000,
-                                    .method = post ? HTTP_METHOD_POST : HTTP_METHOD_GET};
+    resp_hdr_t hdr = {0};
+    esp_http_client_config_t cfg = {.url = url, .timeout_ms = 4000, .event_handler = on_http_event,
+                                    .user_data = &hdr, .method = post ? HTTP_METHOD_POST : HTTP_METHOD_GET};
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     if (!c) return -1;  // no memory for the client: like a lost connection
     esp_http_client_set_header(c, "Authorization", auth);
     if (post) esp_http_client_set_header(c, "Content-Type", "application/json");
     int code = -1;
+    char *b = NULL;
     esp_err_t oe = esp_http_client_open(c, post ? strlen(post) : 0);
     if (oe != ESP_OK) ESP_LOGW(TAG, "%s: connect failed (%s)", path, esp_err_to_name(oe));
     if (oe == ESP_OK) {
@@ -203,26 +244,32 @@ static int http_once(const char *ip, const char *path, const char *post, char **
             ESP_LOGW(TAG, "%s: no reply (headers %d, status %d)", path, len, code);
             code = -1;  // the Mac may have answered: treated like a lost connection
         }
-        char *qt = NULL;
-        if (code == 401 && clock_fixed && esp_http_client_get_header(c, "X-MCPWatch-Time", &qt) == ESP_OK && qt) {
-            long long mac_now = atoll(qt);
+        if (code == 401 && clock_fixed && hdr.mac_time[0]) {
+            long long mac_now = atoll(hdr.mac_time);
             if (mac_now > 1700000000LL) {  // a plausible time: use it as the offset, retry once
                 s_time_offset = mac_now - (long long)time(NULL);
                 *clock_fixed = true;
                 ESP_LOGW(TAG, "clock differs from the Mac by %lld s: signing with the Mac's time", s_time_offset);
             }
         }
-        if (body && code == 200) {
-            int cap = len > 0 ? len : 4096;
+        if (code == 200 || code == 204) {
+            int cap = code == 204 ? 0 : len > 0 ? len : 4096;
             if (cap > 8192) cap = 8192;
-            char *b = heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM);
+            b = heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM);
             int got = 0, r;
             while (b && got < cap && (r = esp_http_client_read(c, b + got, cap - got)) > 0) got += r;
             if (b) b[got] = 0;
-            *body = b;
+            if (!b || !answer_signed(auth, code, b, hdr.sig)) {
+                ESP_LOGW(TAG, "%s: answer not signed by the queue - ignored", path);
+                code = HTTP_UNSIGNED;
+                free(b);
+                b = NULL;
+            }
         }
     }
     esp_http_client_cleanup(c);
+    if (body && code == 200) *body = b;
+    else free(b);
     return code;
 }
 
@@ -358,7 +405,9 @@ static bool handle_one(const char *ip)
     }
     if (code != 200 || !body) {
         ESP_LOGW(TAG, "/pending: HTTP %d%s", code, code == 200 ? " (empty body)" : "");
-        set_status(code == 401 ? "Queue: wrong token" : "Queue not reachable");
+        set_status(code == 401              ? "Queue: wrong token"
+                   : code == HTTP_UNSIGNED ? "Queue: answer not signed (old watch_queue.py, or not your Mac)"
+                                           : "Queue not reachable");
         free(body);
         if (code < 0) s_cached_ip = 0;  // Mac's address may have changed
         return false;

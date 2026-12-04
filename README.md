@@ -393,7 +393,7 @@ curl -u watch:<PIN> "http://<watch-ip>/api/search?vol=sd&path=/&q=*.bmp"
 with `..` is refused; an upload is written to `<name>.part` first and needs the free space up front; a file of the
 same name is replaced only once the new one is complete (if that fails, the old one stays). **Log out** ends the
 session on the watch too. Five wrong PINs
-lock every PIN check for 30 s ([Security](#security)). Plain HTTP: use it on a network you trust.
+from one address lock it out for 30 s ([Security](#security)). Plain HTTP: use it on a network you trust.
 
 **From Claude:** there is no MCP tool for the file server. Claude Desktop can still put files on the watch over
 Bluetooth: drop a folder on its Hardware Buddy window and it lands in `ClaudeBuddyFolder/<name>` on the SD card
@@ -432,11 +432,11 @@ and lock-out as the file manager.
 | Item | What it does |
 |---|---|
 | **Server** | the MCP server on / off. While it is on the watch does not deep-sleep. |
-| **Connection** | the address, the token (shown in two halves, typed as one word) and the `claude mcp add` command. Do not share a photo of this screen. |
+| **Connection** | the address, the token (26 characters in groups of four, typed as one word; an old 12-character token in two halves, with a hint to renew it) and the `claude mcp add` command. Do not share a photo of this screen. |
 | **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`; with **Screenshot** off, the `watch://screen` resource is gone too. |
 | **Recent calls** | the last tool calls with their time and result. |
 | **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; below 15 min needs Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "Mac not found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
-| **New token** | asks once more, then makes a new token: the old one stops working at once. Update `~/.mcpwatch_token` on the Mac and run `claude mcp add` again. |
+| **New token** | asks once more, then makes a new 26-character token: the old one stops working at once. Update `~/.mcpwatch_token` on the Mac and run `claude mcp add` again (first `claude mcp remove watch`). |
 
 ### Settings
 
@@ -504,8 +504,8 @@ Below 20 % on battery the timed wake-ups stop. During a check the watch plays Mo
 [Sounds](#sounds-and-vibration)) and **MCP → Check messages** shows the last result.
 
 Limits: the Mac must be awake and on the same network; the queue does not start at login yet (a LaunchAgent is
-planned). The watch signs its requests, but it does not check the queue's answers yet, so a device on the network
-that answers the broadcast could show its own questions ([Security](#security)).
+planned). The watch and the queue sign what they send each other with the token, so another device on the
+network can neither read the token nor show its own questions ([Security](#security)).
 
 ---
 
@@ -1047,20 +1047,19 @@ Limit** keeps the battery at about 80 % (see Features).
 ## Security
 
 - The watch is meant for a **home network that is not exposed to the internet**.
-- Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`.
-- The web file server and live listening need a **PIN** shown on the watch. Five wrong PINs lock every PIN check
-  for 30 s - the login page, the `Basic watch:PIN` header on the file API, `/api/auth` and the microphone
-  WebSocket alike.
+- Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`. The token is 26
+  characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
+  12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
+- The web file server and live listening need a 6-digit **PIN** shown on the watch (new each time the server
+  starts). Five wrong PINs from one address lock that address for 30 s - on the login page, the `Basic watch:PIN`
+  header of the file API, `/api/auth` and the microphone WebSocket alike; other addresses are not locked out.
 - The watch never sends its token to the queue: it signs each request (HMAC-SHA256 over a time stamp, the path and
-  the body; each signature accepted once). A device that answers the queue's discovery broadcast gets neither the
-  token nor a signature it could send again. It does get signed requests, and today's token is short (48 bits), so
-  it could try to find the token offline from them; a longer token is planned.
-- The watch does not check the queue's answers yet: a device that answers the broadcast could show its own
-  questions or notifications on the watch (planned: the queue signs its answers too).
-- While scanning the network, the Desktop bridge asks a possible watch without the token first (`401 token
-  required`) and sends the token only to an address that answers like the watch. The address saved in
-  `~/.mcpwatch_ip` gets the token directly (from the bridge, the hooks and the queue); if DHCP has given that address
-  to another device, the token goes to that device (planned: the same check there).
+  the body; each signature accepted once). The queue signs its answer in turn, bound to that request, and the watch
+  ignores an answer without it ("Queue: answer not signed"). A device that answers the queue's discovery broadcast
+  gets no token, cannot put questions on the watch, and would have to find a 130-bit key to use what it saw.
+- The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
+  `401 token required`): during the bridge's network scan, and for the address saved in `~/.mcpwatch_ip` (the
+  bridge, the hooks and the queue's permission hook), in case DHCP has given it to another device.
 - The queue's `/ask` accepts only local, non-browser requests (no `Origin` header, `Content-Type: application/json`),
   so a web page open on the Mac cannot put questions on the watch.
 - `watch_event.sh` hands the token to `curl` through a file descriptor, so it does not show in `ps`.

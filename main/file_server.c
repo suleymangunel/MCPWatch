@@ -13,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "lwip/sockets.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -34,7 +35,7 @@ extern const char walkie_html_end[] asm("_binary_walkie_html_end");
 
 static httpd_handle_t s_server;
 static int s_refs;  // Files screen, Walkie and MCP each hold the server
-static char s_pin[5];
+static char s_pin[7];   // 6 digits (2026-12-05; was 4)
 static char s_auth[64];          // expected "Basic ..." header
 static char s_activity[96] = "Waiting for a browser";
 static int64_t s_last_us;
@@ -54,10 +55,9 @@ static void activity(const char *fmt, ...)
 // PIN-only login: the page asks for the PIN, /api/login sets a cookie.
 // (HTTP Basic auth made the browser ask for a user name too.)
 static char s_cookie[32];          // "wpin=<random token>"
-static int s_fails;
-static int64_t s_lock_until_us;
 #define MAX_FAILS   5
 #define LOCK_US     (30 * 1000000LL)
+#define N_CLIENTS   8
 
 // The web server is shared (Files, Walkie, MCP). The file manager part - the page at "/"
 // and the /api/ file calls - answers only while the Files app has it switched on.
@@ -73,16 +73,59 @@ static esp_err_t files_off(httpd_req_t *req)
 }
 
 // A wrong PIN counts the same everywhere: /api/login, and the "Basic watch:PIN" header on the
-// file API, /api/auth and the microphone WebSocket. Without this the 4-digit PIN could be
-// tried without limit through the header (the lock-out was on /api/login only).
-static void pin_failed(void)
+// file API, /api/auth and the microphone WebSocket. Counted per client address (2026-12-05): five
+// wrong PINs lock that address for 30 s. Before it was one lock for everybody, so a device trying
+// PINs also locked out the owner. With 6 digits: ~35 days on average for one address.
+static struct {
+    uint32_t ip;      // IPv4, network order; 0 = free slot
+    uint8_t fails;
+    int64_t until_us;
+    int64_t seen_us;
+} s_cl[N_CLIENTS];
+
+static uint32_t client_ip(httpd_req_t *req)
 {
-    if (++s_fails >= MAX_FAILS) {
-        s_fails = 0;
-        s_lock_until_us = esp_timer_get_time() + LOCK_US;
+    struct sockaddr_in6 a;
+    socklen_t l = sizeof(a);
+    if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &l) != 0) return 0;
+    if (a.sin6_family == AF_INET) return ((struct sockaddr_in *)&a)->sin_addr.s_addr;
+    return a.sin6_addr.un.u32_addr[3];  // IPv4-mapped IPv6
+}
+
+static int client_slot(uint32_t ip)
+{
+    int oldest = 0;
+    for (int i = 0; i < N_CLIENTS; i++) {
+        if (s_cl[i].ip == ip) return i;
+        if (s_cl[i].seen_us < s_cl[oldest].seen_us) oldest = i;
+    }
+    memset(&s_cl[oldest], 0, sizeof(s_cl[oldest]));  // the address seen longest ago makes room
+    s_cl[oldest].ip = ip;
+    return oldest;
+}
+
+static void pin_failed(httpd_req_t *req)
+{
+    int k = client_slot(client_ip(req));
+    s_cl[k].seen_us = esp_timer_get_time();
+    if (++s_cl[k].fails >= MAX_FAILS) {
+        s_cl[k].fails = 0;
+        s_cl[k].until_us = s_cl[k].seen_us + LOCK_US;
     }
 }
-static bool locked_out(void) { return esp_timer_get_time() < s_lock_until_us; }
+static bool locked_out(httpd_req_t *req)
+{
+    uint32_t ip = client_ip(req);
+    for (int i = 0; i < N_CLIENTS; i++)
+        if (s_cl[i].ip == ip) return esp_timer_get_time() < s_cl[i].until_us;
+    return false;
+}
+static void pin_good(httpd_req_t *req)
+{
+    uint32_t ip = client_ip(req);
+    for (int i = 0; i < N_CLIENTS; i++)
+        if (s_cl[i].ip == ip) s_cl[i].fails = 0;
+}
 
 // cookie or Basic header; a wrong Basic header is a failed PIN try
 static bool pin_ok(httpd_req_t *req)
@@ -92,12 +135,12 @@ static bool pin_ok(httpd_req_t *req)
         return true;
     }
     if (httpd_req_get_hdr_value_str(req, "Authorization", hdr, sizeof(hdr)) != ESP_OK) return false;
-    if (locked_out()) return false;
+    if (locked_out(req)) return false;
     if (!strcmp(hdr, s_auth)) {
-        s_fails = 0;
+        pin_good(req);
         return true;  // still accepted for scripts (curl -u watch:PIN)
     }
-    pin_failed();
+    pin_failed(req);
     activity("Wrong PIN entered");
     return false;
 }
@@ -120,20 +163,19 @@ static bool query(httpd_req_t *req, const char *key, char *out, size_t len);
 static esp_err_t h_login(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "application/json");
-    int64_t now = esp_timer_get_time();
-    if (now < s_lock_until_us) {
+    if (locked_out(req)) {
         httpd_resp_set_status(req, "429 Too Many Requests");
         return httpd_resp_sendstr(req, "{\"error\":\"Too many wrong PINs - wait 30 seconds\"}");
     }
     char pin[8] = "";
     query(req, "pin", pin, sizeof(pin));
     if (strcmp(pin, s_pin) != 0) {
-        pin_failed();
+        pin_failed(req);
         activity("Wrong PIN entered");
         httpd_resp_set_status(req, "403 Forbidden");
         return httpd_resp_sendstr(req, "{\"error\":\"Wrong PIN\"}");
     }
-    s_fails = 0;
+    pin_good(req);
     char set[sizeof(s_cookie) + 40];
     snprintf(set, sizeof(set), "%s; Path=/; HttpOnly; SameSite=Strict", s_cookie);
     httpd_resp_set_hdr(req, "Set-Cookie", set);
@@ -653,7 +695,7 @@ bool file_server_start(void)
         s_refs++;
         return true;
     }
-    snprintf(s_pin, sizeof(s_pin), "%04lu", (unsigned long)(esp_random() % 10000));
+    snprintf(s_pin, sizeof(s_pin), "%06lu", (unsigned long)(esp_random() % 1000000));
     char cred[16];
     snprintf(cred, sizeof(cred), "watch:%s", s_pin);
     size_t olen = 0;
@@ -663,8 +705,7 @@ bool file_server_start(void)
     s_auth[6 + olen] = 0;
     snprintf(s_cookie, sizeof(s_cookie), "wpin=%08lx%08lx", (unsigned long)esp_random(),
              (unsigned long)esp_random());
-    s_fails = 0;
-    s_lock_until_us = 0;
+    memset(s_cl, 0, sizeof(s_cl));
 
     storage_mount(VOL_FLASH);
     storage_mount(VOL_SD);

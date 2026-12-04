@@ -108,13 +108,31 @@ static void refresh(void)
     if (mcp_enabled()) lv_obj_add_state(s_srv_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_srv_sw, LV_STATE_CHECKED);
     lv_label_set_text_fmt(s_conn_lbl, "URL\nhttp://%s/mcp", w.ip[0] ? w.ip : "-");
-    // token big, in two halves of 6 for reading; typed as one word
+    // token big for reading, typed as one word: an old short one in two halves of 6, a long one
+    // (26 characters) in groups of 4, three groups per line, a little smaller
     const char *tok = mcp_token();
-    lv_label_set_text_fmt(s_conn_tok, "%.6s\n%s", tok, tok + 6);
+    int tl = (int)strlen(tok);
+    if (tl <= 12) {
+        lv_obj_set_style_text_font(s_conn_tok, glass_font(48), 0);
+        lv_label_set_text_fmt(s_conn_tok, "%.6s\n%s", tok, tl > 6 ? tok + 6 : "");
+    } else {
+        char g[48];
+        int o = 0;
+        for (int i = 0; i < tl && o < (int)sizeof(g) - 2; i++) {
+            if (i && i % 4 == 0) g[o++] = i % 12 == 0 ? '\n' : ' ';
+            g[o++] = tok[i];
+        }
+        g[o] = 0;
+        lv_obj_set_style_text_font(s_conn_tok, glass_font(36), 0);
+        lv_label_set_text(s_conn_tok, g);
+    }
     lv_label_set_text_fmt(s_conn_cmd,
-                          "Token above: type it as ONE word (%d characters, no spaces).\n\nClaude Code:\nclaude mcp add "
+                          "%sToken above: type it as ONE word (%d characters, no spaces).\n\nClaude Code:\nclaude mcp add "
                           "--scope user --transport http watch http://%s/mcp --header \"Authorization: Bearer <token>\"",
-                          (int)strlen(tok), w.ip[0] ? w.ip : "<ip>");
+                          mcp_token_is_short() ? "SHORT TOKEN (48 bits): MCP > New token makes a stronger one; then "
+                                                 "update ~/.mcpwatch_token and claude mcp add.\n\n"
+                                               : "",
+                          tl, w.ip[0] ? w.ip : "<ip>");
     if (queue_enabled()) lv_obj_add_state(s_q_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_q_sw, LV_STATE_CHECKED);
     lv_label_set_text_fmt(s_q_lbl, "Mac: %s:8765\nLast check: %s", queue_host()[0] ? queue_host() : "auto", queue_status());

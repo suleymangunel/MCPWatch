@@ -20,6 +20,8 @@
 #include <errno.h>
 #include "lwip/sockets.h"
 #include "esp_random.h"
+#include "bootloader_random.h"
+#include "wifi_mgr.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "file_server.h"
@@ -35,9 +37,40 @@
 #include "wifi_mgr.h"
 
 static const char *TAG = "mcp";
-static char s_token[24];
+static char s_token[32];
 
 /* ---------- token ---------- */
+
+/* The token: 26 characters of base32 = 130 random bits (2026-12-05; before: 12 hex = 48 bits, which a fake
+ * queue could find offline from the watch's signed requests). Lower case, no 0/o and 1/l, so it can be typed
+ * from the screen. A short token already in NVS stays until "New token" is pressed: changing it by itself
+ * would cut off Claude Code and the Mac helpers without warning. */
+#define TOKEN_LEN 26
+static const char TOKEN_ABC[] = "abcdefghijkmnpqrstuvwxyz23456789";  // 32 symbols
+
+static void token_new(char *out)
+{
+    // true random numbers need the radio on (Wi-Fi or Bluetooth); without it, the RNG gets another
+    // entropy source for the moment (bootloader_random_enable must not run while the radio is on)
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    bool radio = st.state != WIFI_MGR_OFF || ble_is_enabled();
+    uint8_t r[17];
+    if (!radio) bootloader_random_enable();
+    esp_fill_random(r, sizeof(r));
+    if (!radio) bootloader_random_disable();
+    uint32_t acc = 0;
+    int bits = 0, o = 0;
+    for (int i = 0; i < (int)sizeof(r) && o < TOKEN_LEN; i++) {
+        acc = acc << 8 | r[i];
+        bits += 8;
+        while (bits >= 5 && o < TOKEN_LEN) {
+            bits -= 5;
+            out[o++] = TOKEN_ABC[(acc >> bits) & 31];
+        }
+    }
+    out[o] = 0;
+}
 
 static void token_store(bool fresh)
 {
@@ -45,13 +78,14 @@ static void token_store(bool fresh)
     size_t len = sizeof(s_token);
     if (nvs_open(SETTINGS_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     if (fresh || nvs_get_str(h, "mcp_tok", s_token, &len) != ESP_OK) {
-        snprintf(s_token, sizeof(s_token), "%08lx%04lx", (unsigned long)esp_random(),
-                 (unsigned long)(esp_random() & 0xffff));
+        token_new(s_token);
         nvs_set_str(h, "mcp_tok", s_token);
         nvs_commit(h);
     }
     nvs_close(h);
 }
+
+bool mcp_token_is_short(void) { return strlen(mcp_token()) < TOKEN_LEN; }
 
 const char *mcp_token(void)
 {

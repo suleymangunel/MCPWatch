@@ -19,7 +19,9 @@ Discovery: the watch broadcasts "MCPWATCH-QUEUE?" to UDP 8766, we answer "MCPWAT
 Endpoints (port 8765):
   POST /ask      localhost only: {"type":"choice"|"text","message",...} -> waits -> answer
                  {"type":"notify","message",...} -> queued at once (shown when the watch looks)
-  The watch signs its requests (see Handler.watch_ok): the token itself is never sent.
+  The watch signs its requests (see Handler.watch_ok): the token itself is never sent. Every answer
+  to a signed request carries X-MCPWatch-Sig = HMAC(token, "<request signature>\n<status>\n<body>"),
+  which the watch checks (firmware from 2026-12-05): another device cannot pose as the queue.
   GET  /pending  watch (signed): oldest waiting question, 204 if none
   GET  /state?id=ID  watch (signed): {"state": "waiting"|"answered"|"withdrawn"|"unknown"} - while a
                  question is on the watch it asks this; "withdrawn" = answered in the terminal, close it
@@ -97,6 +99,12 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, code, obj=None):
         body = b"" if obj is None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
+        req_sig = getattr(self, "req_sig", None)
+        if req_sig:
+            # the watch checks this: an answer bound to its own signed request (no replay, no clock),
+            # so a device answering the discovery broadcast cannot put questions on the watch
+            msg = ("%s\n%d\n" % (req_sig, code)).encode() + body
+            self.send_header("X-MCPWatch-Sig", hmac.new(token().encode(), msg, hashlib.sha256).hexdigest())
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -144,6 +152,7 @@ class Handler(BaseHTTPRequestHandler):
             if sig in seen_sigs:
                 return False  # replayed
             seen_sigs[sig] = now
+        self.req_sig = sig  # reply() signs the answer with it
         return True
 
     def denied(self):
@@ -402,6 +411,19 @@ def watch_host():
     return h
 
 
+def looks_like_watch(host):
+    """Without the token: the watch answers POST /mcp with 401 "token required". The token goes to
+    ~/.mcpwatch_ip only after this, in case DHCP has given that address to another device."""
+    import http.client
+    try:
+        c = http.client.HTTPConnection(host, 80, timeout=2)
+        c.request("POST", "/mcp", b"{}", {"Content-Type": "application/json"})
+        r = c.getresponse()
+        return r.status == 401 and r.read(64).strip() == b"token required"
+    except (OSError, ValueError):
+        return False
+
+
 def find_tool_use(tpath, name, tool_input):
     """The id of the newest tool_use in the transcript with this tool name and input."""
     if not tpath:
@@ -473,6 +495,9 @@ def permission():
         os._exit(0)
     threading.Thread(target=resolved_watch, daemon=True).start()
     host, tok = watch_host(), token()
+    if host and tok and not looks_like_watch(host):
+        log("permission: %s does not answer like the watch - to the queue" % host)
+        host = ""
     if host and tok:
         import http.client
         try:

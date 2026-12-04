@@ -217,6 +217,20 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Review 05, group 3 (2026-12-05)** — the security items that needed a decision:
+  - **Token 130 bits:** 26 characters of base32 (`abcdefghijkmnpqrstuvwxyz23456789`), from `esp_fill_random`
+    (with `bootloader_random_enable` when neither Wi-Fi nor Bluetooth is on). An existing 12-character token is kept
+    until **New token** (changing it by itself would cut off the Mac without warning); **MCP → Connection** warns.
+  - **The queue signs its answers:** `X-MCPWatch-Sig` = HMAC(token, request signature + status + body); the watch
+    ignores unsigned answers ("Queue: answer not signed"). Bound to the request, so no replay and no clock.
+  - **Found while doing it:** the clock correction of 2026-12-03 never worked. `esp_http_client_get_header()` reads
+    the *request* headers; the Mac's `X-MCPWatch-Time` was never seen. Response headers now come through the
+    client's event handler (both headers). Not tested at the time: a watch clock off by more than 2 minutes would
+    have been refused by the queue.
+  - **Token only to the watch:** the address in `~/.mcpwatch_ip` is asked without the token first (`POST /mcp` →
+    `401 token required`) by the bridge, the permission hook and `watch_event.sh` (in the background).
+  - **PIN 6 digits**, the lock-out per client address (8 slots): a device trying PINs no longer locks out the owner.
+
 - **Review 05, group 2 (2026-12-05)** — fixes from the pre-release review (claude-collab 05 / 07):
   - Time zone: was fixed at UTC+3 (`CLOCK_TZ`). Now **Settings → Time zone**, 21 POSIX zones with daylight saving
     (`CLOCK_ZONES` in `clock.c`, NVS `tz` = index, append-only; default 0 = UTC+3). The one-time "RTC held local time"

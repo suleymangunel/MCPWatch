@@ -19,10 +19,12 @@ The full list is in the README, section [Security](README.md#security). In short
 - **Designed for a home network that is not reachable from the internet.** MCP, the hooks and the web pages use
   plain HTTP. A device on the same network that captures traffic can read the MCP token and then use the watch's
   tools, including the silent microphone.
-- **Protected:** every MCP and hook call needs the token; the file manager and live listening need a PIN with a
-  lock-out; the watch signs its requests to the Mac queue instead of sending the token; Bluetooth needs a passkey
-  pairing and an encrypted link; browsers are refused on `/mcp` and on the queue.
-- **Not protected (known, planned):** the token is 48 bits, the watch does not check the queue's answers, and the
-  watch's flash is not encrypted (USB access reveals Wi-Fi passwords, the token and Bluetooth keys).
+- **Protected:** every MCP and hook call needs the token (130 bits); the file manager and live listening need a
+  6-digit PIN with a lock-out per address; the watch and the Mac queue sign their requests and answers instead of
+  sending the token; the token goes only to an address that answers like the watch without it; Bluetooth needs a
+  passkey pairing and an encrypted link; browsers are refused on `/mcp` and on the queue.
+- **Not protected (known):** traffic on the home network is not encrypted (plain HTTP), and the watch's flash is not
+  encrypted (USB access reveals Wi-Fi passwords, the token and Bluetooth keys). A watch set up before 2026-12-05
+  keeps its old 48-bit token until **New token** is pressed.
 
 Reports that go beyond these known limits are especially welcome.
