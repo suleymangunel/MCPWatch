@@ -129,9 +129,9 @@ static void start_job(job_t j, const char *text)
     // stack in PSRAM (psram_task.c): an internal 5-8 KB block could not always be found and
     // the busy screen then waited for ever; a failure still shows "Not enough memory"
     s_job_nomem = false;
-    if (!psram_task_start(&s_job_task, job_task, "files_job", 6144, 3, NULL)) {
-        ESP_LOGW("files", "no memory for the file job");
-        s_job_nomem = true;
+    esp_err_t err = psram_task_start(&s_job_task, job_task, "files_job", 6144, 3, NULL);
+    if (err != ESP_OK) {
+        s_job_nomem = err == ESP_ERR_NO_MEM;  // else: the last job is still ending -> "failed", try again
         s_job_ok = false;
         s_job_done = true;
     }
@@ -900,9 +900,10 @@ static void request_preview(const char *path)  // display lock held (LVGL task)
     lv_obj_remove_flag(s_det_loading, LV_OBJ_FLAG_HIDDEN);
     if (s_prev_running) return;  // the running task picks the newest path up
     s_prev_running = true;
-    if (!psram_task_start(&s_prev_task, prev_task, "preview", 6144, 3, NULL)) {
+    esp_err_t err = psram_task_start(&s_prev_task, prev_task, "preview", 6144, 3, NULL);
+    if (err != ESP_OK) {
         s_prev_running = false;
-        lv_label_set_text(s_det_loading, "No preview (not enough memory)");
+        lv_label_set_text(s_det_loading, err == ESP_ERR_NO_MEM ? "No preview (not enough memory)" : "No preview (busy, try again)");
     }
 }
 

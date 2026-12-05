@@ -213,7 +213,7 @@ def start_player(ip, pin):
     global player
     stop_player()
     try:
-        player = subprocess.Popen([PLAYER, ip, pin], stdout=open(PLAYER_LOG, "a"), stderr=subprocess.STDOUT,
+        player = subprocess.Popen([PLAYER, ip], env=dict(os.environ, MCPWATCH_PIN=pin), stdout=open(PLAYER_LOG, "a"), stderr=subprocess.STDOUT,
                                   stdin=subprocess.DEVNULL)
         log("Mac player started (%s)" % ip)
         return True

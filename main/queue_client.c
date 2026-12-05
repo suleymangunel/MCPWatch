@@ -346,7 +346,7 @@ static void withdraw_watch(const char *ip, const char *id, bool on)
         strlcpy(s_watch_id, id, sizeof(s_watch_id));
         s_watch_on = true;
         s_watch_task = true;
-        if (!psram_task_start(&s_watch_t, withdraw_watch_task, "q_withdraw", 4096, 3, NULL)) s_watch_task = false;
+        if (psram_task_start(&s_watch_t, withdraw_watch_task, "q_withdraw", 4096, 3, NULL) != ESP_OK) s_watch_task = false;
     } else {
         s_watch_on = false;
         for (int i = 0; i < 60 && s_watch_task; i++) vTaskDelay(pdMS_TO_TICKS(100));  // an HTTP call may be running

@@ -136,9 +136,10 @@ class Handler(BaseHTTPRequestHandler):
     def body(self, raw=None):
         raw = self.raw_body() if raw is None else raw
         try:
-            return json.loads(raw) if raw else {}
+            j = json.loads(raw) if raw else {}
         except ValueError:
             return {}
+        return j if isinstance(j, dict) else {}
 
     def watch_ok(self, body=b""):
         """The watch signs its requests (firmware 1.2.1+), so the token never crosses the network:
@@ -219,6 +220,13 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, item)
 
     def do_POST(self):
+        try:
+            self.post()
+        except (ValueError, TypeError, AttributeError) as e:  # e.g. "timeout_s": "abc", or a list as the body
+            log("bad request %s: %s" % (self.path, e))
+            self.reply(400, {"error": "bad request: %s" % e})
+
+    def post(self):
         if self.path == "/notice":
             raw = self.raw_body()
             if not self.watch_ok(raw):
@@ -272,6 +280,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def ask(self, req):
+        if req.get("type") == "notify" and not str(req.get("message", "")).strip():
+            return self.reply(400, {"error": "message is empty"})
         if req.get("type") == "notify":  # queued and answered at once: nobody waits for it
             q = {"id": uuid.uuid4().hex[:12], "type": "notify", "message": str(req.get("message", ""))[:600],
                  "seconds": max(3, min(int(req.get("seconds", 15)), 300)), "quiet": bool(req.get("quiet")),
@@ -282,6 +292,8 @@ class Handler(BaseHTTPRequestHandler):
                 save()
             log("new notify %s: %s" % (q["id"], q["message"].replace("\n", " | ")[:120]))
             return self.reply(200, {"status": "queued", "id": q["id"]})
+        if not str(req.get("message", "")).strip():
+            return self.reply(400, {"error": "message is empty"})
         wait = max(5, min(int(req.get("timeout_s", HOOK_WAIT_S)), PERMISSION_WAIT_S))
         pid = int(req.get("pid") or 0)  # the hook process: when it is gone, nobody waits any more
         q = {

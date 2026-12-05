@@ -1,7 +1,8 @@
 // watch_listen: live listening to the watch microphone without a browser.
 // Built-in macOS only (Foundation + AVFoundation): nothing to install.
 //
-//   watch_listen <watch-ip> <pin> [--gain 3] [--record file.wav]
+//   MCPWATCH_PIN=<pin> watch_listen <watch-ip> [--gain 3] [--record file.wav]
+//   watch_listen <watch-ip> <pin> [...]      (also works, but the PIN shows in `ps`)
 //
 // Connects to ws://<ip>/ws/audio (HTTP Basic auth watch:<pin>), plays the 16 kHz
 // mono 16-bit PCM frames on the Mac's speaker, optionally also writes them to a WAV
@@ -11,11 +12,14 @@ import AVFoundation
 import Foundation
 
 let args = CommandLine.arguments
-guard args.count >= 3 else {
-    FileHandle.standardError.write("usage: watch_listen <watch-ip> <pin> [--gain 3] [--record file.wav]\n".data(using: .utf8)!)
+// the PIN from MCPWATCH_PIN (not visible to other users in `ps`), else the second argument
+let envPin = ProcessInfo.processInfo.environment["MCPWATCH_PIN"] ?? ""
+let argPin = args.count >= 3 && !args[2].hasPrefix("-") ? args[2] : ""
+guard args.count >= 2, !(envPin.isEmpty && argPin.isEmpty) else {
+    FileHandle.standardError.write("usage: MCPWATCH_PIN=<pin> watch_listen <watch-ip> [--gain 3] [--record file.wav]\n".data(using: .utf8)!)
     exit(2)
 }
-let ip = args[1], pin = args[2]
+let ip = args[1], pin = envPin.isEmpty ? argPin : envPin
 var recordPath: String? = nil
 if let i = args.firstIndex(of: "--record"), i + 1 < args.count { recordPath = args[i + 1] }
 // the watch microphone is quiet: like the browser page (3x by default, with a limiter)

@@ -263,7 +263,8 @@ static void chime_task(void *arg)
 void alert_message_async(void)
 {
     if (!settings_get_i32("snd_morse", 1) || alert_master_volume() * alert_sys_volume() <= 0 || s_run) return;
-    xTaskCreatePinnedToCore(chime_task, "chime", 3072, NULL, 4, NULL, 1);
+    if (xTaskCreatePinnedToCore(chime_task, "chime", 3072, NULL, 4, NULL, 1) != pdPASS)
+        ESP_LOGW(TAG, "no memory for the chime - vibration only");
 }
 
 void alert_morse_async(const char *text)

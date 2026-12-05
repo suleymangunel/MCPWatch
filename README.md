@@ -986,9 +986,9 @@ watch or downloaded with the web file manager.
   delete and format waited for ever, and a failed audio set-up crashed the watch on the next sound.
   `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
   TX only, 4 buffers) and frees them afterwards.
-- **Free internal RAM today: ~92 KB** right after a start with Wi-Fi, the MCP server, Bluetooth (Claude Desktop
-  linked) and the SD card running; the lowest point under load (folder push, MCP screenshot, live listening and
-  permission prompts at once) stays around 60 KB. It was ~10 KB at the start of this work. What got it there:
+- **Free internal RAM today: ~89 KB** with Wi-Fi, the MCP server, Bluetooth (Claude Desktop linked) and the SD card
+  running, ~122 KB with Bluetooth off (measured 2026-12-05, v1.2.1); the lowest point under load (folder push, MCP
+  screenshot, live listening and permission prompts at once) stays around 55-60 KB. It was ~10 KB at the start of this work. What got it there:
   sound only while it plays, allocations above 512 bytes and our static buffers in PSRAM, Bluetooth trimmed to what a
   peripheral needs (no central / observer role, no GATT client, no scanning, 2 controller activities instead of 6:
   ~45 KB), and the task stacks in PSRAM (web server, BOOT button, queue, Buddy, file jobs: ~26 KB). Power management
@@ -1059,9 +1059,10 @@ directly, else the queue, withdrawn when answered in the terminal). The watch ad
 ### `mac/watch_listen.swift` — live listening player
 ```bash
 swiftc -O mac/watch_listen.swift -o mac/watch_listen
-mac/watch_listen <watch-ip> <pin> [--gain 3] [--record out.wav]
+MCPWATCH_PIN=<pin> mac/watch_listen <watch-ip> [--gain 3] [--record out.wav]
 ```
 Plays the watch microphone (WebSocket `/ws/audio`) through AVAudioEngine with a soft limiter, and can record a WAV.
+The PIN comes from `MCPWATCH_PIN`, so it does not show in `ps` (a second argument still works).
 
 ---
 

@@ -1227,7 +1227,7 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     int idx = -1;
     s_hook_fd = httpd_req_to_sockfd(req);
     s_hook_watch = true;
-    if (!psram_task_start(&s_hook_watch_t, hook_watch_task, "hook_watch", 3072, 3, NULL)) s_hook_watch = false;
+    if (psram_task_start(&s_hook_watch_t, hook_watch_task, "hook_watch", 3072, 3, NULL) != ESP_OK) s_hook_watch = false;
     ui_ask_result_t r = ui_ask_choice(msg, btns, 3, HOOK_ASK_S, &idx);
     s_hook_fd = -1;
     for (int i = 0; i < 20 && s_hook_watch; i++) vTaskDelay(pdMS_TO_TICKS(50));  // let the watcher end

@@ -11,22 +11,34 @@
 // is removed at once, so the TCB and stack can be reused safely).
 #include "psram_task.h"
 
+#include <assert.h>
+
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_memory_utils.h"
 
-bool psram_task_start(psram_task_t *t, TaskFunction_t fn, const char *name, uint32_t stack_bytes,
-                      UBaseType_t prio, void *arg)
+static const char *TAG = "psram_task";
+
+esp_err_t psram_task_start(psram_task_t *t, TaskFunction_t fn, const char *name, uint32_t stack_bytes,
+                           UBaseType_t prio, void *arg)
 {
+    assert(esp_ptr_internal(&t->tcb));  // the TCB must not be in PSRAM (the slot in EXT_RAM_BSS by mistake)
     if (t->handle) {
         for (int i = 0; i < 50 && eTaskGetState(t->handle) != eSuspended; i++) vTaskDelay(pdMS_TO_TICKS(10));
-        if (eTaskGetState(t->handle) != eSuspended) return false;  // still working
+        if (eTaskGetState(t->handle) != eSuspended) {
+            ESP_LOGW(TAG, "%s: the previous run is still working", name);
+            return ESP_ERR_INVALID_STATE;
+        }
         vTaskDelete(t->handle);
         t->handle = NULL;
     }
     if (!t->stack) t->stack = heap_caps_malloc(stack_bytes, MALLOC_CAP_SPIRAM);
-    if (!t->stack) return false;
+    if (!t->stack) {
+        ESP_LOGW(TAG, "%s: no PSRAM for a %lu-byte stack", name, (unsigned long)stack_bytes);
+        return ESP_ERR_NO_MEM;
+    }
     t->handle = xTaskCreateStatic(fn, name, stack_bytes, arg, prio, t->stack, &t->tcb);
-    return t->handle != NULL;
+    return t->handle ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
 void psram_task_end(void)

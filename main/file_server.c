@@ -587,9 +587,11 @@ static esp_err_t h_format(httpd_req_t *req)
     s_fmt_task_running = true;
     s_fmt_result = 0;
     activity(s_fmt_whole ? "Erasing whole SD card (browser)..." : "Quick format of SD card (browser)...");
-    if (!psram_task_start(&s_fmt_task, fmt_task, "web_format", 6144, 3, NULL)) {
+    esp_err_t err = psram_task_start(&s_fmt_task, fmt_task, "web_format", 6144, 3, NULL);
+    if (err != ESP_OK) {
         s_fmt_task_running = false;
-        return send_err(req, "503 Service Unavailable", "not enough memory on the watch, try again");
+        return err == ESP_ERR_INVALID_STATE ? send_err(req, "409 Conflict", "the last format is still ending, try again")
+                                            : send_err(req, "503 Service Unavailable", "not enough memory on the watch, try again");
     }
     return httpd_resp_sendstr(req, "{\"started\":true}");
 }
