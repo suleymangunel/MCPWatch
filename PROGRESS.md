@@ -217,6 +217,15 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Pairing (2026-12-05, claude-collab 08 B2, the user's choice over a QR code):** `POST /pair` on the watch (no
+  token; Allow / Deny with the Mac's name, address and a 6-digit code; Origin refused; 60 s quiet after Deny / no
+  answer) and `watch_queue.py pair [ip] [--claude-code]`; finding the watch: the saved address, else a token-free
+  /24 scan, else the address given. Then, on request ("no manual step"), **autopair**: the hooks and the Desktop
+  bridge start it in the background when `~/.mcpwatch_token` is missing or the watch answers 401; the code comes as
+  a macOS notification, a dialog offers to update Claude Code; a lock file, 2 min / 10 min back-off. The New token
+  page shows the token big and grouped. Without Allow nothing is handed over, so a device on the network cannot
+  take the token this way.
+
 - **Releases and the install page (2026-12-05, claude-collab 08 B1 / 05 B8, B9, C8):**
   - `.github/workflows/release.yml`: a `v*` tag builds the firmware, checks the tag against `PROJECT_VER`, puts the
     three `.bin` on a GitHub Release and publishes `docs/` (with the install page) to GitHub Pages

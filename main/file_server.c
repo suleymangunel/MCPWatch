@@ -779,6 +779,7 @@ bool file_server_start(void)
         {.uri = "/mcp", .method = HTTP_POST, .handler = mcp_handle},
         {.uri = "/mcp", .method = HTTP_GET, .handler = mcp_handle},
         {.uri = "/hook/permission", .method = HTTP_POST, .handler = mcp_hook_handle},
+        {.uri = "/pair", .method = HTTP_POST, .handler = mcp_pair_handle},  // the token to a Mac, after Allow
         {.uri = "/hook/event", .method = HTTP_POST, .handler = cli_event_handle},  // Claude Code status
         {.uri = "/ws/audio", .method = HTTP_GET, .handler = h_ws_audio, .is_websocket = true,
          .ws_pre_handshake_cb = ws_pre_handshake, .ws_post_handshake_cb = ws_post_handshake},

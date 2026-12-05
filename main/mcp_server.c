@@ -1055,6 +1055,91 @@ static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *
     return hook_reply_why(req, behavior, message, NULL);
 }
 
+/* ---------- pairing: the token to a Mac, only with Allow on the watch (2026-12-05) ----------
+ * POST /pair {"name": "<Mac name>", "code": "<6 digits>"}, no token (that is what it hands out).
+ * The watch asks "Pair this Mac?" with the name, the Mac's address and the code the Mac shows in its
+ * terminal; Allow -> 200 {"token": "...", "ip": "..."}, Deny / no answer (60 s) -> 403 and no new
+ * pairing question for 60 s (claude-collab 13). Browsers (Origin header) are refused. The token goes
+ * over plain HTTP like every MCP request does (README, Security). */
+#define PAIR_ASK_S      60
+#define PAIR_COOLDOWN_US (60 * 1000000LL)
+static int64_t s_pair_quiet_until;
+
+static esp_err_t pair_reply(httpd_req_t *req, const char *status, const char *json)
+{
+    httpd_resp_set_status(req, status);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, json);
+}
+
+esp_err_t mcp_pair_handle(httpd_req_t *req)
+{
+    char origin[8];
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_ERR_NOT_FOUND)
+        return pair_reply(req, "403 Forbidden", "{\"error\":\"browser requests are not accepted\"}");
+    if (!s_enabled) return pair_reply(req, "503 Service Unavailable", "{\"error\":\"MCP is switched off on the watch\"}");
+    if (esp_timer_get_time() < s_pair_quiet_until)
+        return pair_reply(req, "429 Too Many Requests", "{\"error\":\"pairing was refused a moment ago - wait a minute\"}");
+    if (req->content_len <= 0 || req->content_len > 512)
+        return pair_reply(req, "400 Bad Request", "{\"error\":\"bad request\"}");
+    char body[513];
+    int got = 0;
+    while (got < (int)req->content_len) {
+        int r = httpd_req_recv(req, body + got, req->content_len - got);
+        if (r <= 0) return ESP_FAIL;
+        got += r;
+    }
+    body[got] = 0;
+    cJSON *in = cJSON_Parse(body);
+    const char *name = in ? str_of(in, "name") : NULL, *code = in ? str_of(in, "code") : NULL;
+    bool code_ok = code && strlen(code) == 6;
+    for (int i = 0; code_ok && i < 6; i++) code_ok = code[i] >= '0' && code[i] <= '9';
+    if (!name || !*name || !code_ok) {
+        cJSON_Delete(in);
+        return pair_reply(req, "400 Bad Request", "{\"error\":\"name and a 6-digit code are needed\"}");
+    }
+    char nm[40];
+    utf8_cut(nm, sizeof(nm), name);
+    for (char *p = nm; *p; p++)
+        if ((unsigned char)*p < 32) *p = ' ';  // one line on the watch
+    char cd[8];
+    strlcpy(cd, code, sizeof(cd));
+    cJSON_Delete(in);
+
+    char ip[48] = "?";
+    struct sockaddr_in6 a;
+    socklen_t al = sizeof(a);
+    if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &al) == 0) {
+        uint32_t v4 = a.sin6_family == AF_INET ? ((struct sockaddr_in *)&a)->sin_addr.s_addr : a.sin6_addr.un.u32_addr[3];
+        inet_ntop(AF_INET, &v4, ip, sizeof(ip));
+    }
+    char msg[256];
+    snprintf(msg, sizeof(msg), "Pair this Mac?\n%s\n%s\n\nCode %s - allow only if the Mac's terminal shows the same "
+             "code. It gets the MCP token.", nm, ip, cd);
+    static const char *const btns[] = {"Allow", "Deny"};
+    int idx = -1;
+    ui_ask_result_t r = ui_ask_choice(msg, btns, 2, PAIR_ASK_S, &idx);
+    if (r == UI_ASK_BUSY) return pair_reply(req, "409 Conflict", "{\"error\":\"another question is on the watch\"}");
+    if (r != UI_ASK_OK || idx != 0) {
+        s_pair_quiet_until = esp_timer_get_time() + PAIR_COOLDOWN_US;
+        ESP_LOGW(TAG, "pairing with %s (%s) %s", nm, ip, r == UI_ASK_OK ? "denied" : "not answered");
+        return pair_reply(req, "403 Forbidden", r == UI_ASK_OK ? "{\"error\":\"denied on the watch\"}"
+                                                               : "{\"error\":\"not answered on the watch\"}");
+    }
+    wifi_mgr_status_t st;
+    wifi_mgr_get_status(&st);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "token", mcp_token());
+    cJSON_AddStringToObject(o, "ip", st.ip);
+    char *out = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    ESP_LOGI(TAG, "paired with %s (%s)", nm, ip);
+    log_call("pair", true);
+    esp_err_t e = pair_reply(req, "200 OK", out ? out : "{}");
+    free(out);
+    return e;
+}
+
 // While a permission question waits on the watch, the Mac's hook keeps the connection
 // open. Claude Code also asks in the terminal; answered there, it ends the hook and the
 // connection closes: this task notices (peek returns 0) and closes the question.

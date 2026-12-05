@@ -437,7 +437,7 @@ and lock-out as the file manager.
 | **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`; with **Screenshot** off, the `watch://screen` resource is gone too. |
 | **Recent calls** | the last tool calls with their time and result. |
 | **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; below 15 min needs Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "Mac not found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
-| **New token** | asks once more, then makes a new 26-character token: the old one stops working at once. Update `~/.mcpwatch_token` on the Mac and run `claude mcp add` again (first `claude mcp remove watch`). |
+| **New token** | asks once more, then makes a new 26-character token (shown big, in groups): the old one stops working at once. The Mac pairs again by itself at its next request (Allow on the watch), or run `watch_queue.py pair --claude-code`. |
 
 ### Settings
 
@@ -668,7 +668,7 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 | Build and flash | *Build this MCPWatch firmware with ESP-IDF v6.1 (README, "Building and flashing") and flash it to the watch on `/dev/cu.usbmodem*`. Do not erase the flash (my settings stay), and do not install anything else on my Mac.* |
 | — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome, Edge or Opera. |
 | 1. Wi-Fi, 2. MCP server | **on the watch:** Settings → Wi-Fi, then MCP → Server on; MCP → Connection shows the IP and the token. |
-| Token and address files | *Create `~/.mcpwatch_token` with permissions 600 and open it in TextEdit so I can paste the token from my watch; write `<watch-ip>` to `~/.mcpwatch_ip`. Never print the token.* |
+| Token and address files | **Pairing** (nothing to type): *Run `mac/watch_queue.py pair --claude-code` in this repository.* It finds the watch, prints a code; **on the watch** press **Allow** when it shows the same code. It writes `~/.mcpwatch_token` (600) and `~/.mcpwatch_ip` and adds the MCP server to Claude Code (step 3 is then done too). Without the command, the hooks and the Desktop bridge start the same pairing by themselves when the token is missing; the code then comes as a macOS notification. |
 | 3. Claude Code | *Add the MCPWatch MCP server to Claude Code for all my projects (user scope) as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* (Claude Code then keeps the token in plain text in `~/.claude.json`.) |
 | 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, use the full path of this clone, and give the `PermissionRequest` hook a timeout of 86400.* |
 | 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
@@ -720,6 +720,15 @@ standard library):
 Both read the watch address from `~/.mcpwatch_ip` (one line; the Desktop bridge keeps it up to date) and the token
 from `~/.mcpwatch_token`, so no secret goes into `~/.claude/settings.json` (the MCP server added in step 3 is a
 different matter: `claude mcp add --header` stores the token in plain text in `~/.claude.json`):
+
+**Pairing** writes both files: `/usr/bin/python3 mac/watch_queue.py pair` finds the watch (the saved address, else
+a scan of the local network asking each address without the token), prints a 6-digit code, and the watch asks
+**Pair this Mac?** with the Mac's name, its address and the same code. **Allow** hands the token over; it is never
+printed. With `--claude-code` the command also (re)adds the watch to Claude Code. You do not even have to run it:
+when `~/.mcpwatch_token` is missing, or the watch refuses it after **MCP → New token**, the hooks and the Desktop
+bridge start the same pairing in the background, show the code as a macOS notification, and offer to update Claude
+Code; the only step is **Allow** on the watch. Deny or no answer: no new pairing question for 60 s on the watch, no
+automatic attempt for 10 minutes on the Mac. By hand instead:
 
 ```bash
 echo 192.168.1.50 > ~/.mcpwatch_ip        # your watch's IP (MCP → Connection)
@@ -998,6 +1007,9 @@ watch_queue.py ask "Deploy now?" Yes No    # ask from the shell; prints the answ
 watch_queue.py status                      # list waiting questions
 watch_queue.py permission                  # the PermissionRequest hook (watch_permission.sh runs it): the watch
                                            # directly, else the queue; withdrawn when answered in the terminal
+watch_queue.py pair [watch-ip] [--claude-code]  # get the token from the watch: Allow on the watch, nothing typed
+watch_queue.py autopair                    # the same in the background, code as a notification (the hooks
+                                           # and the Desktop bridge start it when the token is missing or refused)
 watch_queue.py hook                        # older queue-only PermissionRequest hook (kept for compatibility)
 ```
 Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
@@ -1053,6 +1065,9 @@ Limit** keeps the battery at about 80 % (see Features).
 ## Security
 
 - The watch is meant for a **home network that is not exposed to the internet**.
+- **Pairing** (`POST /pair`, no token) hands the token to a Mac only after **Allow** on the watch, which shows the
+  Mac's name, its address and a code to compare with the Mac; refused for browsers, one at a time, 60 s of quiet after
+  Deny or no answer.
 - Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`. The token is 26
   characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
@@ -1097,6 +1112,7 @@ Limit** keeps the battery at about 80 % (see Features).
 | `POST /mcp` | MCP JSON-RPC | Bearer token |
 | `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token |
 | `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | Bearer token |
+| `POST /pair` | pairing: the token to a Mac after **Allow** on the watch | the watch's screen |
 | `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN cookie |
 | `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN (with the lock-out) |
 | `GET /api/auth` | PIN check for the Walkie page | PIN (with the lock-out) |

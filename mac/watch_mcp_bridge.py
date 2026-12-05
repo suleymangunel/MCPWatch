@@ -183,6 +183,8 @@ def forward(msg, timeout):
             return post(ip, msg, timeout)
         except urllib.error.HTTPError as e:  # the watch answered (401, 503 MCP off, ...): no retry
             log("watch at %s: HTTP %s" % (ip, e.code))
+            if e.code == 401:
+                spawn_autopair()  # another token on the watch: pair again (Allow on the watch)
             return None
         except urllib.error.URLError as e:   # connecting or sending failed: the watch did not get it
             log("watch at %s: %s" % (ip, e))
@@ -300,8 +302,21 @@ def handle(msg):
     send(r)
 
 
+def spawn_autopair():
+    """Pairing in the background (watch_queue.py autopair: the code as a notification, Allow on the
+    watch); it does nothing when a pairing runs or was refused a moment ago."""
+    try:
+        subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_queue.py"),
+                          "autopair"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
 def main():
     log("started (token %s)" % ("found" if token() else "MISSING: " + TOKEN_FILE))
+    if not token():
+        spawn_autopair()
     for line in sys.stdin:
         line = line.strip()
         if not line:
