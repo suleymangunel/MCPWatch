@@ -19,18 +19,22 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 
 ## 1. Remove the barriers (so people actually try it)
 
-- 🟡 **1. One-click install** — *page ready 2026-11-28 (`docs/install/`, tested locally); goes live with GitHub Pages
-  once the repository is public*
-  Ready `.bin` files in GitHub Releases and a browser flashing page (ESP Web Tools on GitHub Pages): no ESP-IDF
-  needed. The step that would bring the most people in.
+- 🟡 **1. One-click install** — *page ready 2026-11-28 (`docs/install/`, tested locally); release workflow
+  2026-12-05; goes live with GitHub Pages once the repository is public*
+  A version tag builds the firmware in GitHub Actions (`release.yml`), puts the three `.bin` files on a GitHub
+  Release and publishes the browser flashing page (ESP Web Tools, kept in the repository) to GitHub Pages: no
+  ESP-IDF needed. The version is written only in `PROJECT_VER`; CI checks it. The step that would bring the most
+  people in.
 
 - ⬜ **2. Set-up on the watch**
   A Wi-Fi access point with a captive portal on first start, to enter the network from a phone. The token and the
   `claude mcp add` command shown as a **QR code**.
 
-- ⬜ **3. One-command Mac set-up**
-  A script that sets up the bridge and the queue, adds a LaunchAgent (launchd, built in) and writes the Claude
-  Desktop config. It must not install packages (no Homebrew, no pip).
+- ✅ **3. One-command Mac set-up** — *done 2026-12-05*
+  `mac/install.sh`: pairing (Allow on the watch), the Claude Code MCP server, the hooks, the Claude Desktop bridge, a
+  LaunchAgent for the queue and the listening player; asks before every change, backs every file up, keeps the
+  user's other settings, safe to run again (`--dry-run` shows it all first). `mac/uninstall.sh` takes it out. No
+  packages (no Homebrew, no pip).
 
 - ⬜ **4. Windows and Linux**
   The Python helpers are nearly portable; only the `watch_listen` player is macOS-only and needs an alternative.

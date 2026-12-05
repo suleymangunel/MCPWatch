@@ -24,7 +24,7 @@ static lv_obj_t *s_srv, *s_srv_sw, *s_srv_state;
 static lv_obj_t *s_conn, *s_conn_lbl, *s_conn_tok, *s_conn_cmd;
 static lv_obj_t *s_tools;
 static lv_obj_t *s_log, *s_log_lbl;
-static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl;
+static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl, *s_tok_big;
 // Buddy app (desktop icon): a menu with the two pages that show what Claude is doing
 static lv_obj_t *s_buddy;
 static lv_obj_t *s_bd, *s_bd_lbl;  // Claude Desktop (Bluetooth, Hardware Buddy)
@@ -99,6 +99,22 @@ static void cc_refresh(void)
     lv_label_set_text(s_cc_lbl, buf);
 }
 
+// a long token in groups of four, three groups per line (typed as one word); a short one in two halves
+static void token_grouped(char *out, size_t len, const char *tok)
+{
+    int tl = (int)strlen(tok);
+    if (tl <= 12) {
+        snprintf(out, len, "%.6s\n%s", tok, tl > 6 ? tok + 6 : "");
+        return;
+    }
+    int o = 0;
+    for (int i = 0; i < tl && o < (int)len - 2; i++) {
+        if (i && i % 4 == 0) out[o++] = i % 12 == 0 ? '\n' : ' ';
+        out[o++] = tok[i];
+    }
+    out[o] = 0;
+}
+
 static void refresh(void)
 {
     wifi_mgr_status_t w;
@@ -112,22 +128,13 @@ static void refresh(void)
     // (26 characters) in groups of 4, three groups per line, a little smaller
     const char *tok = mcp_token();
     int tl = (int)strlen(tok);
-    if (tl <= 12) {
-        lv_obj_set_style_text_font(s_conn_tok, glass_font(48), 0);
-        lv_label_set_text_fmt(s_conn_tok, "%.6s\n%s", tok, tl > 6 ? tok + 6 : "");
-    } else {
-        char g[48];
-        int o = 0;
-        for (int i = 0; i < tl && o < (int)sizeof(g) - 2; i++) {
-            if (i && i % 4 == 0) g[o++] = i % 12 == 0 ? '\n' : ' ';
-            g[o++] = tok[i];
-        }
-        g[o] = 0;
-        lv_obj_set_style_text_font(s_conn_tok, glass_font(36), 0);
-        lv_label_set_text(s_conn_tok, g);
-    }
+    char g[48];
+    token_grouped(g, sizeof(g), tok);
+    lv_obj_set_style_text_font(s_conn_tok, glass_font(tl <= 12 ? 48 : 36), 0);
+    lv_label_set_text(s_conn_tok, g);
     lv_label_set_text_fmt(s_conn_cmd,
-                          "%sToken above: type it as ONE word (%d characters, no spaces).\n\nClaude Code:\nclaude mcp add "
+                          "%sOn the Mac: watch_queue.py pair, then Allow here - it writes ~/.mcpwatch_token.\n"
+                          "Or type the token above as ONE word (%d characters, no spaces).\n\nClaude Code:\nclaude mcp add "
                           "--scope user --transport http watch http://%s/mcp --header \"Authorization: Bearer <token>\"",
                           mcp_token_is_short() ? "SHORT TOKEN (48 bits): MCP > New token makes a stronger one; then "
                                                  "update ~/.mcpwatch_token and claude mcp add.\n\n"
@@ -305,7 +312,13 @@ static void on_tok(lv_event_t *e)
     mcp_new_token();
     lv_label_set_text(lv_obj_get_child(s_tok_btn, 0), "New token");
     lv_obj_set_style_bg_color(s_tok_btn, lv_color_hex(C_ACCENT), 0);
-    lv_label_set_text_fmt(s_tok_lbl, "New token: %s\nUpdate it in your MCP clients.", mcp_token());
+    // the new token big and grouped, like MCP > Connection (2026-12-05: the small text could not be read)
+    char g[48];
+    token_grouped(g, sizeof(g), mcp_token());
+    lv_label_set_text(s_tok_big, g);
+    lv_obj_remove_flag(s_tok_big, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(s_tok_lbl, "The old token no longer works. On the Mac run\nwatch_queue.py pair\nand press Allow here: "
+                                 "it writes ~/.mcpwatch_token. Then update claude mcp add.");
 }
 
 static void open_page(lv_obj_t *scr)
@@ -354,6 +367,7 @@ static void on_m_tok(lv_event_t *e)
 {
     (void)e;
     lv_label_set_text(s_tok_lbl, "Clients using the old token stop working.");
+    lv_obj_add_flag(s_tok_big, LV_OBJ_FLAG_HIDDEN);
     open_page(s_tok);
 }
 
@@ -506,6 +520,13 @@ void ui_mcp_build(void)
                           "it looks again at the interval chosen above.");
 
     s_tok = sub("New token", &col);
+    s_tok_big = lv_label_create(col);
+    lv_obj_set_width(s_tok_big, LV_PCT(100));
+    lv_obj_set_style_text_font(s_tok_big, glass_font(36), 0);
+    lv_obj_set_style_text_color(s_tok_big, lv_color_hex(C_GOOD), 0);
+    lv_obj_set_style_text_align(s_tok_big, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_letter_space(s_tok_big, 4, 0);
+    lv_obj_add_flag(s_tok_big, LV_OBJ_FLAG_HIDDEN);
     s_tok_lbl = white_label(col);
     s_tok_btn = pill_button(col, "New token", LV_PCT(100), 58);
     lv_obj_add_event_cb(s_tok_btn, on_tok, LV_EVENT_CLICKED, NULL);

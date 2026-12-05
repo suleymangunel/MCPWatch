@@ -1,0 +1,3 @@
+ESP Web Tools 10.1.0 (https://github.com/esphome/esp-web-tools), Apache-2.0 (LICENSE here).
+Copied unchanged from https://unpkg.com/esp-web-tools@10.1.0/dist/web/ on 2026-12-05, so the install
+page loads no script from another site. To update: copy dist/web/ of a newer version over these files.

@@ -140,6 +140,40 @@ static void copy_utf8_dots(char *dst, size_t len, const char *src)
     strcat(dst, "...");
 }
 
+// Claude Desktop's lines are markdown: "- **Edit** `main.c`". The watch shows plain text, and the page
+// puts its own "- " before each line, so: no leading list marker or heading, no ** or ` , and
+// [text](link) -> text. * and _ alone stay (globs, __init__.py).
+static void md_plain(char *dst, size_t len, const char *src)
+{
+    while (*src == ' ' || *src == '\t') src++;
+    while (*src == '#') src++;
+    if ((src[0] == '-' || src[0] == '*' || src[0] == '+') && src[1] == ' ') src += 2;
+    else if (!strncmp(src, "\xe2\x80\xa2 ", 4)) src += 4;  // "• "
+    while (*src == ' ') src++;
+    size_t o = 0;
+    while (*src && o + 1 < len) {
+        if (src[0] == '*' && src[1] == '*') { src += 2; continue; }
+        if (*src == '`') { src++; continue; }
+        if (*src == '[') {  // [text](link): keep the text
+            const char *close = strchr(src, ']');
+            if (close && close[1] == '(' && strchr(close, ')')) {
+                for (const char *p = src + 1; p < close && o + 1 < len; p++) dst[o++] = *p;
+                src = strchr(close, ')') + 1;
+                continue;
+            }
+        }
+        dst[o++] = *src++;
+    }
+    dst[o] = 0;
+}
+
+static void copy_md_dots(char *dst, size_t len, const char *src)
+{
+    char plain[400];
+    md_plain(plain, sizeof(plain), src);
+    copy_utf8_dots(dst, len, plain);
+}
+
 static const char *str_of(const cJSON *o, const char *k)
 {
     const cJSON *v = cJSON_GetObjectItem(o, k);
@@ -401,11 +435,11 @@ static void handle_snapshot(const cJSON *j)
     bool dismiss = false, wake = false;
     xSemaphoreTake(s_mux, portMAX_DELAY);
     if (cJSON_IsNumber(tk)) s_tokens_today = tk->valuedouble;
-    copy_utf8_dots(s_msg, sizeof(s_msg), m ? m : "");
+    copy_md_dots(s_msg, sizeof(s_msg), m ? m : "");
     s_n_entries = 0;
     for (int i = 0; cJSON_IsArray(en) && i < cJSON_GetArraySize(en) && s_n_entries < BUDDY_ENTRIES; i++) {
         const cJSON *e = cJSON_GetArrayItem(en, i);
-        if (cJSON_IsString(e)) copy_utf8_dots(s_entries[s_n_entries++], sizeof(s_entries[0]), e->valuestring);
+        if (cJSON_IsString(e)) copy_md_dots(s_entries[s_n_entries++], sizeof(s_entries[0]), e->valuestring);
     }
     if (id) {
         if (strcmp(id, s_prompt_id)) {  // a new prompt

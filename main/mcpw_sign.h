@@ -1,0 +1,21 @@
+#pragma once
+// The signatures between the watch and the Mac queue (HMAC-SHA256 with the MCP token as key).
+// Kept apart from queue_client.c so that the very same code is tested on the host against the
+// Python side (mac/watch_queue.py: request_sig / answer_sig) - test/sign_test.c, test/sign_test.py.
+//   request:  Authorization: MCPW-HMAC <ts> <hex HMAC(token, "<ts>\n<METHOD>\n<path>\n<body>")>
+//   answer:   X-MCPWatch-Sig: <hex HMAC(token, "<request signature>\n<status>\n<body>")>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// HMAC-SHA256 of head (hl bytes) followed by body (a C string, may be NULL); false if the key is
+// longer than one block (64 bytes) or the hash failed
+bool mcpw_hmac(const char *key, const void *head, size_t hl, const char *body, uint8_t out[32]);
+
+// writes "MCPW-HMAC <ts> <64 hex>" (len >= 96 is enough)
+void mcpw_request_auth(char *out, size_t len, const char *key, long long ts, const char *method,
+                       const char *path, const char *body);
+
+// true when sig_hex is the queue's signature of this answer to the request whose Authorization
+// value was auth (compared in constant time)
+bool mcpw_answer_ok(const char *key, const char *auth, int code, const char *body, const char *sig_hex);

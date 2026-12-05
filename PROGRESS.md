@@ -199,7 +199,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | Power management on: 80-240 MHz and automatic light sleep, full speed held while the screen is lit (2026-11-29) | With Bluetooth or MCP on the watch never deep-sleeps; the CPU ran at 240 MHz all the time. No 32 kHz crystal on the ESP32 (XTAL_32K pins are GPIO15/16; the board's 32.768 kHz crystal belongs to the PCF85063), so BLE keeps the main XTAL in light sleep. No light sleep while USB is connected. Cost: ~14 KB internal RAM (CPU retention), an MCP screenshot with a dark screen 1.9 s instead of 0.9 s. Tested on battery: Buddy prompts, CLI hooks, animations, the battery warning with a dark screen |
 | Wi-Fi stays at full power (`WIFI_PS_NONE`) while the web / MCP server runs (re-tested 2026-11-29) | With modem sleep (`WIFI_PS_MIN_MODEM`) and Bluetooth on, 48 of 60 MCP requests from the Mac failed (median 3.0 s, max 4.7 s) against 0 of 60 at full power (median 67 ms, max 173 ms), on USB (no light sleep). Same as the old note (missed beacons, no answer at -71 dBm). Not re-tested with Bluetooth off |
 | Bluetooth no longer keeps the watch awake for good: Settings → Bluetooth → "Sleep without Claude Desktop" 1 / 2 / 5 / 10 min / Never (NVS `bt_idle`, default 2) (2026-11-30) | The watch stayed awake (screen dark) whenever Bluetooth was on, even with the Mac off. Now only while Claude Desktop is linked (a BLE connection or a Buddy heartbeat) plus the chosen grace time; 2 min covers a Desktop restart or a short drop (reconnect ~7-15 s). Tested: Desktop quit -> deep sleep ~1.5-2 min later (1 min set); Desktop linked for 8 min -> awake. Seen in the same test: a 1.37 MB folder push took 6 min 13 s (~3.7 KB/s, was ~1.4 KB/s) |
-| Bluetooth trimmed to a peripheral (2026-12-01): no central / observer role, no GATT client, no scanning or duplicate-scan cache, `BT_CTRL_BLE_MAX_ACT` 6 → 2 (the watch advertises, or has one connection, never both); BLE 5.0 kept | +~45 KB free internal RAM (~65 → ~110 KB right after a start; under load the lowest point ~20 → ~40 KB), mostly the controller's per-activity memory. Folder push 8-10.5 min with and without it - the spread between runs (Wi-Fi on or off, the Mac) is as large as any difference; BLE 5.0 (2M PHY) showed no gain but was kept on request |
+| Bluetooth trimmed to a peripheral (2026-12-01): no central / observer role, no GATT client, no scanning or duplicate-scan cache, `BT_CTRL_BLE_MAX_ACT` 6 → 2 (the watch advertises, or has one connection, never both); BLE 5.0 kept | +~45 KB free internal RAM (~65 → ~110 KB right after a start; under load the lowest point ~20 → ~40 KB) [re-measured 2026-12-05, v1.2.1: ~89 KB free with Claude Desktop linked, ~122 KB with Bluetooth off; the 110 was without the desktop link], mostly the controller's per-activity memory. Folder push 8-10.5 min with and without it - the spread between runs (Wi-Fi on or off, the Mac) is as large as any difference; BLE 5.0 (2M PHY) showed no gain but was kept on request |
 | Short-lived tasks on a PSRAM stack (2026-12-02): `files_job`, `web_format` via `psram_task.c` | Their 5-8 KB internal stack blocks could not always be found (fragmentation: "Not enough memory") and left holes. Test: a PSRAM-stack task did 1500 NVS writes + 60 SD + 60 flash-disk files with Wi-Fi, BLE, MCP screenshot, live listening and permission prompts running: all passed, no assert. Static TCB + PSRAM stack reused; the task suspends itself and the next start deletes it (not `vTaskDeleteWithCaps(NULL)`: that creates a helper task with an internal stack and aborts when it cannot). After file jobs and a format the largest free internal block stayed the same |
 | Previews decoded in the background with a PSRAM reserve (2026-12-02) | The decode ran in the LVGL task with the display locked (UI frozen up to ~0.8 s), and a big file read whole into PSRAM could leave Wi-Fi, lwIP or LVGL without memory for that second. Now a `psram_task` decodes, "Loading..." shows meanwhile, a newer request makes the result stale; JPEG files at most 3 MB, and a preview runs only if the largest free PSRAM block holds file + output + 1 MB |
 | Persistent task stacks in PSRAM (2026-12-02): web server (`task_caps`), `bootbtn`, `queue`, `buddy_rx`, `buddy_ask` via `xTaskCreateWithCaps`; `hook_watch` and `q_withdraw` via `psram_task` | After the PSRAM-stack test (1500 NVS writes under load) these ~26 KB moved too: free internal RAM right after a start 66.5 → 92.5 KB, the lowest point 39.8 → 59.7 KB; the MCP screenshot 0.73-0.83 s (was ~0.9 s). Kept internal: LVGL and its draw tasks (drawing speed), the sound tasks, IDF's own tasks |
@@ -216,6 +216,68 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | `wrist_wake` as a separate component, in the repository under `components/` | The repository builds on its own (moved in from a shared folder outside the repository on 2026-11-25; a backup of the old copy is kept locally). If a second project needs it: separate repository + submodule |
 
 ## 6. Important bugs fixed
+
+- **Timer after a restart, and REPLY SENT (2026-12-05):** (1) after a restart (flash, USB reset) the "Set timer"
+  check never ran while the watch stayed awake: `s_last_check` (RTC memory) was 0 and `timed_due()` returned false
+  until some other check happened - on USB, where the watch does not deep-sleep, for ever. Now it counts from the
+  first look. Tested: first check ~1 min after the flash. (2) `8:MCP SRV REPLY SENT` was practically never seen: it
+  needed the round still running, and the round ends a moment after the answer. Now it shows for 4 s after the answer
+  reaches the Mac. Tested: 4 s in MCP screenshots (`face_reply_sent.jpg`).
+
+- **Small items from claude-collab 12 (2026-12-05):** K1 Buddy page lines without markdown (`**`, backticks, list
+  markers, links -> text; `_`/`*` alone kept); K2 the queue answers 400 to a non-number field or a non-object body
+  instead of dropping the connection, and refuses an empty message (such a body had queued an empty question);
+  K3 RAM re-measured (above); K5 `watch_listen` takes the PIN from `MCPWATCH_PIN` (not in `ps`), the bridge starts it
+  so; K6 `psram_task_start` returns ESP_ERR_INVALID_STATE (previous run still ending) or ESP_ERR_NO_MEM, the format
+  and preview messages say which, and asserts the TCB is in internal RAM; K7 a chime task that cannot start is
+  logged.
+
+- **One-command Mac set-up (2026-12-05, ROADMAP 3):** `mac/install.sh` / `mac/uninstall.sh` around
+  `mac/mcpwatch_setup.py` (standard library; launchctl, osascript, swiftc): pairing, Claude Code MCP server, the
+  seven hooks (other hooks kept; older MCPWatch entries from another clone or without the timeout corrected), the
+  Claude Desktop bridge (other servers kept), LaunchAgent `com.mcpwatch.queue` (the queue at login), the player, a
+  check. Every change shown and asked, every file backed up, `--dry-run`, `--yes`. Tested in a fake home folder: a
+  second run changes nothing; uninstall leaves only the user's own entries.
+
+- **Pairing (2026-12-05, claude-collab 08 B2, the user's choice over a QR code):** `POST /pair` on the watch (no
+  token; Allow / Deny with the Mac's name, address and a 6-digit code; Origin refused; 60 s quiet after Deny / no
+  answer) and `watch_queue.py pair [ip] [--claude-code]`; finding the watch: the saved address, else a token-free
+  /24 scan, else the address given. Then, on request ("no manual step"), **autopair**: the hooks and the Desktop
+  bridge start it in the background when `~/.mcpwatch_token` is missing or the watch answers 401; the code comes as
+  a macOS notification, a dialog offers to update Claude Code; a lock file, 2 min / 10 min back-off. The New token
+  page shows the token big and grouped. Without Allow nothing is handed over, so a device on the network cannot
+  take the token this way.
+
+- **Releases and the install page (2026-12-05, claude-collab 08 B1 / 05 B8, B9, C8):**
+  - `.github/workflows/release.yml`: a `v*` tag builds the firmware, checks the tag against `PROJECT_VER`, puts the
+    three `.bin` on a GitHub Release and publishes `docs/` (with the install page) to GitHub Pages
+    (Settings → Pages → Source "GitHub Actions", once public).
+  - The version is written only in `PROJECT_VER` (CMakeLists.txt): `version.h` reads it from
+    `esp_app_get_description()`, the page from `manifest.json`; CI fails on a version number anywhere else.
+  - `docs/install/make.sh` writes the versioned `.bin` and `manifest.json` from a build (offsets from
+    `build/flash_args`); they are no longer kept in git (each release used to add ~3.8 MB).
+  - ESP Web Tools 10.1.0 (Apache-2.0, 27 files, ~440 KB) copied into `docs/install/esp-web-tools/`: the page loads
+    no script from another site.
+  - README: CI badge, the release flow, ESP Web Tools in the licences.
+
+- **Signature test (2026-12-05, claude-collab 12 K4 / 13 6a):** the watch's signing code moved to `main/mcpw_sign.c`
+  (mbedTLS SHA-256 on the watch, a built-in FIPS 180-4 SHA-256 with `-DMCPW_HOST_TEST`); `watch_queue.py` has
+  `request_sig` / `answer_sig`. `test/sign_test.c` + `test/sign_test.py` run both on the same vectors (old and new
+  token lengths, Turkish UTF-8, an 8 KB body, the signed 401) and check that a changed body, status, signature or
+  key is refused: 123 checks; the built-in SHA-256 is checked against FIPS 180-2 values first. In CI. A copy with
+  one changed byte in the answer format fails 30 of them.
+
+- **claude-collab 13 (2026-12-05), found in the group 3 code by Claude (chat):**
+  - **PIN lock-out could be bypassed with 9+ addresses:** the 8-slot table gave the oldest slot away even when it
+    was locked, so addresses taking turns were never locked. Now a slot that is locked or failed in the last 30 s is
+    never given away (a full table of those makes a new address wait too), plus a global budget: 20 wrong PINs from
+    all addresses in 60 s lock everybody for 30 s. Checked on the Mac with the same code: 12 rotating addresses, 600
+    tries in 5 min -> 140 processed (before: 600).
+  - **The clock reply was not signed:** the queue now signs its 401 `{"error":"clock","time":N}` bound to the
+    request; the watch uses the time only then. Tested: an unsigned +600 s reply is ignored; a signed one from the
+    real queue code with its clock 600 s ahead is used, and the real queue sets it back.
+  - **Token generation vs the radio starting:** `radio_guard.c`, one lock around Wi-Fi start/stop, the Bluetooth
+    controller start/stop and making the token; the token reads the Bluetooth controller's own state.
 
 - **Review 05, group 3 (2026-12-05)** — the security items that needed a decision:
   - **Token 130 bits:** 26 characters of base32 (`abcdefghijkmnpqrstuvwxyz23456789`), from `esp_fill_random`
