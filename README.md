@@ -611,7 +611,7 @@ mcpwatch/
 
 ## Install from the browser
 
-No ESP-IDF needed: open **[the install page](https://suleymangunel.github.io/MCPWatch/install/)** in Chrome or Edge on a
+No ESP-IDF needed: open **[the install page](https://suleymangunel.github.io/MCPWatch/install/)** in Chrome, Edge or Opera on a
 computer, connect the watch with a USB-C data cable and press **Install** (ESP Web Tools over Web Serial). Choose
 **erase** for a first install and **keep** when updating: the page writes only the bootloader (0x0), the partition
 table (0x8000) and the app (0x10000), so the settings in NVS (0x9000: Wi-Fi, MCP token, Bluetooth bond, alarms) stay.
@@ -666,7 +666,7 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 | Step | Prompt for Claude Code |
 |---|---|
 | Build and flash | *Build this MCPWatch firmware with ESP-IDF v6.1 (README, "Building and flashing") and flash it to the watch on `/dev/cu.usbmodem*`. Do not erase the flash (my settings stay), and do not install anything else on my Mac.* |
-| — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome or Edge. |
+| — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome, Edge or Opera. |
 | 1. Wi-Fi, 2. MCP server | **on the watch:** Settings → Wi-Fi, then MCP → Server on; MCP → Connection shows the IP and the token. |
 | Token and address files | *Create `~/.mcpwatch_token` with permissions 600 and open it in TextEdit so I can paste the token from my watch; write `<watch-ip>` to `~/.mcpwatch_ip`. Never print the token.* |
 | 3. Claude Code | *Add the MCPWatch MCP server to Claude Code for all my projects (user scope) as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* (Claude Code then keeps the token in plain text in `~/.claude.json`.) |
