@@ -12,8 +12,9 @@ library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-12-03):** ~~13~~ → 1 (live with the public repository) → 9 → 16 → 11 (19 done)
-(item 5, the biggest step, is done: next comes small-but-visible, then the numbers people ask for, then reach.)
+**Suggested order (updated 2026-12-05):** 1 (live with the public repository, 2026-12-07) → 16 → 9 → 2 → 11
+(3, 5, 13, 18 and 19 are done: next the demo video people see first, then the battery numbers they ask for, then the
+watch's own Wi-Fi set-up, then voice.)
 
 ---
 
@@ -26,9 +27,11 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   ESP-IDF needed. The version is written only in `PROJECT_VER`; CI checks it. The step that would bring the most
   people in.
 
-- ⬜ **2. Set-up on the watch**
-  A Wi-Fi access point with a captive portal on first start, to enter the network from a phone. The token and the
-  `claude mcp add` command shown as a **QR code**.
+- 🟡 **2. Set-up on the watch** — *pairing done 2026-12-05*
+  Done: **pairing** instead of a QR code - the Mac asks the watch for the token, the watch shows the Mac's name, its
+  address and a code, one **Allow** hands the token over (`watch_queue.py pair`, or by itself from the hooks and the
+  Claude Desktop bridge). Still to do: a Wi-Fi access point with a captive portal on first start, to enter the network
+  from a phone, with a form for hidden networks (name + security type + password).
 
 - ✅ **3. One-command Mac set-up** — *done 2026-12-05*
   `mac/install.sh`: pairing (Allow on the watch), the Claude Code MCP server, the hooks, the Claude Desktop bridge, a
@@ -63,8 +66,8 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 
 - 🟡 **8. Away from home** — *saved networks done 2026-11-29*
   The watch remembers up to 10 Wi-Fi networks and switches by itself to the strongest saved one (auto-join, forget,
-  security type shown). Still to do: document a way in from outside (Tailscale, Cloudflare Tunnel, a phone hotspot),
-  and a form for hidden networks (name + security type + password).
+  security type shown). Still to do: document a way in from outside (Tailscale, Cloudflare Tunnel, a phone hotspot).
+  The hidden-network form goes with the captive portal (item 2).
 
 - 🟡 **9. Measure and improve battery life** — *power management done 2026-11-29*
   Done: 80-240 MHz and automatic light sleep while the screen is dark (Bluetooth / MCP keep the watch out of deep
@@ -115,8 +118,10 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
 
 - ✅ **18. CI** — *done 2026-11-28*
   `.github/workflows/build.yml`: a clean firmware build in `espressif/idf:v6.1` (binaries kept as an artifact),
-  the host tests and a syntax check of the Mac helpers on every push. The status badge joins the README when the
-  repository is public.
+  the host tests (wrist wake, timekeeper, level maths, storage paths, watch <-> queue signatures), a syntax check and
+  `shellcheck` for the Mac helpers on every push; the status badge is in the README. A release workflow
+  (`release.yml`) builds a version tag into a GitHub Release and the install page. Still to come with the public
+  repository: building `mac/watch_listen.swift` on a macOS runner.
 
 - ✅ **19. Internal RAM headroom** — *done 2026-11-29*
   Wi-Fi, Bluetooth, the SD card, sound and the display all need internal (DMA) RAM. Done: sound only while it plays
@@ -125,7 +130,8 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   above 512 bytes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512): ~43 KB; our static buffers (and, by the
   same option, Espressif's Wi-Fi / lwIP static data) to PSRAM: ~79 KB free (DMA ~71 KB). 2026-11-29..12-02: power
   management costs ~14 KB; Bluetooth trimmed to a peripheral (+~45 KB) and the task stacks in PSRAM (+~26 KB):
-  **~92 KB free** right after a start with everything running, ~60 KB at the busiest moment. Tried and dropped: a
+  **~89 KB free** with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~122 KB with Bluetooth
+  off (re-measured 2026-12-05, v1.2.1), ~55-60 KB at the busiest moment. Tried and dropped: a
   20-line display buffer (visibly slower, tearing); running the BLE controller from flash (+~20 KB) not needed.
 
 ---

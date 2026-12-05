@@ -584,6 +584,7 @@ mcpwatch/
 │   ├── alert.c, audio_hw.c   vibration, chime, Morse, shutter sound
 │   ├── wifi_mgr.c            Wi-Fi: fast reconnect, saved networks, auto-join, time sync
 │   ├── storage.c             SD card and flash disk: mount, list, search, format
+│   ├── storage_path.c        volume roots and the path check (shared with the host test)
 │   ├── clock.c, timekeeper.c RTC (PCF85063), alarms, reminders, countdown
 │   ├── level_math.c          spirit level maths (shared with the host test)
 │   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
@@ -605,7 +606,7 @@ mcpwatch/
 │   └── install.sh, uninstall.sh   the set-up in one command (mcpwatch_setup.py), and taking it out
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
-├── test/                     host tests (timekeeper, level math, watch <-> queue signatures)
+├── test/                     host tests (timekeeper, level math, storage paths, watch <-> queue signatures)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
@@ -1176,7 +1177,7 @@ watch, signed: `GET /pending`, `GET /state?id=`, `POST /answer`, `POST /notice`.
 
 Every push and pull request runs [`.github/workflows/build.yml`](.github/workflows/build.yml) on GitHub: a clean
 firmware build with ESP-IDF v6.1 (the `espressif/idf:v6.1` image; the binaries are kept for 30 days as an artifact)
-and the host tests below, plus a syntax check of the Mac helpers. A push or pull request that changes only
+and the host tests below, plus a syntax check of the Mac helpers and `shellcheck` on the shell scripts. A push or pull request that changes only
 documentation (Markdown, screenshots, diagrams, `claude-collab/`) is skipped; the workflow can still be started by
 hand from the Actions tab. To run the tests locally:
 
@@ -1189,6 +1190,10 @@ components/wrist_wake/test/host/run_tests.sh
 
 # spirit level maths
 (cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt)
+
+# storage paths: every path from the web file manager and the Files app goes through storage_full_path
+# (no way out of the volume with "..", nothing longer than the buffer)
+(cd test && cc -Wall -Wextra -I../main storage_path_test.c ../main/storage_path.c -o /tmp/spt && /tmp/spt)
 
 # the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
 # sign the same vectors the same way, and refuse a changed body, status, signature or key

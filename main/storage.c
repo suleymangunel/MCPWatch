@@ -24,16 +24,6 @@ static const char *TAG = "storage";
 static bool s_sd_mounted, s_flash_mounted;
 static wl_handle_t s_wl = WL_INVALID_HANDLE;
 
-const char *storage_root(storage_vol_t v) { return v == VOL_SD ? STORAGE_SD_ROOT : STORAGE_FLASH_ROOT; }
-const char *storage_vol_name(storage_vol_t v) { return v == VOL_SD ? "SD card" : "Watch"; }
-
-bool storage_vol_from_str(const char *s, storage_vol_t *v)
-{
-    if (!strcmp(s, "sd")) { *v = VOL_SD; return true; }
-    if (!strcmp(s, "flash")) { *v = VOL_FLASH; return true; }
-    return false;
-}
-
 bool storage_mount(storage_vol_t v)
 {
     if (v == VOL_SD) {
@@ -83,18 +73,6 @@ void storage_info(storage_vol_t v, storage_info_t *info)
         strlcpy(info->card_name, bsp_sdcard->cid.name, sizeof(info->card_name));
         info->card_bytes = (uint64_t)bsp_sdcard->csd.capacity * bsp_sdcard->csd.sector_size;
     }
-}
-
-bool storage_full_path(storage_vol_t v, const char *rel, char *out)
-{
-    if (!rel) rel = "";
-    if (strstr(rel, "..")) return false;  // no escaping the volume
-    while (*rel == '/') rel++;
-    int n = snprintf(out, STORAGE_PATH_MAX, "%s%s%s", storage_root(v), *rel ? "/" : "", rel);
-    if (n <= 0 || n >= STORAGE_PATH_MAX) return false;
-    size_t l = strlen(out);  // drop a trailing slash
-    if (l > 1 && out[l - 1] == '/' && strcmp(out, storage_root(v))) out[l - 1] = 0;
-    return true;
 }
 
 static int cmp_entries(const void *a, const void *b)

@@ -217,6 +217,13 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **From the collab's 21 (2026-12-05):** D1 host test of `storage_full_path` (`test/storage_path_test.c`, 22
+  checks: volume roots, leading / trailing slashes, `..` refused, the exact length limit, the web API's volume
+  names; it fails when the `..` check or the length check is broken on purpose); the pure path code moved from
+  `storage.c` to `main/storage_path.c` so the test can build it. D2 `shellcheck` on the shell scripts in CI (on the
+  runner, nothing installed). D5 ROADMAP brought up to date (order, item 2 pairing instead of a QR code, 8, 18).
+  D6 the RAM numbers in ROADMAP and PROGRESS. D7 (draw units, `IO_BUF`) and D8 (CHANGELOG) closed: not needed.
+
 - **From claude-collab 18 (2026-12-05):** `watch://screen` that cannot be made (display busy past 2 s, no memory) now
   answers `-32603` "the screen was busy or out of memory - try again" instead of `-32002 resource not found` (which
   a client takes as "no such resource" and does not retry); `-32002` stays for a switched-off Screenshot. On the Mac,
@@ -459,7 +466,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   MCP screenshot: 436 bytes left), `ALWAYSINTERNAL` 512 (~43 KB) and our static buffers in PSRAM: idle free
   internal RAM ~10 KB → **~79 KB**, DMA ~3 → ~71 KB; MCP response times unchanged (~80 ms, screenshot ~0.9 s).
   `watch://status` reports `memory` and `last_reset`. Later (2026-12-01/02) Bluetooth trimmed and the task stacks in
-  PSRAM: ~92 KB (see section 5).
+  PSRAM: ~92 KB (see section 5; re-measured 2026-12-05: ~89 KB with Claude Desktop linked, ~122 KB Bluetooth off).
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.
@@ -480,8 +487,8 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   per hour).
 - **BOOT and movement do not light a dark screen while the watch stays awake** (Bluetooth or MCP on): they only
   wake it from deep sleep; touch does. Not added yet (2026-11-29).
-- **Internal RAM**: ~92 KB free right after a start with Wi-Fi, MCP, Bluetooth and the SD card running, ~60 KB at the
-  busiest moment (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines); fewer lines would free
+- **Internal RAM**: ~89 KB free with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~122 KB
+  with Bluetooth off (re-measured 2026-12-05, v1.2.1), ~55-60 KB at the busiest moment (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines); fewer lines would free
   more but slows the animations. Running the BLE controller from flash (+~20 KB) was not needed.
 - **Claude Desktop prompts during a folder push** can reach the watch late (no heartbeat while it pushes).
 - **Progressive JPEGs** are not previewed in Files.
