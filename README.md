@@ -5,6 +5,7 @@
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Platform-ESP32%2FS3-blue?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Framework-ESP%E2%94%80IDF-white?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/OS-FreeRTOS-black?style=plastic"></th>
+    <th><a href="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml"><img alt="build" src="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml/badge.svg"></a></th>
 </div>
 
 # MCPWatch
@@ -592,8 +593,8 @@ mcpwatch/
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
 │   └── watch_listen.swift    live listening player
-├── docs/                     diagrams, screenshots, install page (GitHub Pages)
-├── .github/workflows/        CI: firmware build, host tests, Mac helper syntax check
+├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
+├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
 ├── test/                     host tests (timekeeper, level math, watch <-> queue signatures)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
@@ -614,8 +615,13 @@ No ESP-IDF needed: open **[the install page](https://suleymangunel.github.io/MCP
 computer, connect the watch with a USB-C data cable and press **Install** (ESP Web Tools over Web Serial). Choose
 **erase** for a first install and **keep** when updating: the page writes only the bootloader (0x0), the partition
 table (0x8000) and the app (0x10000), so the settings in NVS (0x9000: Wi-Fi, MCP token, Bluetooth bond, alarms) stay.
-The page and its files live in [`docs/install/`](docs/install/); to try it locally, run
-`python3 -m http.server 8000` in `docs/` and open `http://localhost:8000/install/` (Web Serial needs HTTPS or localhost).
+Each release is built by GitHub Actions from a version tag ([`release.yml`](.github/workflows/release.yml)): the three
+files go to the [Releases](https://github.com/suleymangunel/MCPWatch/releases) page and, with
+[`docs/install/`](docs/install/), to the install page. The version is written in one place, `PROJECT_VER` in
+`CMakeLists.txt`; the tag must match it. ESP Web Tools is kept in `docs/install/esp-web-tools/` (no script from
+another site). To try the page locally: `idf.py build`, then `sh docs/install/make.sh` (writes the firmware files and
+`manifest.json`, not kept in git), `python3 -m http.server 8000` in `docs/` and open `http://localhost:8000/install/`
+(Web Serial needs HTTPS or localhost).
 
 > Do not offer a single merged image (`idf.py merge-bin`) for updates: it fills the gap between the partition table and
 > the app with `0xFF`, which wipes the NVS partition even when "keep" is chosen.
@@ -1182,6 +1188,7 @@ and how.
 | [LVGL](https://github.com/lvgl/lvgl) 9.5 | MIT |
 | Waveshare board support package and drivers | see the component manager packages |
 | [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) (JPEG encoder and decoder, prebuilt library) | ESPRESSIF MIT (free for use on Espressif chips) |
+| [ESP Web Tools](https://github.com/esphome/esp-web-tools) (`docs/install/esp-web-tools`, the browser installer) | Apache-2.0 |
 | [XPowersLib](https://github.com/lewisxhe/XPowersLib) (`components/XPowersLib`, licence in `components/XPowersLib/LICENSE`) | MIT |
 | TeX Gyre Adventor (`main/fonts`) | GUST Font License |
 | Montserrat, JetBrains Mono (`archive/unused_fonts`, not in the firmware) | SIL Open Font License 1.1 |

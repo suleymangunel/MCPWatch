@@ -29,5 +29,6 @@ __pycache__/
 # PlatformIO (if ever used)
 .pio/
 
-# the browser install page ships its firmware
-!docs/install/*.bin
+# the browser install page: written by docs/install/make.sh from a build (the release workflow
+# publishes them to GitHub Releases and Pages; they are not kept in git)
+docs/install/manifest.json

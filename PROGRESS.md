@@ -217,6 +217,18 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Releases and the install page (2026-12-05, claude-collab 08 B1 / 05 B8, B9, C8):**
+  - `.github/workflows/release.yml`: a `v*` tag builds the firmware, checks the tag against `PROJECT_VER`, puts the
+    three `.bin` on a GitHub Release and publishes `docs/` (with the install page) to GitHub Pages
+    (Settings → Pages → Source "GitHub Actions", once public).
+  - The version is written only in `PROJECT_VER` (CMakeLists.txt): `version.h` reads it from
+    `esp_app_get_description()`, the page from `manifest.json`; CI fails on a version number anywhere else.
+  - `docs/install/make.sh` writes the versioned `.bin` and `manifest.json` from a build (offsets from
+    `build/flash_args`); they are no longer kept in git (each release used to add ~3.8 MB).
+  - ESP Web Tools 10.1.0 (Apache-2.0, 27 files, ~440 KB) copied into `docs/install/esp-web-tools/`: the page loads
+    no script from another site.
+  - README: CI badge, the release flow, ESP Web Tools in the licences.
+
 - **Signature test (2026-12-05, claude-collab 12 K4 / 13 6a):** the watch's signing code moved to `main/mcpw_sign.c`
   (mbedTLS SHA-256 on the watch, a built-in FIPS 180-4 SHA-256 with `-DMCPW_HOST_TEST`); `watch_queue.py` has
   `request_sig` / `answer_sig`. `test/sign_test.c` + `test/sign_test.py` run both on the same vectors (old and new

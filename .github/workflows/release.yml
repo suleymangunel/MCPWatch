@@ -1,0 +1,79 @@
+# A version tag (v1.2.1, ...) builds the firmware, puts the three files on a GitHub Release and
+# publishes the install page (docs/ with docs/install/) to GitHub Pages. The tag must match
+# PROJECT_VER in CMakeLists.txt, the only place the version is written.
+# Pages: Settings -> Pages -> Source "GitHub Actions" (once, when the repository is public).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:   # by hand: builds and publishes the page, no Release
+
+permissions:
+  contents: write      # the Release
+  pages: write         # the install page
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and install page
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches PROJECT_VER
+        shell: bash
+        run: |
+          v=$(sed -n 's/^set(PROJECT_VER "\(.*\)")$/\1/p' CMakeLists.txt)
+          echo "PROJECT_VER $v, ref ${GITHUB_REF_NAME}"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match PROJECT_VER $v in CMakeLists.txt"; exit 1
+          fi
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          idf.py build
+      - name: Install page files
+        run: sh docs/install/make.sh
+      - name: Firmware for the Release
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: docs/install/*.bin
+      - name: The site (docs/)
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  release:
+    name: GitHub Release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: firmware
+      - name: Create the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" *.bin --repo "$GITHUB_REPOSITORY" --title "MCPWatch $GITHUB_REF_NAME" \
+            --notes "Install from the browser: https://suleymangunel.github.io/MCPWatch/install/ (choose keep to keep your settings). Or flash these three files at 0x0, 0x8000 and 0x10000. Changes: see PROGRESS.md."
+
+  pages:
+    name: Install page (GitHub Pages)
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

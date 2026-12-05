@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Install MCPWatch</title>
-  <script type="module" src="https://unpkg.com/esp-web-tools@10.1.0/dist/web/install-button.js?module"></script>
+  <!-- ESP Web Tools (Apache-2.0), kept next to this page: no script from another site (see esp-web-tools/SOURCE) -->
+  <script type="module" src="esp-web-tools/install-button.js"></script>
   <style>
     :root { --bg: #07101c; --card: #0b1a2a; --line: #5e9fcc; --text: #dff2ff; --dim: #9fdcff; --accent: #d97757; }
     * { box-sizing: border-box; }
@@ -28,7 +29,7 @@
 <body>
 <main>
   <h1>MCPWatch</h1>
-  <p class="sub">Firmware 1.2.1 for the Waveshare ESP32-S3-Touch-AMOLED-2.06 — install it from the browser, no tools needed.</p>
+  <p class="sub">Firmware <span class="ver"></span> for the Waveshare ESP32-S3-Touch-AMOLED-2.06 — install it from the browser, no tools needed.</p>
 
   <div class="card">
     <ol>
@@ -39,7 +40,7 @@
     </ol>
     <div class="install">
       <esp-web-install-button manifest="manifest.json">
-        <button slot="activate">Install MCPWatch 1.2.1</button>
+        <button slot="activate">Install MCPWatch <span class="ver"></span></button>
         <span slot="unsupported">This browser cannot flash: use Chrome or Edge on a computer.</span>
         <span slot="not-allowed">Open this page over HTTPS (or localhost) to flash.</span>
       </esp-web-install-button>
@@ -62,5 +63,11 @@
   <p class="note">MCPWatch is not affiliated with Anthropic or Waveshare. MIT licence.
     Source: <a href="https://github.com/suleymangunel/MCPWatch">github.com/suleymangunel/MCPWatch</a>.</p>
 </main>
+<script>
+  // the version comes from manifest.json, which the release workflow writes from PROJECT_VER
+  fetch("manifest.json").then(r => r.json()).then(m => {
+    document.querySelectorAll(".ver").forEach(e => { e.textContent = m.version; });
+  }).catch(() => {});
+</script>
 </body>
 </html>
