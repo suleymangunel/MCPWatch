@@ -217,6 +217,13 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Battery measurement, stage 1 (2026-12-05, ROADMAP 9; plan in the collab's 10):** `main/battery_log.c` keeps
+  the last 96 battery readings in NVS (one ~770-byte blob: time, mV, percent from the voltage, USB / charging /
+  timed-wake flags), once ~2 s into every wake-up and every 15 min while awake, so a watch on timed checks records
+  itself while it sleeps; MCP resource `watch://battery-log`. `mac/battery_log.py`: `watch` (the battery tool every
+  5 min into a CSV while awake), `dump` (the watch's log into a CSV), `rate` (% per hour on battery between 100
+  and 20 %, and the full run time).
+
 - **The rest of the collab's 25 (2026-12-05):** C4 a Claude Desktop (Bluetooth) permission prompt left Wi-Fi at
   full power (no power save) until the next queue check or deep sleep: `buddy.c` switches it back after the answer
   unless the web server or a queue round needs it. C5 the folder push's file could be closed by the NimBLE task

@@ -9,6 +9,7 @@
 
 #include "alert.h"
 #include "battery_warn.h"
+#include "battery_log.h"
 #include "level_math.h"
 #include "wrist_wake.h"
 #include "ble.h"
@@ -597,6 +598,9 @@ static const struct {
     {"watch://calls", "calls", "Recent MCP calls", "application/json", "The last tool calls the watch answered."},
     {"watch://claude-code", "claude-code", "Claude Code (terminal)", "application/json",
      "What Claude Code in the terminal is doing, from its hooks."},
+    {"watch://battery-log", "battery-log", "Battery log", "application/json",
+     "The battery once per wake-up and every 15 min while awake, the last 96 readings (oldest first): for "
+     "measuring battery life, also across deep sleep with timed checks."},
 };
 #define RES_N ((int)(sizeof(RES) / sizeof(RES[0])))
 
@@ -714,6 +718,29 @@ static cJSON *resource_read(const char *uri)
         if (v.seen) cJSON_AddNumberToObject(o, "last_event_s", v.age_s);
         cJSON *e = cJSON_AddArrayToObject(o, "recent");
         for (int i = 0; i < v.n_entries; i++) cJSON_AddItemToArray(e, cJSON_CreateString(v.entries[i]));
+        return text_contents(uri, "application/json", o);
+    }
+    if (!strcmp(uri, "watch://battery-log")) {
+        static EXT_RAM_BSS_ATTR battery_log_rec_t r[BATTERY_LOG_N];  // web server task only
+        int n = battery_log_read(r, BATTERY_LOG_N);
+        cJSON *o = cJSON_CreateObject();
+        cJSON *a = cJSON_AddArrayToObject(o, "records");
+        for (int i = 0; i < n; i++) {
+            cJSON *e = cJSON_CreateObject();
+            char ts[24];
+            time_t t = (time_t)r[i].t;
+            struct tm tm;
+            localtime_r(&t, &tm);
+            strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &tm);
+            cJSON_AddStringToObject(e, "time", ts);
+            cJSON_AddNumberToObject(e, "t", r[i].t);
+            cJSON_AddNumberToObject(e, "percent", r[i].pct);
+            cJSON_AddNumberToObject(e, "mV", r[i].mv);
+            cJSON_AddBoolToObject(e, "usb", r[i].flags & BATTERY_LOG_USB);
+            cJSON_AddBoolToObject(e, "charging", r[i].flags & BATTERY_LOG_CHARGING);
+            cJSON_AddBoolToObject(e, "timed_wake", r[i].flags & BATTERY_LOG_TIMED);
+            cJSON_AddItemToArray(a, e);
+        }
         return text_contents(uri, "application/json", o);
     }
     if (!strcmp(uri, "watch://screen")) {
@@ -853,7 +880,7 @@ static cJSON *dispatch(const cJSON *req)
                                 "the accelerometer (numbers in the screen's axes). battery reads the battery (percent "
                                 "as on the face, voltage, USB, charging). A tool the user switched off on the watch "
                                 "is not listed. Resources: watch://status, watch://screen (only while screenshot is "
-                                "on), watch://calls, watch://claude-code.");
+                                "on), watch://calls, watch://claude-code, watch://battery-log.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();
     } else if (!strcmp(m, "tools/list")) {

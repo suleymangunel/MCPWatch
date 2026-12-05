@@ -572,6 +572,7 @@ mcpwatch/
 │   ├── queue_client.c        Mac queue client, timed checks, UDP discovery, Mac notices
 │   ├── power.cpp             PMIC (AXP2101): battery number, charge modes
 │   ├── battery_warn.c        low-battery warning (watch card + Mac notice)
+│   ├── battery_log.c         battery log in NVS for the battery-life measurement (watch://battery-log)
 │   ├── psram_task.c          short-lived tasks with their stack in PSRAM
 │   ├── radio_guard.c         one lock: radio start/stop vs making the MCP token
 │   ├── mcpw_sign.c           the watch <-> queue signatures (HMAC-SHA256), also built for the host test
@@ -604,6 +605,7 @@ mcpwatch/
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
 │   ├── watch_listen.swift    live listening player
+│   ├── battery_log.py        battery-life measurement (CSV from the battery tool or the watch's own log)
 │   └── install.sh, uninstall.sh   the set-up in one command (mcpwatch_setup.py), and taking it out
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
@@ -913,6 +915,7 @@ instructions; Claude Code lists them as slash commands such as `/mcp__watch__awa
 | `watch://screen` | JPEG | the display now, taken silently (only while the **Screenshot** tool is switched on) |
 | `watch://calls` | JSON | the last tool calls |
 | `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
+| `watch://battery-log` | JSON | the battery once per wake-up and every 15 min while awake, the last 96 readings (kept in NVS, also across deep sleep): for measuring battery life ([`battery_log.py`](#macbattery_logpy--battery-life-measurement)) |
 
 | Prompt | What it tells Claude |
 |---|---|
@@ -1078,6 +1081,15 @@ See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission
 and `curl` only; `watch_permission.sh` hands over to `watch_queue.py permission` (Python standard library: the watch
 directly, else the queue, withdrawn when answered in the terminal). The watch address from `$MCPWATCH_HOST` or
 `~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`.
+
+### `mac/battery_log.py` — battery-life measurement
+```bash
+battery_log.py watch [--every 300]   # while the watch stays awake (MCP on): the battery every 5 min into a CSV
+battery_log.py dump                  # the watch's own log (watch://battery-log), also across deep sleep
+battery_log.py rate FILE.csv         # % per hour on battery (100-20 %) and the estimated full run time
+```
+Python standard library; the token and address as the other helpers. Keep the Mac awake while it runs
+(`caffeinate -i`, built in).
 
 ### `mac/watch_listen.swift` — live listening player
 ```bash
