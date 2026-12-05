@@ -71,7 +71,7 @@ silent, remote live microphone that plays on the Mac.
     <td align="center"><img src="docs/screenshots/settings.jpg" width="205" alt="Settings: Bluetooth sleep without Claude Desktop"><br><sub>Settings: Bluetooth sleep without Claude Desktop</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/charge.jpg" width="205" alt="Charge: Limit keeps the battery at about 80 %"><br><sub>Charge: Limit keeps the battery at about 80 %</sub></td>
+    <td align="center"><img src="docs/screenshots/charge.jpg" width="205" alt="Charge: Limit keeps the battery at about 80 %"><br><sub>Charge: Limit keeps the battery at about 80 % (the PMIC's own gauge says 100 % there; the watch shows the real level)</sub></td>
     <td align="center"><img src="docs/screenshots/claude_desktop.jpg" width="205" alt="Buddy: Claude Desktop over Bluetooth"><br><sub>Buddy: Claude Desktop over Bluetooth</sub></td>
     <td align="center"><img src="docs/screenshots/claude_code.jpg" width="205" alt="Buddy: Claude Code in the terminal, through its hooks"><br><sub>Buddy: Claude Code in the terminal, through its hooks</sub></td>
   </tr>
@@ -887,8 +887,6 @@ Claude's own tools, Bluetooth for Claude Desktop's permission prompts.
    starting with `Claude`; everything else in the project stays "MCPWatch").
 2. In Claude Desktop: **Help → Troubleshooting → Enable Developer Mode**, then **Developer → Open Hardware Buddy… →
    Connect** and pick the watch.
-
-   <img src="docs/screenshots/buddy_pair.png" width="460" alt="Claude Desktop: Choose your Buddy">
 3. The watch shows a **6-digit code**; type it on the computer within about 30 seconds (LE Secure Connections,
    passkey, bonded: later connections reuse the key without a code).
 4. The Hardware Buddy window then shows the watch's battery, uptime, free memory, the approve / deny counts and how
