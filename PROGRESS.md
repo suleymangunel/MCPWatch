@@ -217,6 +217,15 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **From the collab's 23, the pre-release review (2026-12-05):** B2 a path whose URL-encoded form did not fit the
+  256-byte buffer (~45 Turkish letters: 6 bytes each) was taken as missing, i.e. as the volume's root - list and
+  search showed the root, upload / download failed with a misleading message. Now `query_ex` tells "too long" from
+  "missing", `req_path` refuses it (400), and the buffers fit an encoded path (static, in PSRAM: web server task
+  only). The 400 says why: "path too long", "a path must not contain ..", "unknown volume", "no SD card in the
+  watch" (was a fixed "bad path" / "volume not available"). Tested on the watch with curl. B4 README "Timer" as on the watch (was "Countdown"). B9-B11 three stale comments (queue clock reply,
+  permission hook, pairing quiet times). B3, B6 README Security: `pair --claude-code` shows the token in `ps` for a
+  moment; an open pairing question holds the web server.
+
 - **From the collab's 21 (2026-12-05):** D1 host test of `storage_full_path` (`test/storage_path_test.c`, 22
   checks: volume roots, leading / trailing slashes, `..` refused, the exact length limit, the web API's volume
   names; it fails when the `..` check or the length check is broken on purpose); the pure path code moved from

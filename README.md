@@ -187,7 +187,7 @@ The seven building blocks of the system:
   Every line and every animation: [The watch face](#the-watch-face-station-log).
 
 **Apps**
-- **Time** — alarms, stopwatch, countdown, reminders ([details](#time)).
+- **Time** — alarms, stopwatch, timer (countdown), reminders ([details](#time)).
 - **Files** — SD card and flash browser with BMP and JPEG preview (baseline JPEG up to 3 MB, scaled while decoding:
   a 1460×1984 photo shows in ~0.8 s, decoded in the background while the screen stays usable; progressive JPEGs are
   not previewed), and a PIN-protected web file server ([details](#files-and-the-web-file-server)).
@@ -326,7 +326,7 @@ The face is not refreshed while the screen is dark.
 
 | Sound / vibration | When | Switched off by |
 |---|---|---|
-| Beep-beep with vibration, once a second, up to 60 s | an alarm, the countdown timer, a reminder | **Snooze** / **OK** on the ringing screen; volume: **Master volume** |
+| Beep-beep with vibration, once a second, up to 60 s | an alarm, the timer, a reminder | **Snooze** / **OK** on the ringing screen; volume: **Master volume** |
 | Chime + double vibration | a question or a notification arrives, the low-battery warning | the chime: **MCP sounds**; a `notify` with `quiet` has neither |
 | Morse **CQ** (`-.-. --.-`) | each time the watch looks at the queue while you use it (on wake-up, **Check messages now**) | **MCP sounds** |
 | Morse **CQ** on a timed silent check | when the watch wakes by itself for **Sleep between checks** | off by default: **Morse on timed checks** |
@@ -342,11 +342,11 @@ watch, default 80 %) and **System sounds** (a share of it for the chime, Morse a
 | Part | Notes |
 |---|---|
 | Alarms | up to 6; a time and the weekdays (none = once). A one-time alarm switches itself off after it rang. **Snooze 5 min** on the ringing screen. |
-| Countdown | start, pause, resume, cancel; rings when done. |
+| Timer | a countdown: start, pause, resume, cancel; rings when done. |
 | Stopwatch | start / stop / reset; it keeps running through deep sleep (kept in RTC memory). |
 | Reminders | up to 10, a date and time with a short text (40 characters). |
 
-Alarms, the countdown and reminders are kept in flash and **wake the watch from deep sleep** (the timer wake in
+Alarms, the timer and reminders are kept in flash and **wake the watch from deep sleep** (the timer wake in
 [Power and wake behaviour](#power-and-wake-behaviour)); that wake shows the alarm and does not check the queue. An
 event missed by up to 10 minutes (for example while the watch was restarting) still rings when the watch is up; one
 missed by more is skipped (`test/time_test.c` covers both).
@@ -1116,6 +1116,9 @@ watch that lives on a charger, **Settings → Charge → Limit** keeps the batte
   Mac's name, its address and a code to compare with the Mac; **Deny** is the first, highlighted button; refused for
   browsers, one at a time; after Deny or no answer the watch stays quiet for 60 s, then 10 min, then 1 h, so a device
   on the network cannot keep asking. The name is whatever the asking device says: compare the code and the address.
+  While the question is open the watch's web server waits for it (one request at a time), so MCP calls wait too.
+  `pair --claude-code` hands the token to the `claude mcp add` command line: for that moment (under a second) it
+  shows in `ps` to other users of the Mac.
 - Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`. The token is 26
   characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.

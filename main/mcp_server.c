@@ -989,10 +989,10 @@ esp_err_t mcp_handle(httpd_req_t *req)
 }
 
 /* ---------- Claude Code PermissionRequest hook ----------
- * Hook command on the Mac (curl only):
- *   curl -sf -m 170 -H "Authorization: Bearer <token>" --data-binary @- http://<ip>/hook/permission
- * Claude Code sends the request JSON on stdin; the answer below is the hook's
- * stdout. An empty object = no decision: the normal terminal prompt is used. */
+ * Hook on the Mac: mac/watch_permission.sh -> watch_queue.py permission, which posts Claude Code's request
+ * JSON here (Bearer token) and prints the answer below as the hook's output; the hook's timeout is 86400 s.
+ * An empty object = no decision: the terminal prompt decides; X-MCPWatch-Reason "timeout" (no answer on
+ * the watch within HOOK_ASK_S) makes the Mac pass the question on to the queue. */
 
 #define HOOK_ASK_S 150
 
@@ -1083,7 +1083,8 @@ static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *
  * POST /pair {"name": "<Mac name>", "code": "<6 digits>"}, no token (that is what it hands out).
  * The watch asks "Pair this Mac?" with the name, the Mac's address and the code the Mac shows in its
  * terminal; Allow -> 200 {"token": "...", "ip": "..."}, Deny / no answer (60 s) -> 403 and no new
- * pairing question for 60 s (claude-collab 13). Browsers (Origin header) are refused. The token goes
+ * pairing question for 60 s, then 10 min, then 1 h when it happens again in a row (see PAIR_QUIET_US).
+ * Browsers (Origin header) are refused. The token goes
  * over plain HTTP like every MCP request does (README, Security). */
 #define PAIR_ASK_S      60
 // quiet after a Deny or no answer, longer each time in a row: 60 s, 10 min, 1 h (an Allow or a restart resets it),

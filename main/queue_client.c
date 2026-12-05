@@ -137,7 +137,8 @@ static bool resolve(char *ip, size_t len, bool fresh)
  * that answers the discovery broadcast (or listens) does not learn it.
  *   Authorization: MCPW-HMAC <unix time> <hex HMAC-SHA256(token, "<time>\n<METHOD>\n<path>\n<body>")>
  * The Mac accepts a time within 2 minutes and each signature once. If the watch's clock is off,
- * the Mac answers 401 with X-MCPWatch-Time and the watch retries once with that offset. */
+ * the Mac answers 401 {"error":"clock","time":N}, signed for this request (see http_once), and the
+ * watch retries once with that offset; an unsigned clock reply is ignored. */
 static int64_t s_time_offset;  // queue time - our time, seconds (0 until the Mac corrects us)
 
 static void sign(char *out, size_t len, const char *method, const char *path, const char *post)

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -234,14 +235,28 @@ static void url_decode(char *s)
     *o = 0;
 }
 
-// Reads ?key=... (URL-decoded). Returns false if missing.
+// The query string and one path value as they arrive (URL-encoded: a Turkish letter is 6 bytes, so a path
+// of STORAGE_PATH_MAX bytes can be 3x longer here). Static, in PSRAM: only the web server task uses them.
+#define QUERY_MAX (STORAGE_PATH_MAX * 6 + 64)  // rename carries two paths
+static EXT_RAM_BSS_ATTR char s_query[QUERY_MAX];
+
+// Reads ?key=... (URL-decoded): 1 found, 0 missing, -1 too long for out (or the whole query too long).
+// Too long must not count as missing: a cut-off path used to fall back to the volume's root.
+static int query_ex(httpd_req_t *req, const char *key, char *out, size_t len)
+{
+    esp_err_t e = httpd_req_get_url_query_str(req, s_query, sizeof(s_query));
+    if (e == ESP_ERR_HTTPD_RESULT_TRUNC) return -1;
+    if (e != ESP_OK) return 0;
+    e = httpd_query_key_value(s_query, key, out, len);
+    if (e == ESP_ERR_HTTPD_RESULT_TRUNC) return -1;
+    if (e != ESP_OK) return 0;
+    url_decode(out);
+    return 1;
+}
+
 static bool query(httpd_req_t *req, const char *key, char *out, size_t len)
 {
-    char q[512];
-    if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK) return false;
-    if (httpd_query_key_value(q, key, out, len) != ESP_OK) return false;
-    url_decode(out);
-    return true;
+    return query_ex(req, key, out, len) == 1;
 }
 
 static esp_err_t send_err(httpd_req_t *req, const char *status, const char *msg)
@@ -253,16 +268,37 @@ static esp_err_t send_err(httpd_req_t *req, const char *status, const char *msg)
     return httpd_resp_sendstr(req, b);
 }
 
-// vol + path query -> absolute path on the VFS; mounts the volume
+// vol + path query -> absolute path on the VFS; mounts the volume. A missing path means the root;
+// a path too long (encoded or decoded) is refused, never cut or taken as the root.
+// why the last req_path failed (web server task only); goes into JSON by send_err as it is: no quotes
+static const char *s_path_err = "bad path";
+
 static bool req_path(httpd_req_t *req, const char *key, char *full, storage_vol_t *vol_out)
 {
-    char v[8], rel[STORAGE_PATH_MAX];
+    static EXT_RAM_BSS_ATTR char rel[STORAGE_PATH_MAX * 3];  // URL-encoded until url_decode; web server task only
+    char v[8];
     storage_vol_t vol;
-    if (!query(req, "vol", v, sizeof(v)) || !storage_vol_from_str(v, &vol)) return false;
-    if (!query(req, key, rel, sizeof(rel))) strcpy(rel, "/");
-    if (!storage_mount(vol)) return false;
+    if (!query(req, "vol", v, sizeof(v)) || !storage_vol_from_str(v, &vol)) {
+        s_path_err = "unknown volume (vol=sd or vol=flash)";
+        return false;
+    }
+    int q = query_ex(req, key, rel, sizeof(rel));
+    if (q < 0) {
+        ESP_LOGW(TAG, "%s: path too long", key);
+        s_path_err = "path too long";
+        return false;
+    }
+    if (q == 0) strcpy(rel, "/");
+    if (!storage_mount(vol)) {
+        s_path_err = vol == VOL_SD ? "no SD card in the watch" : "the watch memory is not available";
+        return false;
+    }
     if (vol_out) *vol_out = vol;
-    return storage_full_path(vol, rel, full);
+    if (!storage_full_path(vol, rel, full)) {
+        s_path_err = strstr(rel, "..") ? "a path must not contain .." : "path too long";
+        return false;
+    }
+    return true;
 }
 
 static void json_str(char *out, size_t len, const char *s)
@@ -329,7 +365,7 @@ static esp_err_t h_list(httpd_req_t *req)
 {
     if (!authorized(req)) return ESP_OK;
     char dir[STORAGE_PATH_MAX];
-    if (!req_path(req, "path", dir, NULL)) return send_err(req, "400 Bad Request", "volume not available");
+    if (!req_path(req, "path", dir, NULL)) return send_err(req, "400 Bad Request", s_path_err);
     storage_entry_t *ents = heap_caps_malloc(sizeof(storage_entry_t) * MAX_LIST, MALLOC_CAP_SPIRAM);
     if (!ents) return send_err(req, "500 Internal Server Error", "no memory");
     int n = storage_list(dir, ents, MAX_LIST);
@@ -356,7 +392,7 @@ static esp_err_t h_download(httpd_req_t *req)
 {
     if (!authorized(req)) return ESP_OK;
     char p[STORAGE_PATH_MAX];
-    if (!req_path(req, "path", p, NULL)) return send_err(req, "400 Bad Request", "bad path");
+    if (!req_path(req, "path", p, NULL)) return send_err(req, "400 Bad Request", s_path_err);
     FILE *f = fopen(p, "rb");
     if (!f) return send_err(req, "404 Not Found", "file not found");
     const char *name = strrchr(p, '/') ? strrchr(p, '/') + 1 : p;
@@ -388,7 +424,7 @@ static esp_err_t h_upload(httpd_req_t *req)
     if (!authorized(req)) return ESP_OK;
     char p[STORAGE_PATH_MAX], tmp[STORAGE_PATH_MAX + 8];
     storage_vol_t vol;
-    if (!req_path(req, "path", p, &vol)) return send_err(req, "400 Bad Request", "bad path / volume");
+    if (!req_path(req, "path", p, &vol)) return send_err(req, "400 Bad Request", s_path_err);
     const char *name = strrchr(p, '/') + 1;
     if (!*name) return send_err(req, "400 Bad Request", "no file name");
 
@@ -459,7 +495,7 @@ static esp_err_t h_mkdir(httpd_req_t *req)
 {
     if (!authorized(req)) return ESP_OK;
     char p[STORAGE_PATH_MAX];
-    if (!req_path(req, "path", p, NULL)) return send_err(req, "400 Bad Request", "bad path");
+    if (!req_path(req, "path", p, NULL)) return send_err(req, "400 Bad Request", s_path_err);
     if (!storage_mkdir(p)) return send_err(req, "500 Internal Server Error", "cannot create folder");
     activity("Folder %s created", strrchr(p, '/') + 1);
     return httpd_resp_sendstr(req, "{\"ok\":true}");
@@ -470,7 +506,7 @@ static esp_err_t h_delete(httpd_req_t *req)
     if (!authorized(req)) return ESP_OK;
     char p[STORAGE_PATH_MAX];
     storage_vol_t vol;
-    if (!req_path(req, "path", p, &vol)) return send_err(req, "400 Bad Request", "bad path");
+    if (!req_path(req, "path", p, &vol)) return send_err(req, "400 Bad Request", s_path_err);
     if (!strcmp(p, storage_root(vol))) return send_err(req, "400 Bad Request", "use Format to clear a whole card");
     if (!storage_remove(p)) return send_err(req, "500 Internal Server Error", "delete failed");
     activity("Deleted %s", strrchr(p, '/') + 1);
@@ -482,7 +518,7 @@ static esp_err_t h_rename(httpd_req_t *req)
     if (!authorized(req)) return ESP_OK;
     char from[STORAGE_PATH_MAX], to[STORAGE_PATH_MAX];
     if (!req_path(req, "from", from, NULL) || !req_path(req, "to", to, NULL)) {
-        return send_err(req, "400 Bad Request", "bad path");
+        return send_err(req, "400 Bad Request", s_path_err);
     }
     if (!storage_rename(from, to)) return send_err(req, "500 Internal Server Error", "rename failed (name exists?)");
     return httpd_resp_sendstr(req, "{\"ok\":true}");
@@ -509,9 +545,8 @@ static esp_err_t h_search(httpd_req_t *req)
     if (!authorized(req)) return ESP_OK;
     char dir[STORAGE_PATH_MAX], q[STORAGE_NAME_MAX];
     storage_vol_t vol;
-    if (!req_path(req, "path", dir, &vol) || !query(req, "q", q, sizeof(q))) {
-        return send_err(req, "400 Bad Request", "bad query");
-    }
+    if (!req_path(req, "path", dir, &vol)) return send_err(req, "400 Bad Request", s_path_err);
+    if (!query(req, "q", q, sizeof(q))) return send_err(req, "400 Bad Request", "search text missing or too long");
     activity("Searching \"%s\"", q);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr_chunk(req, "{\"results\":[");
