@@ -437,7 +437,7 @@ static cJSON *tool_screenshot(const cJSON *args)
     (void)args;
     uint8_t *jpg;
     size_t len;
-    if (!screenshot_jpeg(&jpg, &len)) return error_result("Could not take the screenshot (out of memory).");
+    if (!screenshot_jpeg(&jpg, &len)) return error_result("Could not take the screenshot (the screen was busy or out of memory): try again.");
     char *b64 = base64(jpg, len);
     free(jpg);
     if (!b64) return error_result("Could not take the screenshot (out of memory).");
@@ -942,6 +942,16 @@ esp_err_t mcp_handle(httpd_req_t *req)
         return r;
     }
 
+    // what this request is, for the slow-request log below
+    char what[64] = "batch";
+    if (!cJSON_IsArray(in)) {
+        const cJSON *m = cJSON_GetObjectItem(in, "method"), *p = cJSON_GetObjectItem(in, "params");
+        const cJSON *n = cJSON_IsObject(p) ? cJSON_GetObjectItem(p, "name") : NULL;
+        const cJSON *u = cJSON_IsObject(p) ? cJSON_GetObjectItem(p, "uri") : NULL;
+        snprintf(what, sizeof(what), "%s %s", cJSON_IsString(m) ? m->valuestring : "?",
+                 cJSON_IsString(n) ? n->valuestring : cJSON_IsString(u) ? u->valuestring : "");
+    }
+    int64_t t0 = esp_timer_get_time();
     cJSON *out;
     if (cJSON_IsArray(in)) {  // batch
         out = cJSON_CreateArray();
@@ -953,6 +963,8 @@ esp_err_t mcp_handle(httpd_req_t *req)
     } else {
         out = dispatch(in);
     }
+    int64_t ms = (esp_timer_get_time() - t0) / 1000;
+    if (ms > 3000) ESP_LOGW(TAG, "slow request: %s took %lld ms", what, (long long)ms);  // ask_* wait for you: expected
     cJSON_Delete(in);
     if (!out || (cJSON_IsArray(out) && !cJSON_GetArraySize(out))) {
         if (out) cJSON_Delete(out);
@@ -1062,8 +1074,11 @@ static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *
  * pairing question for 60 s (claude-collab 13). Browsers (Origin header) are refused. The token goes
  * over plain HTTP like every MCP request does (README, Security). */
 #define PAIR_ASK_S      60
-#define PAIR_COOLDOWN_US (60 * 1000000LL)
+// quiet after a Deny or no answer, longer each time in a row: 60 s, 10 min, 1 h (an Allow or a restart resets it),
+// so a device on the network cannot keep putting "Pair this Mac?" on the screen
+static const int64_t PAIR_QUIET_US[] = {60 * 1000000LL, 10 * 60 * 1000000LL, 60 * 60 * 1000000LL};
 static int64_t s_pair_quiet_until;
+static int s_pair_refused;  // Deny / no answer in a row
 
 static esp_err_t pair_reply(httpd_req_t *req, const char *status, const char *json)
 {
@@ -1079,7 +1094,8 @@ esp_err_t mcp_pair_handle(httpd_req_t *req)
         return pair_reply(req, "403 Forbidden", "{\"error\":\"browser requests are not accepted\"}");
     if (!s_enabled) return pair_reply(req, "503 Service Unavailable", "{\"error\":\"MCP is switched off on the watch\"}");
     if (esp_timer_get_time() < s_pair_quiet_until)
-        return pair_reply(req, "429 Too Many Requests", "{\"error\":\"pairing was refused a moment ago - wait a minute\"}");
+        return pair_reply(req, "429 Too Many Requests",
+                          "{\"error\":\"pairing was refused on the watch - try again later, or press Allow when asked\"}");
     if (req->content_len <= 0 || req->content_len > 512)
         return pair_reply(req, "400 Bad Request", "{\"error\":\"bad request\"}");
     char body[513];
@@ -1114,14 +1130,17 @@ esp_err_t mcp_pair_handle(httpd_req_t *req)
         inet_ntop(AF_INET, &v4, ip, sizeof(ip));
     }
     char msg[256];
-    snprintf(msg, sizeof(msg), "Pair this Mac?\n%s\n%s\n\nCode %s - allow only if the Mac's terminal shows the same "
-             "code. It gets the MCP token.", nm, ip, cd);
-    static const char *const btns[] = {"Allow", "Deny"};
+    snprintf(msg, sizeof(msg), "Pair this Mac?\n%s\n%s\n\nCode %s - allow only if your Mac shows the same code "
+             "(terminal or notification). It gets the MCP token. Not expecting this? Deny.", nm, ip, cd);
+    // Deny first: the first button is the highlighted one, and an unexpected question should not be one tap from Allow
+    static const char *const btns[] = {"Deny", "Allow"};
     int idx = -1;
     ui_ask_result_t r = ui_ask_choice(msg, btns, 2, PAIR_ASK_S, &idx);
     if (r == UI_ASK_BUSY) return pair_reply(req, "409 Conflict", "{\"error\":\"another question is on the watch\"}");
-    if (r != UI_ASK_OK || idx != 0) {
-        s_pair_quiet_until = esp_timer_get_time() + PAIR_COOLDOWN_US;
+    if (r != UI_ASK_OK || idx != 1) {
+        int n = sizeof(PAIR_QUIET_US) / sizeof(PAIR_QUIET_US[0]);
+        s_pair_quiet_until = esp_timer_get_time() + PAIR_QUIET_US[s_pair_refused < n ? s_pair_refused : n - 1];
+        if (s_pair_refused < n) s_pair_refused++;
         ESP_LOGW(TAG, "pairing with %s (%s) %s", nm, ip, r == UI_ASK_OK ? "denied" : "not answered");
         return pair_reply(req, "403 Forbidden", r == UI_ASK_OK ? "{\"error\":\"denied on the watch\"}"
                                                                : "{\"error\":\"not answered on the watch\"}");
@@ -1133,6 +1152,7 @@ esp_err_t mcp_pair_handle(httpd_req_t *req)
     cJSON_AddStringToObject(o, "ip", st.ip);
     char *out = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
+    s_pair_refused = 0;
     ESP_LOGI(TAG, "paired with %s (%s)", nm, ip);
     log_call("pair", true);
     esp_err_t e = pair_reply(req, "200 OK", out ? out : "{}");

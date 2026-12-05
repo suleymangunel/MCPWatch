@@ -761,8 +761,9 @@ a scan of the local network asking each address without the token), prints a 6-d
 printed. With `--claude-code` the command also (re)adds the watch to Claude Code. You do not even have to run it:
 when `~/.mcpwatch_token` is missing, or the watch refuses it after **MCP → New token**, the hooks and the Desktop
 bridge start the same pairing in the background, show the code as a macOS notification, and offer to update Claude
-Code; the only step is **Allow** on the watch. Deny or no answer: no new pairing question for 60 s on the watch, no
-automatic attempt for 10 minutes on the Mac. By hand instead:
+Code; the only step is **Allow** on the watch (the second button: **Deny** comes first and is highlighted, so an
+unexpected question is not one tap from Allow). Deny or no answer: no new pairing question for 60 s on the watch, then
+10 min, then 1 h when it happens again in a row; no automatic attempt for 10 minutes on the Mac. By hand instead:
 
 ```bash
 echo 192.168.1.50 > ~/.mcpwatch_ip        # your watch's IP (MCP → Connection)
@@ -1111,8 +1112,9 @@ watch that lives on a charger, **Settings → Charge → Limit** keeps the batte
 
 - The watch is meant for a **home network that is not exposed to the internet**.
 - **Pairing** (`POST /pair`, no token) hands the token to a Mac only after **Allow** on the watch, which shows the
-  Mac's name, its address and a code to compare with the Mac; refused for browsers, one at a time, 60 s of quiet after
-  Deny or no answer.
+  Mac's name, its address and a code to compare with the Mac; **Deny** is the first, highlighted button; refused for
+  browsers, one at a time; after Deny or no answer the watch stays quiet for 60 s, then 10 min, then 1 h, so a device
+  on the network cannot keep asking. The name is whatever the asking device says: compare the code and the address.
 - Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`. The token is 26
   characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
@@ -1120,7 +1122,9 @@ watch that lives on a charger, **Settings → Charge → Limit** keeps the batte
   starts). Five wrong PINs from one address lock that address for 30 s - on the login page, the `Basic watch:PIN`
   header of the file API, `/api/auth` and the microphone WebSocket alike; other addresses are not locked out. An
   address that is locked or failed recently keeps its place in the table, so many addresses taking turns gain
-  nothing, and 20 wrong PINs from all addresses within a minute lock everybody for 30 s.
+  nothing, and 20 wrong PINs from all addresses within a minute lock everybody for 30 s. The other side of this: a
+  device on the network can keep the web pages (files, Walkie) locked for a while with wrong PINs; the apps on the
+  watch itself are not affected.
 - The watch never sends its token to the queue: it signs each request (HMAC-SHA256 over a time stamp, the path and
   the body; each signature accepted once). The queue signs its answer in turn, bound to that request, and the watch
   ignores an answer without it ("Queue: answer not signed") - the "your clock is off" reply too. A device that answers the queue's discovery broadcast
@@ -1229,7 +1233,8 @@ components/wrist_wake/test/host/run_tests.sh
   push notes); live listening at the same time can stop the push ("chunk ack timeout").
 - Progressive JPEGs are not previewed in Files.
 - Once (2026-12-05) an MCP `screenshot` waited ~20 s while a question from the queue was being answered; it did not
-  happen again in ~180 more tries, and the cause is not known yet.
+  happen again in ~180 more tries, and the cause is not known yet. A screenshot now waits at most 2 s for the display
+  and then returns an error (try again), and MCP requests over 3 s are logged on the serial port.
 - The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.

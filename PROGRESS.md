@@ -217,6 +217,14 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **From claude-collab 16 (2026-12-05):** (1) `screenshot_capture` waited for the display lock for ever; now at most
+  2 s, then an error ("the screen was busy... try again") instead of holding the web server; MCP requests over 3 s are
+  logged with their method and tool / resource (to tell the next 20 s wait apart: late arrival or waiting inside).
+  (2) Pairing question: **Deny** first and highlighted, Allow second; "Not expecting this? Deny"; after Deny / no
+  answer in a row the watch stays quiet 60 s, then 10 min, then 1 h (Allow or a restart resets). (3) README Security:
+  wrong PINs from the network can keep the web pages locked for a while. Tested on the watch: screenshots normal;
+  Deny left / Allow right; Allow paired (token unchanged); Deny refused, the next request at once got 429.
+
 - **Timer after a restart, and REPLY SENT (2026-12-05):** (1) after a restart (flash, USB reset) the "Set timer"
   check never ran while the watch stayed awake: `s_last_check` (RTC memory) was 0 and `timed_due()` returned false
   until some other check happened - on USB, where the watch does not deep-sleep, for ever. Now it counts from the
