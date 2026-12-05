@@ -54,6 +54,18 @@ SIG_WINDOW_S = 120     # a signed request from the watch must be this fresh
 seen_sigs = {}          # signature -> time seen: each signature is accepted once (no replay)
 sig_lock = threading.Lock()
 
+def request_sig(tok, ts, method, path, body=b""):
+    """The watch's request signature (main/mcpw_sign.c: mcpw_request_auth); test/sign_test.py checks
+    that both sides give the same hex for the same input."""
+    msg = ("%d\n%s\n%s\n" % (ts, method, path)).encode() + body
+    return hmac.new(tok.encode(), msg, hashlib.sha256).hexdigest()
+
+
+def answer_sig(tok, req_sig, code, body=b""):
+    """The queue's answer signature, bound to the request's (main/mcpw_sign.c: mcpw_answer_ok)."""
+    return hmac.new(tok.encode(), ("%s\n%d\n" % (req_sig, code)).encode() + body, hashlib.sha256).hexdigest()
+
+
 lock = threading.Condition()
 queue = []              # dicts: id, type, message, buttons, placeholder, created, expires, answer
 
@@ -105,8 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         if req_sig:
             # the watch checks this: an answer bound to its own signed request (no replay, no clock),
             # so a device answering the discovery broadcast cannot put questions on the watch
-            msg = ("%s\n%d\n" % (req_sig, code)).encode() + body
-            self.send_header("X-MCPWatch-Sig", hmac.new(token().encode(), msg, hashlib.sha256).hexdigest())
+            self.send_header("X-MCPWatch-Sig", answer_sig(token(), req_sig, code, body))
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -148,8 +159,7 @@ class Handler(BaseHTTPRequestHandler):
                 # current time in a fixed body, so it is no help in forging anything else.
                 self.clock_sig = sig
             return False
-        msg = ("%d\n%s\n%s\n" % (ts, self.command, self.path)).encode() + body
-        want = hmac.new(t.encode(), msg, hashlib.sha256).hexdigest()
+        want = request_sig(t, ts, self.command, self.path, body)
         if not hmac.compare_digest(sig, want):
             return False
         with sig_lock:

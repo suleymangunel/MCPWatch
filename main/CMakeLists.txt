@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS main.c psram_task.c radio_guard.c display.c settings.c clock.c ui.c ui_files.c power.cpp wifi_mgr.c ble.c
+    SRCS main.c psram_task.c radio_guard.c mcpw_sign.c display.c settings.c clock.c ui.c ui_files.c power.cpp wifi_mgr.c ble.c
          storage.c file_server.c walkie.c ui_walkie.c ui_level.c level_math.c
          timekeeper.c alert.c audio_hw.c ui_time.c lv_mem_psram.c
          mic.c mcp_server.c ui_mcp.c ui_ask.c mcp_logo.c claude_logo.c glass_bg565.c face_bg565.c face_bg_lit565.c glass_theme.c queue_client.c directives_face.c ui_charge.c plug_icon.c health_icon.c level_icon.c walkie_icon.c time_icon.c settings_icon.c files_icon.c tower_anim.c screenshot.c ui_sounds.c buddy.c cli_status.c battery_warn.c

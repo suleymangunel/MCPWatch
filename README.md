@@ -564,6 +564,7 @@ mcpwatch/
 │   ├── battery_warn.c        low-battery warning (watch card + Mac notice)
 │   ├── psram_task.c          short-lived tasks with their stack in PSRAM
 │   ├── radio_guard.c         one lock: radio start/stop vs making the MCP token
+│   ├── mcpw_sign.c           the watch <-> queue signatures (HMAC-SHA256), also built for the host test
 │   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds, charge)
 │   ├── glass_theme.c         the glass look: colours, font, icon circles, LVGL theme
 │   ├── directives_face.c     the "STATION LOG" watch face
@@ -593,7 +594,7 @@ mcpwatch/
 │   └── watch_listen.swift    live listening player
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages)
 ├── .github/workflows/        CI: firmware build, host tests, Mac helper syntax check
-├── test/                     host tests (timekeeper, level math)
+├── test/                     host tests (timekeeper, level math, watch <-> queue signatures)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
@@ -1117,6 +1118,10 @@ components/wrist_wake/test/host/run_tests.sh
 
 # spirit level maths
 (cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt)
+
+# the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
+# sign the same vectors the same way, and refuse a changed body, status, signature or key
+(cd test && cc -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st)
 ```
 
 ---

@@ -58,6 +58,9 @@ jobs:
       - name: spirit level maths
         working-directory: test
         run: cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt
+      - name: watch <-> queue signatures (the watch's C code and watch_queue.py agree)
+        working-directory: test
+        run: cc -Wall -Wextra -Werror -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st
       - name: Mac helpers (Python and shell syntax)
         run: |
           python3 -m py_compile mac/*.py

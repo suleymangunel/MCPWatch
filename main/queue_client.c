@@ -12,8 +12,7 @@
 #include <strings.h>
 
 #include "cJSON.h"
-#include "mbedtls/md.h"
-#include "psa/crypto.h"
+#include "mcpw_sign.h"
 #include <stdlib.h>
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
@@ -139,47 +138,9 @@ static bool resolve(char *ip, size_t len, bool fresh)
  * the Mac answers 401 with X-MCPWatch-Time and the watch retries once with that offset. */
 static int64_t s_time_offset;  // queue time - our time, seconds (0 until the Mac corrects us)
 
-// HMAC-SHA256 (RFC 2104) over head + body, built on the plain SHA-256 of mbedTLS (mbedTLS 4
-// keeps its streaming HMAC functions private). The key (the token) is shorter than a block.
-static bool sha256_parts(const uint8_t *a, size_t al, const void *b, size_t bl, const void *c, size_t cl,
-                         uint8_t out[32])
-{
-    mbedtls_md_context_t ctx;
-    mbedtls_md_init(&ctx);
-    bool ok = mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) == 0 &&
-              mbedtls_md_starts(&ctx) == 0 && mbedtls_md_update(&ctx, a, al) == 0 &&
-              (!bl || mbedtls_md_update(&ctx, b, bl) == 0) && (!cl || mbedtls_md_update(&ctx, c, cl) == 0) &&
-              mbedtls_md_finish(&ctx, out) == 0;
-    mbedtls_md_free(&ctx);
-    return ok;
-}
-
-static bool hmac_sha256(const char *key, const char *head, size_t hl, const char *body, uint8_t out[32])
-{
-    size_t kl = strlen(key);
-    if (kl > 64) return false;
-    uint8_t ipad[64], opad[64], inner[32];
-    for (int i = 0; i < 64; i++) {
-        uint8_t k = i < (int)kl ? (uint8_t)key[i] : 0;
-        ipad[i] = k ^ 0x36;
-        opad[i] = k ^ 0x5c;
-    }
-    psa_crypto_init();  // mbedTLS 4: hashes run through PSA; does nothing after the first call
-    return sha256_parts(ipad, 64, head, hl, body, body ? strlen(body) : 0, inner) &&
-           sha256_parts(opad, 64, inner, 32, NULL, 0, out);
-}
-
 static void sign(char *out, size_t len, const char *method, const char *path, const char *post)
 {
-    long long ts = (long long)time(NULL) + s_time_offset;
-    char head[160];
-    int hl = snprintf(head, sizeof(head), "%lld\n%s\n%s\n", ts, method, path);
-    const char *tok = mcp_token();
-    uint8_t mac[32];
-    bool ok = hmac_sha256(tok, head, hl, post, mac);
-    if (!ok) memset(mac, 0, sizeof(mac));  // the Mac refuses it: like a wrong token
-    int o = snprintf(out, len, "MCPW-HMAC %lld ", ts);
-    for (int i = 0; i < 32 && o + 2 < (int)len; i++) o += snprintf(out + o, len - o, "%02x", mac[i]);
+    mcpw_request_auth(out, len, mcp_token(), (long long)time(NULL) + s_time_offset, method, path, post);
 }
 
 /* The queue's answer is signed too (2026-12-05): X-MCPWatch-Sig = hex HMAC-SHA256(token,
@@ -202,17 +163,7 @@ static esp_err_t on_http_event(esp_http_client_event_t *ev)
 
 static bool answer_signed(const char *auth, int code, const char *body, const char *sig)
 {
-    const char *req_sig = strrchr(auth, ' ');  // "MCPW-HMAC <ts> <hex>": our signature is the last part
-    if (!req_sig || strlen(sig) != 64) return false;
-    char head[96];
-    int hl = snprintf(head, sizeof(head), "%s\n%d\n", req_sig + 1, code);
-    uint8_t mac[32];
-    if (hl <= 0 || hl >= (int)sizeof(head) || !hmac_sha256(mcp_token(), head, hl, body, mac)) return false;
-    char hex[65];
-    for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", mac[i]);
-    uint8_t diff = 0;  // compare in constant time
-    for (int i = 0; i < 64; i++) diff |= (uint8_t)(hex[i] ^ tolower((unsigned char)sig[i]));
-    return diff == 0;
+    return mcpw_answer_ok(mcp_token(), auth, code, body, sig);
 }
 
 #define HTTP_UNSIGNED (-3)  // the answer did not carry the queue's signature: not our queue

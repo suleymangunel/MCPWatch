@@ -217,6 +217,13 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Signature test (2026-12-05, claude-collab 12 K4 / 13 6a):** the watch's signing code moved to `main/mcpw_sign.c`
+  (mbedTLS SHA-256 on the watch, a built-in FIPS 180-4 SHA-256 with `-DMCPW_HOST_TEST`); `watch_queue.py` has
+  `request_sig` / `answer_sig`. `test/sign_test.c` + `test/sign_test.py` run both on the same vectors (old and new
+  token lengths, Turkish UTF-8, an 8 KB body, the signed 401) and check that a changed body, status, signature or
+  key is refused: 123 checks; the built-in SHA-256 is checked against FIPS 180-2 values first. In CI. A copy with
+  one changed byte in the answer format fails 30 of them.
+
 - **claude-collab 13 (2026-12-05), found in the group 3 code by Claude (chat):**
   - **PIN lock-out could be bypassed with 9+ addresses:** the 8-slot table gave the oldest slot away even when it
     was locked, so addresses taking turns were never locked. Now a slot that is locked or failed in the last 30 s is
