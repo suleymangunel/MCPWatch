@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "radio_guard.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -422,7 +423,9 @@ void wifi_mgr_set_enabled(bool on)
         lock();
         s_state = WIFI_MGR_IDLE;
         unlock();
+        radio_guard_take();  // not while the MCP token is being made with the radio off
         esp_wifi_start();
+        radio_guard_give();
         s_started = true;
         esp_wifi_set_ps(s_perf ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
     } else if (s_started) {
@@ -432,7 +435,9 @@ void wifi_mgr_set_enabled(bool on)
         s_ip[0] = 0;
         unlock();
         esp_netif_sntp_deinit();
+        radio_guard_take();
         esp_wifi_stop();
+        radio_guard_give();
         s_started = false;
     }
 }

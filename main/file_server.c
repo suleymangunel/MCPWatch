@@ -58,6 +58,11 @@ static char s_cookie[32];          // "wpin=<random token>"
 #define MAX_FAILS   5
 #define LOCK_US     (30 * 1000000LL)
 #define N_CLIENTS   8
+#define RECENT_US   (30 * 1000000LL)  // a wrong PIN this recent keeps the slot
+#define GLOBAL_FAILS 20
+#define GLOBAL_WIN_US (60 * 1000000LL)
+static int64_t s_glob_win_us, s_glob_until_us;
+static int s_glob_fails;
 
 // The web server is shared (Files, Walkie, MCP). The file manager part - the page at "/"
 // and the /api/ file calls - answers only while the Files app has it switched on.
@@ -74,8 +79,11 @@ static esp_err_t files_off(httpd_req_t *req)
 
 // A wrong PIN counts the same everywhere: /api/login, and the "Basic watch:PIN" header on the
 // file API, /api/auth and the microphone WebSocket. Counted per client address (2026-12-05): five
-// wrong PINs lock that address for 30 s. Before it was one lock for everybody, so a device trying
-// PINs also locked out the owner. With 6 digits: ~35 days on average for one address.
+// wrong PINs lock that address for 30 s, so a device trying PINs does not lock out the owner; ~35 days
+// on average for ONE address. Against many addresses taking turns (claude-collab 13): a slot that is
+// locked or failed in the last 30 s is never given away - with a table full of those, a new address
+// counts as locked - and a global budget: 20 wrong PINs from all addresses within 60 s lock everybody
+// for 30 s (the owner only while such an attack goes on).
 static struct {
     uint32_t ip;      // IPv4, network order; 0 = free slot
     uint8_t fails;
@@ -92,33 +100,59 @@ static uint32_t client_ip(httpd_req_t *req)
     return a.sin6_addr.un.u32_addr[3];  // IPv4-mapped IPv6
 }
 
+static bool slot_busy(int i, int64_t now)  // must not be given to another address
+{
+    return s_cl[i].ip && (now < s_cl[i].until_us || (s_cl[i].fails && now - s_cl[i].seen_us < RECENT_US));
+}
+
+// the slot of this address; a new address takes the free / least recently seen slot that is not
+// busy; -1 when every slot is busy (the caller then treats the address as locked)
 static int client_slot(uint32_t ip)
 {
-    int oldest = 0;
+    int64_t now = esp_timer_get_time();
+    int pick = -1;
     for (int i = 0; i < N_CLIENTS; i++) {
         if (s_cl[i].ip == ip) return i;
-        if (s_cl[i].seen_us < s_cl[oldest].seen_us) oldest = i;
+        if (slot_busy(i, now)) continue;
+        if (pick < 0 || s_cl[i].seen_us < s_cl[pick].seen_us) pick = i;
     }
-    memset(&s_cl[oldest], 0, sizeof(s_cl[oldest]));  // the address seen longest ago makes room
-    s_cl[oldest].ip = ip;
-    return oldest;
+    if (pick < 0) return -1;
+    memset(&s_cl[pick], 0, sizeof(s_cl[pick]));
+    s_cl[pick].ip = ip;
+    return pick;
 }
 
 static void pin_failed(httpd_req_t *req)
 {
+    int64_t now = esp_timer_get_time();
+    if (now - s_glob_win_us > GLOBAL_WIN_US) {  // the global budget: wrong PINs from everybody
+        s_glob_win_us = now;
+        s_glob_fails = 0;
+    }
+    if (++s_glob_fails >= GLOBAL_FAILS) {
+        s_glob_fails = 0;
+        s_glob_until_us = now + LOCK_US;
+        ESP_LOGW(TAG, "%d wrong PINs within %d s: every address locked for %d s", GLOBAL_FAILS,
+                 (int)(GLOBAL_WIN_US / 1000000), (int)(LOCK_US / 1000000));
+    }
     int k = client_slot(client_ip(req));
-    s_cl[k].seen_us = esp_timer_get_time();
+    if (k < 0) return;  // no slot: this address is treated as locked anyway
+    s_cl[k].seen_us = now;
     if (++s_cl[k].fails >= MAX_FAILS) {
         s_cl[k].fails = 0;
-        s_cl[k].until_us = s_cl[k].seen_us + LOCK_US;
+        s_cl[k].until_us = now + LOCK_US;
     }
 }
 static bool locked_out(httpd_req_t *req)
 {
+    int64_t now = esp_timer_get_time();
+    if (now < s_glob_until_us) return true;
     uint32_t ip = client_ip(req);
     for (int i = 0; i < N_CLIENTS; i++)
-        if (s_cl[i].ip == ip) return esp_timer_get_time() < s_cl[i].until_us;
-    return false;
+        if (s_cl[i].ip == ip) return now < s_cl[i].until_us;
+    for (int i = 0; i < N_CLIENTS; i++)
+        if (!slot_busy(i, now)) return false;  // a slot would be free for it
+    return true;  // the table is full of locked / failing addresses: a new one waits too
 }
 static void pin_good(httpd_req_t *req)
 {
@@ -706,6 +740,8 @@ bool file_server_start(void)
     snprintf(s_cookie, sizeof(s_cookie), "wpin=%08lx%08lx", (unsigned long)esp_random(),
              (unsigned long)esp_random());
     memset(s_cl, 0, sizeof(s_cl));
+    s_glob_fails = 0;
+    s_glob_win_us = s_glob_until_us = 0;
 
     storage_mount(VOL_FLASH);
     storage_mount(VOL_SD);

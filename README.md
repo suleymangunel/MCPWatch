@@ -563,6 +563,7 @@ mcpwatch/
 │   ├── power.cpp             PMIC (AXP2101): battery number, charge modes
 │   ├── battery_warn.c        low-battery warning (watch card + Mac notice)
 │   ├── psram_task.c          short-lived tasks with their stack in PSRAM
+│   ├── radio_guard.c         one lock: radio start/stop vs making the MCP token
 │   ├── ui*.c                 screens (desktop, ask, files, level, time, walkie, MCP, sounds, charge)
 │   ├── glass_theme.c         the glass look: colours, font, icon circles, LVGL theme
 │   ├── directives_face.c     the "STATION LOG" watch face
@@ -1052,10 +1053,12 @@ Limit** keeps the battery at about 80 % (see Features).
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
 - The web file server and live listening need a 6-digit **PIN** shown on the watch (new each time the server
   starts). Five wrong PINs from one address lock that address for 30 s - on the login page, the `Basic watch:PIN`
-  header of the file API, `/api/auth` and the microphone WebSocket alike; other addresses are not locked out.
+  header of the file API, `/api/auth` and the microphone WebSocket alike; other addresses are not locked out. An
+  address that is locked or failed recently keeps its place in the table, so many addresses taking turns gain
+  nothing, and 20 wrong PINs from all addresses within a minute lock everybody for 30 s.
 - The watch never sends its token to the queue: it signs each request (HMAC-SHA256 over a time stamp, the path and
   the body; each signature accepted once). The queue signs its answer in turn, bound to that request, and the watch
-  ignores an answer without it ("Queue: answer not signed"). A device that answers the queue's discovery broadcast
+  ignores an answer without it ("Queue: answer not signed") - the "your clock is off" reply too. A device that answers the queue's discovery broadcast
   gets no token, cannot put questions on the watch, and would have to find a 130-bit key to use what it saw.
 - The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
   `401 token required`): during the bridge's network scan, and for the address saved in `~/.mcpwatch_ip` (the

@@ -20,7 +20,7 @@ The full list is in the README, section [Security](README.md#security). In short
   plain HTTP. A device on the same network that captures traffic can read the MCP token and then use the watch's
   tools, including the silent microphone.
 - **Protected:** every MCP and hook call needs the token (130 bits); the file manager and live listening need a
-  6-digit PIN with a lock-out per address; the watch and the Mac queue sign their requests and answers instead of
+  6-digit PIN with a lock-out per address and a global limit; the watch and the Mac queue sign their requests and answers instead of
   sending the token; the token goes only to an address that answers like the watch without it; Bluetooth needs a
   passkey pairing and an encrypted link; browsers are refused on `/mcp` and on the queue.
 - **Not protected (known):** traffic on the home network is not encrypted (plain HTTP), and the watch's flash is not

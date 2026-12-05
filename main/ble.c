@@ -14,6 +14,7 @@
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
+#include "radio_guard.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
@@ -262,7 +263,10 @@ void ble_set_enabled(bool on)
     }
     if (on) {
         buddy_start();
-        if (nimble_port_init() != ESP_OK) {
+        radio_guard_take();  // the controller switches the radio on: not while the token is being made
+        esp_err_t ie = nimble_port_init();
+        radio_guard_give();
+        if (ie != ESP_OK) {
             ESP_LOGE(TAG, "nimble init failed");
             return;
         }
@@ -286,9 +290,11 @@ void ble_set_enabled(bool on)
         s_on = false;
         ble_gap_adv_stop();
         if (s_conn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+        radio_guard_take();
         if (nimble_port_stop() == 0) {
             nimble_port_deinit();
         }
+        radio_guard_give();
         s_conn = BLE_HS_CONN_HANDLE_NONE;
         buddy_link(false);
         ESP_LOGI(TAG, "off");

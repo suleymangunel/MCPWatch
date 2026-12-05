@@ -217,6 +217,18 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **claude-collab 13 (2026-12-05), found in the group 3 code by Claude (chat):**
+  - **PIN lock-out could be bypassed with 9+ addresses:** the 8-slot table gave the oldest slot away even when it
+    was locked, so addresses taking turns were never locked. Now a slot that is locked or failed in the last 30 s is
+    never given away (a full table of those makes a new address wait too), plus a global budget: 20 wrong PINs from
+    all addresses in 60 s lock everybody for 30 s. Checked on the Mac with the same code: 12 rotating addresses, 600
+    tries in 5 min -> 140 processed (before: 600).
+  - **The clock reply was not signed:** the queue now signs its 401 `{"error":"clock","time":N}` bound to the
+    request; the watch uses the time only then. Tested: an unsigned +600 s reply is ignored; a signed one from the
+    real queue code with its clock 600 s ahead is used, and the real queue sets it back.
+  - **Token generation vs the radio starting:** `radio_guard.c`, one lock around Wi-Fi start/stop, the Bluetooth
+    controller start/stop and making the token; the token reads the Bluetooth controller's own state.
+
 - **Review 05, group 3 (2026-12-05)** — the security items that needed a decision:
   - **Token 130 bits:** 26 characters of base32 (`abcdefghijkmnpqrstuvwxyz23456789`), from `esp_fill_random`
     (with `bootloader_random_enable` when neither Wi-Fi nor Bluetooth is on). An existing 12-character token is kept

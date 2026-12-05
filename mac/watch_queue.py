@@ -96,9 +96,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def reply(self, code, obj=None):
+    def reply(self, code, obj=None, headers=None):
         body = b"" if obj is None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         req_sig = getattr(self, "req_sig", None)
         if req_sig:
             # the watch checks this: an answer bound to its own signed request (no replay, no clock),
@@ -140,6 +142,11 @@ class Handler(BaseHTTPRequestHandler):
         now = time.time()
         if abs(now - ts) > SIG_WINDOW_S:
             self.clock_hint = True  # the reply tells the watch our time
+            if len(sig) == 64 and all(c in "0123456789abcdef" for c in sig):
+                # the 401 is signed too, bound to this request (claude-collab 13): a device answering
+                # the discovery broadcast cannot shift the watch's clock. It only ever signs our own
+                # current time in a fixed body, so it is no help in forging anything else.
+                self.clock_sig = sig
             return False
         msg = ("%d\n%s\n%s\n" % (ts, self.command, self.path)).encode() + body
         want = hmac.new(t.encode(), msg, hashlib.sha256).hexdigest()
@@ -156,15 +163,13 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def denied(self):
-        """401; with our clock in X-MCPWatch-Time when the watch's clock was off."""
-        body = json.dumps({"error": "token"}).encode()
-        self.send_response(401)
-        if getattr(self, "clock_hint", False):
-            self.send_header("X-MCPWatch-Time", str(int(time.time())))
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        """401. When the watch's clock was off: our time in the body {"error": "clock", "time": N}
+        (and in X-MCPWatch-Time), signed like any answer; the watch uses it only if the signature holds."""
+        if not getattr(self, "clock_hint", False):
+            return self.reply(401, {"error": "token"})
+        now = int(time.time())
+        self.req_sig = getattr(self, "clock_sig", None)  # reply() signs with it
+        return self.reply(401, {"error": "clock", "time": now}, {"X-MCPWatch-Time": str(now)})
 
     def do_GET(self):
         if self.path == "/health":

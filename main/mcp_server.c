@@ -21,6 +21,8 @@
 #include "lwip/sockets.h"
 #include "esp_random.h"
 #include "bootloader_random.h"
+#include "radio_guard.h"
+#include "esp_bt.h"
 #include "wifi_mgr.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -52,13 +54,16 @@ static void token_new(char *out)
 {
     // true random numbers need the radio on (Wi-Fi or Bluetooth); without it, the RNG gets another
     // entropy source for the moment (bootloader_random_enable must not run while the radio is on)
-    wifi_mgr_status_t st;
-    wifi_mgr_get_status(&st);
-    bool radio = st.state != WIFI_MGR_OFF || ble_is_enabled();
+    // held across the check and the extra entropy source: the radio cannot start in between
+    radio_guard_take();
+    // the controller's own state (the Bluetooth "on" flag is set only after the start), Wi-Fi's flag is
+    // set before esp_wifi_start(); starting and stopping both take the same guard
+    bool radio = wifi_mgr_is_enabled() || esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_IDLE;
     uint8_t r[17];
     if (!radio) bootloader_random_enable();
     esp_fill_random(r, sizeof(r));
     if (!radio) bootloader_random_disable();
+    radio_guard_give();
     uint32_t acc = 0;
     int bits = 0, o = 0;
     for (int i = 0; i < (int)sizeof(r) && o < TOKEN_LEN; i++) {

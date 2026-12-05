@@ -188,7 +188,6 @@ static void sign(char *out, size_t len, const char *method, const char *path, co
  * questions on the watch. Response headers come only through the event handler
  * (esp_http_client_get_header() reads the REQUEST headers - the clock fix below never worked with it). */
 typedef struct {
-    char mac_time[24];  // X-MCPWatch-Time (with a 401: the Mac's clock)
     char sig[72];       // X-MCPWatch-Sig
 } resp_hdr_t;
 
@@ -196,8 +195,7 @@ static esp_err_t on_http_event(esp_http_client_event_t *ev)
 {
     resp_hdr_t *h = ev->user_data;
     if (ev->event_id == HTTP_EVENT_ON_HEADER && h && ev->header_key && ev->header_value) {
-        if (!strcasecmp(ev->header_key, "X-MCPWatch-Time")) strlcpy(h->mac_time, ev->header_value, sizeof(h->mac_time));
-        else if (!strcasecmp(ev->header_key, "X-MCPWatch-Sig")) strlcpy(h->sig, ev->header_value, sizeof(h->sig));
+        if (!strcasecmp(ev->header_key, "X-MCPWatch-Sig")) strlcpy(h->sig, ev->header_value, sizeof(h->sig));
     }
     return ESP_OK;
 }
@@ -244,12 +242,22 @@ static int http_once(const char *ip, const char *path, const char *post, char **
             ESP_LOGW(TAG, "%s: no reply (headers %d, status %d)", path, len, code);
             code = -1;  // the Mac may have answered: treated like a lost connection
         }
-        if (code == 401 && clock_fixed && hdr.mac_time[0]) {
-            long long mac_now = atoll(hdr.mac_time);
-            if (mac_now > 1700000000LL) {  // a plausible time: use it as the offset, retry once
+        if (code == 401 && clock_fixed && hdr.sig[0]) {
+            // the Mac's time, only from a 401 the queue signed for this very request (claude-collab 13):
+            // body {"error":"clock","time":N}; an unsigned or foreign one is ignored
+            char cb[96];
+            int got = 0, r;
+            while (got < (int)sizeof(cb) - 1 && (r = esp_http_client_read(c, cb + got, sizeof(cb) - 1 - got)) > 0)
+                got += r;
+            cb[got] = 0;
+            const char *tp = strstr(cb, "\"time\":");
+            long long mac_now = tp ? atoll(tp + 7) : 0;
+            if (answer_signed(auth, 401, cb, hdr.sig) && mac_now > 1700000000LL) {  // retry once with it
                 s_time_offset = mac_now - (long long)time(NULL);
                 *clock_fixed = true;
                 ESP_LOGW(TAG, "clock differs from the Mac by %lld s: signing with the Mac's time", s_time_offset);
+            } else {
+                ESP_LOGW(TAG, "%s: 401 with a clock that is not signed by the queue - ignored", path);
             }
         }
         if (code == 200 || code == 204) {
