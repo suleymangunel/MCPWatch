@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -76,7 +77,27 @@ def token():
         return ""
 
 
+def what(payload):
+    """'tools/call ask_choice', 'resources/read watch://screen', ... for the slow-request log"""
+    if not isinstance(payload, dict):
+        return "batch"
+    p = payload.get("params") or {}
+    return ("%s %s" % (payload.get("method", "?"), p.get("name") or p.get("uri") or "")).strip()
+
+
 def post(ip, payload, timeout):
+    t0 = time.time()
+    try:
+        return post_once(ip, payload, timeout)
+    finally:
+        # with the watch's own "slow request" log: long here and nothing there = it waited in the watch's
+        # web server queue (one request at a time); long on both = it waited inside (ask_* wait for you)
+        if time.time() - t0 > 3:
+            log("slow: %s took %.1f s (started %s)" % (what(payload), time.time() - t0,
+                                                         time.strftime("%H:%M:%S", time.localtime(t0))))
+
+
+def post_once(ip, payload, timeout):
     req = urllib.request.Request(
         "http://%s/mcp" % ip, data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream",

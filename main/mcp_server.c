@@ -681,6 +681,10 @@ static cJSON *text_contents(const char *uri, const char *mime, cJSON *json)
     return r;
 }
 
+// set by resource_read when a resource exists but could not be made right now (screen busy, no memory):
+// the client then gets "try again" instead of "not found" (only the web server task runs this)
+static bool s_res_busy;
+
 static cJSON *resource_read(const char *uri)
 {
     if (!strcmp(uri, "watch://status")) return text_contents(uri, "application/json", status_json());
@@ -716,10 +720,16 @@ static cJSON *resource_read(const char *uri)
         if (!tool_enabled_by_name("screenshot")) return NULL;  // Screenshot switched off on the watch
         uint8_t *jpg;
         size_t len;
-        if (!screenshot_jpeg(&jpg, &len)) return NULL;
+        if (!screenshot_jpeg(&jpg, &len)) {
+            s_res_busy = true;
+            return NULL;
+        }
         char *b64 = base64(jpg, len);
         free(jpg);
-        if (!b64) return NULL;
+        if (!b64) {
+            s_res_busy = true;
+            return NULL;
+        }
         cJSON *r = cJSON_CreateObject();
         cJSON *c = cJSON_AddArrayToObject(r, "contents");
         cJSON *o = cJSON_CreateObject();
@@ -862,7 +872,9 @@ static cJSON *dispatch(const cJSON *req)
         cJSON_AddArrayToObject(result, "resourceTemplates");
     } else if (!strcmp(m, "resources/read")) {
         const char *uri = cJSON_GetStringValue(cJSON_GetObjectItem(params, "uri"));
+        s_res_busy = false;
         result = uri ? resource_read(uri) : NULL;
+        if (!result && s_res_busy) return rpc_error(id, -32603, "the screen was busy or out of memory - try again");
         if (!result) return rpc_error(id, -32002, "resource not found");
     } else if (!strcmp(m, "prompts/list")) {
         result = prompts_list();

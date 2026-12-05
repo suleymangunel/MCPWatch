@@ -217,6 +217,13 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **From claude-collab 18 (2026-12-05):** `watch://screen` that cannot be made (display busy past 2 s, no memory) now
+  answers `-32603` "the screen was busy or out of memory - try again" instead of `-32002 resource not found` (which
+  a client takes as "no such resource" and does not retry); `-32002` stays for a switched-off Screenshot. On the Mac,
+  the Claude Desktop bridge logs requests over 3 s, and the permission hook logs how long it held the watch's web
+  server, to match the watch's own slow-request log. Tested: screenshots normal, an unknown resource still -32002,
+  the bridge log with a fake slow request.
+
 - **From claude-collab 16 (2026-12-05):** (1) `screenshot_capture` waited for the display lock for ever; now at most
   2 s, then an error ("the screen was busy... try again") instead of holding the web server; MCP requests over 3 s are
   logged with their method and tool / resource (to tell the next 20 s wait apart: late arrival or waiting inside).

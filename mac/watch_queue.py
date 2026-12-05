@@ -547,6 +547,7 @@ def permission():
         host = ""
     if host and tok:
         import http.client
+        t0 = time.time()
         try:
             c = http.client.HTTPConnection(host, 80, timeout=3)
             c.connect()
@@ -557,6 +558,10 @@ def permission():
             r = c.getresponse()
             body = r.read()
             reason = r.getheader("X-MCPWatch-Reason") or ""
+            # the watch's web server was held for this long (one request at a time): to match other waits
+            log("permission: watch held %s-%s (%.0f s), HTTP %s %s" % (
+                time.strftime("%H:%M:%S", time.localtime(t0)), time.strftime("%H:%M:%S"), time.time() - t0,
+                r.status, reason))
             if r.status == 200 and reason != "timeout":
                 sys.stdout.write(body.decode() or "{}")  # a decision, or {} (Ask in terminal / Buddy)
                 return

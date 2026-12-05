@@ -1234,7 +1234,9 @@ components/wrist_wake/test/host/run_tests.sh
 - Progressive JPEGs are not previewed in Files.
 - Once (2026-12-05) an MCP `screenshot` waited ~20 s while a question from the queue was being answered; it did not
   happen again in ~180 more tries, and the cause is not known yet. A screenshot now waits at most 2 s for the display
-  and then returns an error (try again), and MCP requests over 3 s are logged on the serial port.
+  and then returns an error (try again), and MCP requests over 3 s are logged on the serial port; on the Mac the
+  Claude Desktop bridge logs its requests over 3 s, and the permission hook logs how long it held the watch
+  (`~/.mcpwatch_queue.log`), so a wait can be told apart: queued behind another request, or waiting inside.
 - The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.
