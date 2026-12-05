@@ -64,6 +64,9 @@ jobs:
       - name: storage paths (every web and Files path goes through storage_full_path)
         working-directory: test
         run: cc -Wall -Wextra -Werror -I../main storage_path_test.c ../main/storage_path.c -o /tmp/spt && /tmp/spt
+      - name: BMP header check (the Files preview never reads outside the file)
+        working-directory: test
+        run: cc -Wall -Wextra -Werror -I../main bmp_check_test.c -o /tmp/bct && /tmp/bct
       - name: The version number is written only in CMakeLists.txt
         run: |
           v=$(sed -n 's/^set(PROJECT_VER "\(.*\)")$/\1/p' CMakeLists.txt)

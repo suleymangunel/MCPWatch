@@ -3,6 +3,7 @@
 #include "esp_timer.h"
 #include "esp_jpeg_dec.h"
 #include "esp_attr.h"
+#include "bmp_check.h"
 #include "esp_log.h"
 #include "ui_files.h"
 
@@ -621,7 +622,6 @@ static bool psram_fits(size_t need)
     return false;
 }
 
-static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint16_t rd16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
 static bool is_bmp(const char *path)
@@ -655,16 +655,14 @@ static bool decode_bmp(const char *path, prev_out_t *o)
                      ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : NULL;
     bool ok = d && fread(d, 1, n, f) == (size_t)n;
     fclose(f);
-    if (!ok || d[0] != 'B' || d[1] != 'M') { free(d); return false; }
-    uint32_t off = rd32(d + 10);
-    int32_t w = (int32_t)rd32(d + 18), h = (int32_t)rd32(d + 22);
-    int bpp = rd16(d + 28), comp = (int)rd32(d + 30);
-    bool top_down = h < 0;
-    if (top_down) h = -h;
-    // 0 = plain; 3 = bit fields (16-bit RGB565 / 32-bit BGRA as written by most tools)
-    if (w <= 0 || h <= 0 || (bpp != 16 && bpp != 24 && bpp != 32) || (comp != 0 && comp != 3)) { free(d); return false; }
-    int row = ((w * bpp + 31) / 32) * 4;
-    if (off + (uint64_t)row * h > (uint64_t)n) { free(d); return false; }
+    bmp_geo_t g;
+    // every number in the header checked (bmp_check.h): a huge width used to overflow the row size, and a
+    // 62-byte file passed the size check and was read far beyond its end
+    if (!ok || !bmp_geometry(d, n, &g)) { free(d); return false; }
+    uint32_t off = g.off;
+    int32_t w = g.w, h = g.h;
+    int bpp = g.bpp, row = g.row;
+    bool top_down = g.top_down;
     // target size: fit PREV_MAX_W x PREV_MAX_H, never enlarge
     float sc = 1.0f;
     if (w > PREV_MAX_W) sc = (float)w / PREV_MAX_W;

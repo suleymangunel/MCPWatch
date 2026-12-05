@@ -585,6 +585,7 @@ mcpwatch/
 │   ├── wifi_mgr.c            Wi-Fi: fast reconnect, saved networks, auto-join, time sync
 │   ├── storage.c             SD card and flash disk: mount, list, search, format
 │   ├── storage_path.c        volume roots and the path check (shared with the host test)
+│   ├── bmp_check.h           BMP header check of the Files preview (shared with the host test)
 │   ├── clock.c, timekeeper.c RTC (PCF85063), alarms, reminders, countdown
 │   ├── level_math.c          spirit level maths (shared with the host test)
 │   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
@@ -606,7 +607,7 @@ mcpwatch/
 │   └── install.sh, uninstall.sh   the set-up in one command (mcpwatch_setup.py), and taking it out
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
-├── test/                     host tests (timekeeper, level math, storage paths, watch <-> queue signatures)
+├── test/                     host tests (timekeeper, level math, storage paths, BMP header, watch <-> queue signatures)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
@@ -1199,6 +1200,9 @@ components/wrist_wake/test/host/run_tests.sh
 # storage paths: every path from the web file manager and the Files app goes through storage_full_path
 # (no way out of the volume with "..", nothing longer than the buffer)
 (cd test && cc -Wall -Wextra -Werror -I../main storage_path_test.c ../main/storage_path.c -o /tmp/spt && /tmp/spt)
+
+# BMP header check of the Files preview: every row inside the file, huge sizes refused
+(cd test && cc -Wall -Wextra -Werror -I../main bmp_check_test.c -o /tmp/bct && /tmp/bct)
 
 # the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
 # sign the same vectors the same way, and refuse a changed body, status, signature or key

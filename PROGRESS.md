@@ -217,6 +217,16 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **From the collab's 25, the second review pass (2026-12-05):** C1 a one-time alarm that was snoozed and then
+  dismissed stayed on and rang again the next day at the same time (only the alarm's own ring switched it off, not
+  its snoozed ring); `tk_event_done` now switches it off for the snooze too; `test/time_test.c` covers snooze +
+  dismiss (once and daily; it failed before the fix). C3 the Files BMP preview: a huge width made `w * bpp` wrap,
+  so a 62-byte file passed the size check and was read megabytes beyond its end (crash); the header check moved
+  to `main/bmp_check.h` (sides at most 16384, sizes in 64 bits) with `test/bmp_check_test.c` (19 checks, in CI).
+  C2 the web file manager's breadcrumb put folder names into `onclick="go('...')"`: a name such as
+  `x&#39;);alert(1);go(&#39;` (legal on FAT; also from a Claude Desktop folder push) ran as script after the
+  browser decoded the attribute; the breadcrumb is now built from elements with `textContent` and listeners.
+
 - **From the collab's 23, the pre-release review (2026-12-05):** B2 a path whose URL-encoded form did not fit the
   256-byte buffer (~45 Turkish letters: 6 bytes each) was taken as missing, i.e. as the volume's root - list and
   search showed the root, upload / download failed with a misleading message. Now `query_ex` tells "too long" from

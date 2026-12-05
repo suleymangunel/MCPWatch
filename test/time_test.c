@@ -53,6 +53,28 @@ int main(void)
     ev = tk_next_event(now);
     show("reminder 16:00 is next", ev.when, lt(2026, 11, 18, 16, 0));
     printf("kind reminder: %s\n", ev.kind == TK_EV_REMINDER ? "ok" : "FAIL"); fails += ev.kind != TK_EV_REMINDER;
+
+    // a one-time alarm that was snoozed and then dismissed: switched off, not again tomorrow
+    memset(al, 0, sizeof(tk_alarm_t) * TK_MAX_ALARMS);
+    memset(r, 0, sizeof(tk_reminder_t) * TK_MAX_REMINDERS);
+    al[0] = (tk_alarm_t){.used = 1, .enabled = 1, .hour = 14, .minute = 29, .days = 0};  // once, rang a minute ago
+    ev = tk_next_event(now);
+    show("once 14:29, now 14:30 -> due", ev.when, lt(2026, 11, 18, 14, 29));
+    tk_event_done(ev, true);  // Snooze
+    printf("once-alarm still on while snoozed: %s\n", al[0].enabled ? "ok" : "FAIL"); fails += !al[0].enabled;
+    tk_event_t sn = {TK_EV_SNOOZE, 0, now + TK_SNOOZE_S};
+    tk_event_done(sn, true);  // the snooze rings, Snooze again
+    printf("still on after a second snooze: %s\n", al[0].enabled ? "ok" : "FAIL"); fails += !al[0].enabled;
+    tk_event_done(sn, false);  // the snooze rings, Dismiss
+    printf("once-alarm off after snooze + dismiss: %s\n", !al[0].enabled ? "ok" : "FAIL"); fails += al[0].enabled;
+    ev = tk_next_event(now + 3600);
+    show("nothing left after snooze + dismiss", ev.kind == TK_EV_NONE ? 0 : ev.when, 0);
+    // a daily alarm snoozed and dismissed stays on
+    al[0] = (tk_alarm_t){.used = 1, .enabled = 1, .hour = 14, .minute = 29, .days = 0x7F};
+    ev = tk_next_event(now);
+    tk_event_done(ev, true);
+    tk_event_done(sn, false);
+    printf("daily alarm stays on after snooze + dismiss: %s\n", al[0].enabled ? "ok" : "FAIL"); fails += !al[0].enabled;
     printf(fails ? "FAILED\n" : "ALL PASSED\n");
     return fails;
 }

@@ -245,6 +245,12 @@ void tk_event_done(tk_event_t ev, bool snooze)
             s_alarms[ev.index].last = ev.when;           // this occurrence is handled
             if (s_alarms[ev.index].days == 0 && !snooze) s_alarms[ev.index].enabled = false;  // once-alarm
             tk_alarms_save();
+        } else if (ev.kind == TK_EV_SNOOZE && !snooze && ev.index >= 0 && ev.index < TK_MAX_ALARMS &&
+                   s_alarms[ev.index].days == 0 && s_alarms[ev.index].enabled) {
+            // the snoozed ring of a one-time alarm was dismissed: that alarm is done too (it used to stay
+            // on and ring again the next day at the same time)
+            s_alarms[ev.index].enabled = false;
+            tk_alarms_save();
         }
         // a repeating alarm moves on by itself (next occurrence is in the future)
         state_save();

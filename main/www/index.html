@@ -130,10 +130,15 @@ async function fmtPick(mode){
     alert(m);vol='sd';path='/';await load();msg(m,'ok')}
   catch(e){msg('Format failed: '+e.message,'err')}
 }
+// built from elements, not HTML: a folder name never becomes markup or code (a name like
+// x&#39;);alert(1);go(&#39; used to run as script from the old onclick="go('...')" string)
 function crumbs(){
-  const parts=path.split('/').filter(Boolean);let h='<a onclick="go(\'/\')">'+(vol==='sd'?'SD card':'Watch memory')+'</a>',acc='';
-  for(const p of parts){acc+='/'+p;const a=acc;h+='<span>/</span><a onclick="go(\''+a.replace(/'/g,"\\'")+'\')">'+esc(p)+'</a>'}
-  $('crumbs').innerHTML=h;$('dropdir').textContent=path;
+  const c=$('crumbs');c.textContent='';
+  const link=(text,to)=>{const a=document.createElement('a');a.textContent=text;a.addEventListener('click',()=>go(to));c.appendChild(a)};
+  link(vol==='sd'?'SD card':'Watch memory','/');
+  let acc='';
+  for(const p of path.split('/').filter(Boolean)){acc+='/'+p;const s=document.createElement('span');s.textContent='/';c.appendChild(s);link(p,acc)}
+  $('dropdir').textContent=path;
 }
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function go(p){path=p;load()}
