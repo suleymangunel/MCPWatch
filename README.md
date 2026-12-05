@@ -286,6 +286,13 @@ The tower behind the lines shows the same state:
 | The dome goes dark, a weak spark now and then | a real connection problem: Wi-Fi should be up and is not (Wi-Fi switched off on purpose is not shown) |
 | Idle: a soft glow, a beacon ring every 15 s (two on the hour), sparks every 3–7 s, a blue charge every 20 s, a slow scan band; between 18:00 and 06:00 stars and far-off sheet lightning | nothing to do |
 
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/face_working.jpg" width="205" alt="Face: Claude Code at work"><br><sub>Claude Code at work: <code>WORKING</code>, sparks on the dome</sub></td>
+    <td align="center"><img src="docs/screenshots/face_waiting.jpg" width="205" alt="Face: Claude Code waits for you"><br><sub>Claude Code waits for you: <code>WAITING</code>, the dome pulses red</sub></td>
+  </tr>
+</table>
+
 **Settings → Animations** changes how much of this moves:
 
 | Animations | Frames per second | What you see |
