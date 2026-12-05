@@ -158,7 +158,7 @@ The seven building blocks of the system:
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
 | 4 | **Queue** — holds questions and Claude Code permission prompts while the watch sleeps, passes the watch's battery notices to the Mac; the watch signs its requests | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (direct, plus its hooks: what it is doing, permission prompts), Claude Desktop (bridge) | `mac/watch_mcp_bridge.py`, `mac/watch_event.sh`, `mac/watch_permission.sh` |
-| 6 | **Network and security** — home Wi-Fi, Bearer token, signed queue requests, PIN with a lock-out for listening and files | `main/file_server.c`, `main/queue_client.c` |
+| 6 | **Network and security** — home Wi-Fi, Bearer token handed over by pairing (Allow on the watch), signed queue requests and answers, PIN with a lock-out for listening and files | `main/file_server.c`, `main/queue_client.c` |
 | 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch, session state on the face, folder push to the SD card | `main/ble.c`, `main/buddy.c` |
 
 ---
@@ -174,8 +174,8 @@ The seven building blocks of the system:
   copied to the watch's SD card (`ClaudeBuddyFolder/<name>`).
 - Question screen with 1–4 buttons or an on-screen keyboard with full Turkish letters.
 - Optional Mac queue with UDP discovery (`MCPWATCH-QUEUE?` on port 8766), so questions reach a sleeping watch.
-- **Check messages** on every wake or on a timer (1/3/5/10/15/30/60 min), **Check messages now**, and
-  **Sleep between checks**: the watch wakes from deep sleep on a timer with the screen dark, checks the queue and
+- **Check messages** on every wake or on a timer (15/30/60 min; 1/3/5/10 with Developer mode), **Check messages
+  now**, and **Sleep between checks**: the watch wakes from deep sleep on a timer with the screen dark, checks the queue and
   goes straight back to sleep (about 5.6 s awake).
 - **Claude Code hooks** (part of the set-up): permission prompts on the watch (Allow / Deny / Ask in terminal) - at
   once when the watch is awake, through the queue when it sleeps, and withdrawn from the watch when answered in the
@@ -513,8 +513,9 @@ Below 20 % on battery the timed wake-ups stop. During a check the watch plays Mo
 [Sounds](#sounds-and-vibration)) and **MCP → Check messages** shows the last result.
 
 Limits: the Mac must be awake and on the same network. `mac/install.sh` sets the queue up to start at login (a
-LaunchAgent); without it, the hooks start it when needed. The watch and the queue sign what they send each other with the token, so another device on the
-network can neither read the token nor show its own questions ([Security](#security)).
+LaunchAgent); without it, the hooks start it when needed. The watch and the queue sign what they send each other
+with the token, so another device on the network can neither read the token nor show its own questions
+([Security](#security)).
 
 ---
 
@@ -596,7 +597,7 @@ mcpwatch/
 │   ├── wrist_wake/           deep sleep + raise-to-wake library (own README, host tests)
 │   └── XPowersLib/           AXP2101 driver (MIT)
 ├── mac/
-│   ├── watch_queue.py        question queue server, CLI and the permission hook
+│   ├── watch_queue.py        question queue server, CLI, the permission hook and pairing
 │   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
@@ -706,8 +707,8 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 | 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, use the full path of this clone, and give the `PermissionRequest` hook a timeout of 86400.* |
 | 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
 | Live listening on the Mac | *Build `mac/watch_listen.swift` with `swiftc -O` into `mac/watch_listen`.* |
-| 6. The queue | *Start the MCPWatch queue in the background with `/usr/bin/python3 -I mac/watch_queue.py serve` and show me `watch_queue.py status`.* (It brings questions and permission prompts to a sleeping watch and shows the watch's battery notices on the Mac. The hooks and `watch_queue.py ask` start it by themselves when it is not running; start it after a Mac restart for the battery notices.) |
-| — on the watch | **on the watch:** MCP → Check messages on, an interval, and **Sleep between checks** for the longest battery life. |
+| 6. The queue | *Start the MCPWatch queue in the background with `/usr/bin/python3 -I mac/watch_queue.py serve` and show me `watch_queue.py status`.* (It brings questions and permission prompts to a sleeping watch and shows the watch's battery notices on the Mac. The hooks and `watch_queue.py ask` start it by themselves when it is not running; `mac/install.sh` adds a LaunchAgent so it also runs after a Mac restart.) |
+| — on the watch | **on the watch:** MCP → Check messages: **Check on every wake-up**, or an interval with **Sleep between checks** and **Set timer** so questions reach a sleeping watch. |
 | Bluetooth (Claude Desktop) | **on the watch:** Settings → Bluetooth on; **in Claude Desktop:** Help → Troubleshooting → Enable Developer Mode, then Developer → Open Hardware Buddy → Connect, and type the code from the watch within ~30 s. |
 | Check that it works | *Use the `watch` MCP server: show me `watch://status`, then ask me on the watch with `ask_choice` "Is MCPWatch set up?" with the buttons Yes and No, and send a `notify` "Set-up done".* |
 | Turn the hooks off | *Remove the MCPWatch hooks from `~/.claude/settings.json` (back it up first) and keep my other settings.* |
@@ -823,10 +824,10 @@ even while the watch sleeps, and plays live listening on the Mac speaker.
 ### 6. The queue (optional)
 The queue uses the same token file as the bridge: `~/.mcpwatch_token` (one line, `chmod 600`).
 ```bash
-python3 mac/watch_queue.py serve      # keep running on the Mac
+/usr/bin/python3 -I mac/watch_queue.py serve      # keep running on the Mac (mac/install.sh: at every login)
 ```
-On the watch: **MCP → Check messages** on, and pick an interval. Optionally enable **Sleep between checks** and
-press **Set timer** (intervals below 15 min need **Settings → Developer mode**).
+On the watch: **MCP → Check messages → Check on every wake-up**, and/or pick an interval, enable **Sleep between
+checks** and press **Set timer** (intervals below 15 min need **Settings → Developer mode**).
 
 ---
 
@@ -850,7 +851,8 @@ press **Set timer** (intervals below 15 min need **Settings → Developer mode**
   the BOOT-button screenshot (`main/screenshot.c`) and encodes it as JPEG (quality 80, about 40–70 KB, ~0.7–0.9 s;
   ~1.9 s while the screen is dark, as the CPU then runs at 80 MHz).
   The watch's HTTP server handles one request at a time, so while a direct `ask_choice` / `ask_text` call waits for
-  an answer, `screenshot` waits too. A question from the queue does not block it (the watch fetches those itself).
+  an answer, `screenshot` waits too. A question from the queue normally does not block it (the watch fetches those
+  itself; see [Known issues](#known-issues-and-roadmap) for one exception seen).
 
 Example request:
 
@@ -1031,10 +1033,18 @@ late more often (frequent **No response**), so the slower, Wi-Fi-first start was
 
 All of them use only what ships with macOS: no `pip install`, no Homebrew packages.
 
+### `mac/install.sh`, `mac/uninstall.sh` — set-up in one command
+```bash
+mac/install.sh [--dry-run] [--yes]     # pairing, Claude Code, hooks, Claude Desktop, queue LaunchAgent, player, a check
+mac/uninstall.sh [--dry-run] [--yes]   # takes it back out (asks before deleting the token and other files)
+```
+Both run `mac/mcpwatch_setup.py` (Python standard library). See [One command on the Mac](#one-command-on-the-mac).
+
 ### `mac/watch_queue.py` — question queue
 ```bash
 watch_queue.py serve                       # run the queue (HTTP 8765, UDP discovery 8766, POST /notice);
-                                           # ask, notify and the hooks start it themselves when it is not running
+                                           # ask, notify and the hooks start it when it is not running (through
+                                           # launchd when mac/install.sh added the LaunchAgent com.mcpwatch.queue)
 watch_queue.py notify "Build done" [--quiet] [--seconds N]   # a notification, returns at once
 watch_queue.py ask "Deploy now?" Yes No    # ask from the shell; prints the answer as JSON
 watch_queue.py status                      # list waiting questions
@@ -1045,7 +1055,8 @@ watch_queue.py autopair                    # the same in the background, code as
                                            # and the Desktop bridge start it when the token is missing or refused)
 watch_queue.py hook                        # older queue-only PermissionRequest hook (kept for compatibility)
 ```
-Files: token `~/.mcpwatch_token`, questions `~/.mcpwatch_queue.json`, log `~/.mcpwatch_queue.log`.
+Files: token `~/.mcpwatch_token`, watch address `~/.mcpwatch_ip`, questions `~/.mcpwatch_queue.json`, log
+`~/.mcpwatch_queue.log`, pairing back-off `~/.mcpwatch_pair.json`.
 The watch **signs** its requests to the queue instead of sending the token (`Authorization: MCPW-HMAC <time> <HMAC-SHA256>`,
 valid for 2 minutes and only once; a watch clock that is off is corrected by the queue's time). A plain `Bearer`
 token from older firmware is still accepted.
@@ -1091,8 +1102,8 @@ With **MCP → Server** on, the watch never deep-sleeps (only the screen goes da
 time; switch the server off for the longest battery life. With **Bluetooth** on it stays awake while Claude Desktop is
 linked, and deep-sleeps after **Settings → Bluetooth → Sleep without Claude Desktop** (default 2 min) without a link.
 While the screen is dark and the watch stays awake, the CPU slows to 80 MHz and light-sleeps between events.
-**Sleep between checks** stops its timed wake-ups when the battery is below 20 % and the watch is not on USB. For a watch that lives on a charger, **Settings → Charge →
-Limit** keeps the battery at about 80 % (see Features).
+**Sleep between checks** stops its timed wake-ups when the battery is below 20 % and the watch is not on USB. For a
+watch that lives on a charger, **Settings → Charge → Limit** keeps the battery at about 80 % (see Features).
 
 ---
 
@@ -1188,9 +1199,9 @@ components/wrist_wake/test/host/run_tests.sh
 |---|---|
 | Claude says the watch is not reachable | The watch is asleep, Wi-Fi is off, or **MCP → Server** is off. Wake it, or use the queue. |
 | Claude Code cannot connect after a while | The watch IP changed (DHCP). Update the URL with `claude mcp add`, or reserve the IP on your router. The Desktop bridge finds the new IP by itself. |
-| The queue never delivers | The Mac is asleep, or `watch_queue.py serve` is not running. Check with `watch_queue.py status`. |
-| `401` from the watch | Wrong token: compare with **MCP → Connection**. |
-| The watch shows "Queue: wrong token" | `~/.mcpwatch_token` on the Mac is not the watch's token (after **MCP → New token**, update the file). The queue checks the watch's signature with it. |
+| The queue never delivers | The Mac is asleep, or `watch_queue.py serve` is not running. Check with `watch_queue.py status` (with the LaunchAgent: `launchctl print gui/$(id -u)/com.mcpwatch.queue`). On the watch: **Check on every wake-up**, or a timer set with **Set timer**. |
+| `401` from the watch | Wrong token (for example after **MCP → New token**): the hooks and the Desktop bridge start pairing by themselves - press **Allow** on the watch - or run `watch_queue.py pair --claude-code`. |
+| The watch shows "Queue: wrong token" | `~/.mcpwatch_token` on the Mac is not the watch's token (after **MCP → New token**): pair again (`watch_queue.py pair`, Allow on the watch). The queue checks the watch's signature with it. |
 | MCP calls or `screenshot` hang while a permission question is on the watch | The watch's web server answers one request at a time and a direct permission question holds it until it is answered. Answer it (or **Ask in terminal**); questions from the queue do not block. |
 | Flashing fails, port busy or missing | Close serial monitors; press BOOT to wake the watch. |
 | Hardware Buddy: no prompt on the watch | The session's permission mode is automatic: choose **Ask permissions**. |
@@ -1217,6 +1228,8 @@ components/wrist_wake/test/host/run_tests.sh
 - During a Hardware Buddy folder push, Claude Desktop's permission prompts can reach the watch late (see the folder
   push notes); live listening at the same time can stop the push ("chunk ack timeout").
 - Progressive JPEGs are not previewed in Files.
+- Once (2026-12-05) an MCP `screenshot` waited ~20 s while a question from the queue was being answered; it did not
+  happen again in ~180 more tries, and the cause is not known yet.
 - The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.
