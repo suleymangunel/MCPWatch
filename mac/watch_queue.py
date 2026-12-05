@@ -340,12 +340,18 @@ def discovery():
 
 
 def serve():
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    except OSError:
+        if running():  # another queue already serves (one started by a hook, or by launchd): nothing to do
+            log("queue: port %d already served - this one ends" % PORT)
+            sys.exit(0)  # a clean exit: the LaunchAgent restarts the queue only after a failure
+        raise
     threading.Thread(target=discovery, daemon=True).start()
     load()
     with lock:
         prune()
         save()
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     srv.daemon_threads = True
     log("queue on port %d" % PORT)
     srv.serve_forever()
@@ -359,11 +365,19 @@ def running():
         return False
 
 
+QUEUE_AGENT = "com.mcpwatch.queue"  # mac/install.sh: the queue at login
+
+
 def ensure_server():
+    """Starts the queue if it does not answer: through launchd when the LaunchAgent is installed (so there
+    is only ever one), else as a background process."""
     if running():
         return
-    subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"], stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if os.path.exists(os.path.join(HOME, "Library", "LaunchAgents", QUEUE_AGENT + ".plist")):
+        subprocess.run(["launchctl", "kickstart", "gui/%d/%s" % (os.getuid(), QUEUE_AGENT)], capture_output=True)
+    else:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     for _ in range(50):
         if running():
             return

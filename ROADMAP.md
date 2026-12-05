@@ -30,9 +30,11 @@ Status: ✅ done · 🟡 partly there · ⬜ not started
   A Wi-Fi access point with a captive portal on first start, to enter the network from a phone. The token and the
   `claude mcp add` command shown as a **QR code**.
 
-- ⬜ **3. One-command Mac set-up**
-  A script that sets up the bridge and the queue, adds a LaunchAgent (launchd, built in) and writes the Claude
-  Desktop config. It must not install packages (no Homebrew, no pip).
+- ✅ **3. One-command Mac set-up** — *done 2026-12-05*
+  `mac/install.sh`: pairing (Allow on the watch), the Claude Code MCP server, the hooks, the Claude Desktop bridge, a
+  LaunchAgent for the queue and the listening player; asks before every change, backs every file up, keeps the
+  user's other settings, safe to run again (`--dry-run` shows it all first). `mac/uninstall.sh` takes it out. No
+  packages (no Homebrew, no pip).
 
 - ⬜ **4. Windows and Linux**
   The Python helpers are nearly portable; only the `watch_listen` player is macOS-only and needs an alternative.

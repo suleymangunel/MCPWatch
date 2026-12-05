@@ -504,8 +504,8 @@ keeps questions until the watch looks:
 Below 20 % on battery the timed wake-ups stop. During a check the watch plays Morse **CQ** (see
 [Sounds](#sounds-and-vibration)) and **MCP → Check messages** shows the last result.
 
-Limits: the Mac must be awake and on the same network; the queue does not start at login yet (a LaunchAgent is
-planned). The watch and the queue sign what they send each other with the token, so another device on the
+Limits: the Mac must be awake and on the same network. `mac/install.sh` sets the queue up to start at login (a
+LaunchAgent); without it, the hooks start it when needed. The watch and the queue sign what they send each other with the token, so another device on the
 network can neither read the token nor show its own questions ([Security](#security)).
 
 ---
@@ -592,7 +592,8 @@ mcpwatch/
 │   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
-│   └── watch_listen.swift    live listening player
+│   ├── watch_listen.swift    live listening player
+│   └── install.sh, uninstall.sh   the set-up in one command (mcpwatch_setup.py), and taking it out
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
 ├── test/                     host tests (timekeeper, level math, watch <-> queue signatures)
@@ -657,6 +658,30 @@ Exact dependency versions are pinned in `dependencies.lock`.
 ---
 
 ## First-time setup
+
+### One command on the Mac
+
+On the watch: **Settings → Wi-Fi**, then **MCP → Server** on. Then, in your clone of this repository:
+
+```bash
+mac/install.sh            # or: mac/install.sh --dry-run   to see every step first, nothing written
+```
+
+It goes through the steps below one by one, says what it would change and asks each time:
+
+1. **Pairing:** finds the watch, prints a code; press **Allow** on the watch when it shows the same code. The token
+   goes to `~/.mcpwatch_token` (never printed).
+2. **Claude Code:** the `watch` MCP server (user scope).
+3. **Claude Code hooks** in `~/.claude/settings.json`: your other hooks stay; an older MCPWatch entry is corrected.
+4. **Claude Desktop:** the bridge in `claude_desktop_config.json`; your other servers stay.
+5. **The queue at login:** a LaunchAgent (`com.mcpwatch.queue`), so queued questions and battery notices work after
+   a restart.
+6. **The live listening player** (`swiftc`).
+7. **A check:** a notification waits in the queue for the watch.
+
+Every settings file is backed up first (`<file>.mcpwatch-backup-<time>`). Running it again is safe: what is right
+is skipped. `mac/uninstall.sh` takes it all back out (the watch keeps its settings). Only Python's standard library,
+macOS's own tools and Apple's Command Line Tools are used: nothing is installed.
 
 ### Let Claude Code do it
 
@@ -1174,8 +1199,7 @@ components/wrist_wake/test/host/run_tests.sh
 ## Known issues and roadmap
 
 - Tearing during the slide to the Level screen; scrolling does not follow the finger yet.
-- The Mac stops delivering queued questions while it sleeps; the queue server does not start at login yet (a
-  LaunchAgent is planned).
+- The Mac stops delivering queued questions while it sleeps.
 - The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
 - Battery capacity and consumption have not been measured. During a Bluetooth folder push with Wi-Fi on and the
   screen awake the battery fell about 45–50 % per hour.
