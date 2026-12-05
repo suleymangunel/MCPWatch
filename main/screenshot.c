@@ -119,12 +119,20 @@ static void flash(void)
     lv_anim_start(&a);
 }
 
+#define SHOT_LOCK_MS 2000  // the longest wait for the display lock
+
 uint8_t *screenshot_capture(void)
 {
     // 16-byte aligned: the JPEG encoder needs it on the ESP32-S3
     uint8_t *rgb = heap_caps_aligned_calloc(16, 1, W * H * 3, MALLOC_CAP_SPIRAM);
     if (!rgb) return NULL;
-    bsp_display_lock(0);
+    // not for ever: a display lock held too long (seen once: a 20 s wait) must not hold the web
+    // server - the caller gets an error and can try again
+    if (!bsp_display_lock(SHOT_LOCK_MS)) {
+        ESP_LOGW(TAG, "display busy for %d ms: no screenshot", SHOT_LOCK_MS);
+        free(rgb);
+        return NULL;
+    }
     blend(rgb, lv_layer_bottom());   // background picture, clouds, plane
     blend(rgb, lv_screen_active());  // face / desktop / app
     blend(rgb, lv_layer_top());      // messages and dialogs on top
