@@ -1185,19 +1185,21 @@ hand from the Actions tab. To run the tests locally:
 # wrist_wake gesture detection: synthetic cases + 19 labelled real recordings
 components/wrist_wake/test/host/run_tests.sh
 
+# -Werror as in CI (CI builds them with GCC, which warns about a few things clang does not)
+
 # timekeeper (alarms, reminders, countdown) on the host
-(cd test && cc -DTK_HOST_TEST -I../main time_test.c ../main/timekeeper.c -o /tmp/tt && /tmp/tt)
+(cd test && cc -Wall -Wextra -Werror -DTK_HOST_TEST -I../main time_test.c ../main/timekeeper.c -o /tmp/tt && /tmp/tt)
 
 # spirit level maths
-(cd test && cc -O2 -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt)
+(cd test && cc -O2 -Wall -Wextra -Werror -I../main level_test.c ../main/level_math.c -lm -o /tmp/lt && /tmp/lt)
 
 # storage paths: every path from the web file manager and the Files app goes through storage_full_path
 # (no way out of the volume with "..", nothing longer than the buffer)
-(cd test && cc -Wall -Wextra -I../main storage_path_test.c ../main/storage_path.c -o /tmp/spt && /tmp/spt)
+(cd test && cc -Wall -Wextra -Werror -I../main storage_path_test.c ../main/storage_path.c -o /tmp/spt && /tmp/spt)
 
 # the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
 # sign the same vectors the same way, and refuse a changed body, status, signature or key
-(cd test && cc -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st)
+(cd test && cc -Wall -Wextra -Werror -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st)
 ```
 
 ---
