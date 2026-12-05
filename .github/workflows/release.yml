@@ -69,6 +69,8 @@ jobs:
 
   pages:
     name: Install page (GitHub Pages)
+    # only once the repository is public (Pages on a private repository needs a paid plan)
+    if: ${{ !github.event.repository.private }}
     needs: build
     runs-on: ubuntu-latest
     environment:
