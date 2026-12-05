@@ -166,11 +166,14 @@ static esp_err_t read_now(power_status_t *st)
     static const uint16_t tgt[] = {0, 4000, 4100, 4200, 4350, 4400};
     uint8_t t = s_pmu.getChargeTargetVoltage();
     st->charge_target_mv = t < 6 ? tgt[t] : 0;
-    st->charger_enabled = (s_pmu.readRegister(XPOWERS_AXP2101_CHARGE_GAUGE_WDT_CTRL) >> 1) & 1;
-    int r62 = s_pmu.readRegister(XPOWERS_AXP2101_ICC_CHG_SET) & 0x1f;
+    // readRegister() returns -1 on an I2C error: then nothing is read from it (was taken as bits)
+    int r18 = s_pmu.readRegister(XPOWERS_AXP2101_CHARGE_GAUGE_WDT_CTRL);
+    int r62 = s_pmu.readRegister(XPOWERS_AXP2101_ICC_CHG_SET);
     int r63 = s_pmu.readRegister(XPOWERS_AXP2101_ITERM_CHG_SET_CTRL);
-    st->charge_ma = r62 <= 8 ? r62 * 25 : 200 + 100 * (r62 - 8);
-    st->end_ma = (r63 & 0x10) ? (r63 & 0x0f) * 25 : 0;
+    st->charger_enabled = r18 >= 0 && ((r18 >> 1) & 1);
+    r62 = r62 >= 0 ? (r62 & 0x1f) : -1;
+    st->charge_ma = r62 < 0 ? 0 : r62 <= 8 ? r62 * 25 : 200 + 100 * (r62 - 8);
+    st->end_ma = (r63 >= 0 && (r63 & 0x10)) ? (r63 & 0x0f) * 25 : 0;
     return ESP_OK;
 }
 

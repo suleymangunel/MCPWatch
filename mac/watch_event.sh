@@ -20,8 +20,21 @@ fi
 # the token: only the watch answers POST /mcp with "token required" (DHCP may have given the saved
 # address to another device).
 # The whole block runs in the background: Claude Code never waits for it.
+# Only the fields the watch shows go out (main/cli_status.c reads these): a Write or Edit event carries the
+# whole file, which has no business crossing the home network in plain HTTP. Long texts are cut too.
+trim='import json,sys
+K=("description","command","file_path","notebook_path","url","query","pattern","prompt")
+try:
+    e=json.load(sys.stdin)
+    ti=e.get("tool_input") if isinstance(e.get("tool_input"),dict) else {}
+    o={k:e[k][:400] for k in ("hook_event_name","tool_name","prompt","message") if isinstance(e.get(k),str)}
+    if ti: o["tool_input"]={k:ti[k][:400] for k in K if isinstance(ti.get(k),str)}
+    sys.stdout.write(json.dumps(o))
+except Exception:
+    sys.stdout.write("{}")'
 (
   [ "$(curl -s -m 2 -X POST -d '{}' "http://$host/mcp" 2>/dev/null)" = "token required" ] || exit 0
+  body=$(printf '%s' "$body" | /usr/bin/python3 -I -c "$trim")
   code=$(printf '%s' "$body" | curl -s -m 3 -o /dev/null -w '%{http_code}' -H @/dev/fd/3 \
     -H "Content-Type: application/json" -H "X-Claude-Entrypoint: ${CLAUDE_CODE_ENTRYPOINT:-unknown}" \
     --data-binary @- "http://$host/hook/event" 3<<HDR

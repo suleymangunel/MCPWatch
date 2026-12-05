@@ -183,12 +183,13 @@ void audio_spk_release(void)
 
 esp_codec_dev_handle_t audio_mic_acquire(void)
 {
-    // a speaker-only bus (TX) must be rebuilt with RX: wait for that sound to end
-    for (int i = 0; i < 50; i++) {
-        lock();
-        if (!(s_spk_users > 0 && !s_rx)) break;
+    // a speaker-only bus (TX) must be rebuilt with RX: wait for that sound to end (at most 1 s). The lock
+    // is held whenever the state is looked at: after 50 failed looks it was not, and was released anyway
+    lock();
+    for (int i = 0; i < 50 && s_spk_users > 0 && !s_rx; i++) {
         unlock();
         vTaskDelay(pdMS_TO_TICKS(20));
+        lock();
     }
     if (s_spk_users > 0 && !s_rx) {
         unlock();

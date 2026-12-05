@@ -217,6 +217,19 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **The rest of the collab's 25 (2026-12-05):** C4 a Claude Desktop (Bluetooth) permission prompt left Wi-Fi at
+  full power (no power save) until the next queue check or deep sleep: `buddy.c` switches it back after the answer
+  unless the web server or a queue round needs it. C5 the folder push's file could be closed by the NimBLE task
+  (link lost) while the rx task wrote to it: a mutex now. C6 the alarm and the system sounds shared the speaker
+  without one lock: a chime or Morse call ending during an alarm closed the alarm's speaker (it only vibrated);
+  one speaker semaphore now, made at boot (`alert_init`), the alarm waits up to 3 s for a sound playing. C7
+  `audio_mic_acquire` could release a lock it did not hold. C8 `watch_event.sh` sends only the fields the watch
+  shows (a Write event carried the whole file over plain HTTP; 300 KB -> 99 bytes). C9 the text answer box is
+  limited to 255 characters (511 could be 1022 bytes and was cut mid-letter). C10 `mic_release` waits up to 2 s
+  for the task. C11 a pairing code that could not be hidden (display lock busy) is hidden by the UI later. C12
+  `power.cpp` checks the -1 of a failed register read. C13 task creation checked (alarm: else every system sound
+  stayed silent; microphone; BOOT button). C14, C15 stale comments. C16 `alert_beeps` (unused) removed.
+
 - **From the collab's 25, the second review pass (2026-12-05):** C1 a one-time alarm that was snoozed and then
   dismissed stayed on and rang again the next day at the same time (only the alarm's own ring switched it off, not
   its snoozed ring); `tk_event_done` now switches it off for the snooze too; `test/time_test.c` covers snooze +

@@ -20,7 +20,6 @@ static const char *TAG = "alert";
 #define BEEP_HZ      2000
 
 static volatile bool s_run;
-static volatile bool s_tone;  // alert_beeps() playing
 static TaskHandle_t s_task;
 static esp_codec_dev_handle_t s_spk;
 
@@ -65,7 +64,7 @@ static void beep(int ms)
     static EXT_RAM_BSS_ATTR int16_t buf[AUDIO_RATE / 50 * 2];  // 20 ms stereo (PSRAM: the codec copies it)
     static uint32_t phase;
     int frames = ms / 20;
-    for (int f = 0; f < frames && (s_run || s_tone); f++) {
+    for (int f = 0; f < frames && s_run; f++) {
         for (int i = 0; i < AUDIO_RATE / 50; i++, phase++) {
             int16_t v = (int16_t)(12000 * sinf(2.0f * 3.14159265f * BEEP_HZ * phase / AUDIO_RATE));
             buf[2 * i] = buf[2 * i + 1] = v;
@@ -81,12 +80,30 @@ static void silence(int ms)
         return;
     }
     static EXT_RAM_BSS_ATTR int16_t z[AUDIO_RATE / 50 * 2];
-    for (int f = 0; f < ms / 20 && (s_run || s_tone); f++) esp_codec_dev_write(s_spk, z, sizeof(z));
+    for (int f = 0; f < ms / 20 && s_run; f++) esp_codec_dev_write(s_spk, z, sizeof(z));
 }
+
+// One sound at a time on the speaker: the alarm and the system sounds (chime, Morse, shutter) share the
+// codec and s_spk. A binary semaphore, not a mutex: the alarm takes it in its own task.
+static SemaphoreHandle_t s_spk_sem;
+static SemaphoreHandle_t spk_sem(void)
+{
+    if (!s_spk_sem) {  // made by alert_init() at boot, before any task can play a sound
+        s_spk_sem = xSemaphoreCreateBinary();
+        if (s_spk_sem) xSemaphoreGive(s_spk_sem);
+    }
+    return s_spk_sem;
+}
+
+void alert_init(void) { spk_sem(); }
 
 static void alert_task(void *arg)
 {
     (void)arg;
+    // a chime or a Morse call still playing ends first (at most ~2 s); its spk_close() used to close the
+    // alarm's speaker in the middle (the alarm then only vibrated)
+    bool have = spk_sem() && xSemaphoreTake(s_spk_sem, pdMS_TO_TICKS(3000)) == pdTRUE;
+    if (!have || !spk_open(alert_master_volume())) ESP_LOGW(TAG, "speaker not available - vibration only");
     // pattern per second: beep-beep with vibration, then a pause
     for (int sec = 0; sec < ALERT_MAX_S && s_run; sec++) {
         motor(true);
@@ -98,6 +115,7 @@ static void alert_task(void *arg)
     }
     motor(false);
     spk_close();
+    if (have) xSemaphoreGive(s_spk_sem);
     s_run = false;
     s_task = NULL;
     ESP_LOGI(TAG, "stopped");
@@ -110,9 +128,13 @@ void alert_start(void)
     gpio_reset_pin(MOTOR_GPIO);
     gpio_set_direction(MOTOR_GPIO, GPIO_MODE_OUTPUT);
     motor(false);
-    if (!spk_open(alert_master_volume())) ESP_LOGW(TAG, "speaker not available - vibration only");
-    s_run = true;
-    xTaskCreatePinnedToCore(alert_task, "alert", 4096, NULL, 5, &s_task, 1);
+    s_run = true;  // before the task: system sounds see it at once and do not start
+    if (xTaskCreatePinnedToCore(alert_task, "alert", 4096, NULL, 5, &s_task, 1) != pdPASS) {
+        s_run = false;  // else every system sound stayed silent for good
+        s_task = NULL;
+        ESP_LOGE(TAG, "no memory for the alarm task");
+        return;
+    }
     ESP_LOGI(TAG, "ringing");
 }
 
@@ -134,22 +156,8 @@ void alert_buzz(int ms)
     motor(false);
 }
 
-void alert_beeps(int n)
-{
-    if (s_run || n <= 0) return;  // the alarm owns the speaker
-    if (!spk_open(alert_master_volume())) return;  // Settings > System Sounds
-    s_tone = true;
-    for (int i = 0; i < n; i++) {
-        beep(160);
-        silence(i + 1 < n ? 160 : 60);
-    }
-    s_tone = false;
-    spk_close();
-}
-
 /* ---------- system sounds (Settings > System Sounds) ---------- */
 
-static SemaphoreHandle_t s_sys_mtx;  // one system sound at a time
 static volatile bool s_morse_on;      // a Morse call is queued or playing
 
 
@@ -159,14 +167,13 @@ static bool sys_open(TickType_t wait)
 {
     int pct = alert_master_volume() * alert_sys_volume() / 100;
     if (s_run || pct <= 0) return false;  // muted, or the alarm owns the speaker
-    if (!s_sys_mtx) s_sys_mtx = xSemaphoreCreateMutex();
-    if (xSemaphoreTake(s_sys_mtx, wait) != pdTRUE) return false;
+    if (!spk_sem() || xSemaphoreTake(s_spk_sem, wait) != pdTRUE) return false;
     if (!spk_open(pct)) goto fail;
     static EXT_RAM_BSS_ATTR int16_t z[AUDIO_RATE / 50 * 2];  // the amplifier needs a moment after opening
     for (int i = 0; i < 6; i++) esp_codec_dev_write(s_spk, z, sizeof(z));
     return true;
 fail:
-    xSemaphoreGive(s_sys_mtx);
+    xSemaphoreGive(s_spk_sem);
     return false;
 }
 
@@ -175,7 +182,7 @@ static void sys_close(void)
     static EXT_RAM_BSS_ATTR int16_t z[AUDIO_RATE / 50 * 2];
     for (int i = 0; i < 3; i++) esp_codec_dev_write(s_spk, z, sizeof(z));  // let the end play out
     spk_close();
-    xSemaphoreGive(s_sys_mtx);
+    xSemaphoreGive(s_spk_sem);
 }
 
 // Morse: a soft 700 Hz tone, 60 ms per dot, with short fades (no clicks)

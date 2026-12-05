@@ -28,6 +28,7 @@
 #include <time.h>
 
 #include "ble.h"
+#include "buddy.h"
 #include "clock.h"
 #include "esp_err.h"
 #include "bsp/esp-bsp.h"
@@ -1316,6 +1317,7 @@ void ui_tick(float face_up)
 {
     lv_obj_t *act = lv_screen_active();
     s_tick++;
+    buddy_ui_tick();
 
     if (s_tick % 10 == 1) {  // every ~2 s
         s_pwr_ok = power_read(&s_pwr) == ESP_OK;

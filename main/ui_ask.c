@@ -347,7 +347,9 @@ ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int ti
     lv_obj_set_size(s_ta, 410 - 2 * (KB_EDGE + TEXT_IN), 96);
     lv_obj_set_style_margin_left(s_ta, TEXT_IN, 0);
     lv_obj_set_style_text_font(s_ta, s_f26, 0);
-    lv_textarea_set_max_length(s_ta, sizeof(s_text) - 1);
+    // characters, not bytes: the keyboard types at most 2 bytes per letter (Turkish), so this fits s_text whole
+    // (511 characters could be 1022 bytes, and the copy below cut a letter in two: an answer that is not UTF-8)
+    lv_textarea_set_max_length(s_ta, (sizeof(s_text) - 1) / 2);
     if (placeholder && placeholder[0]) lv_textarea_set_placeholder_text(s_ta, placeholder);
     lv_obj_t *kb = lv_keyboard_create(s_ov);
     lv_obj_set_size(kb, LV_PCT(100), 230);

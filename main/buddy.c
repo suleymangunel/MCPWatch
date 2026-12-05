@@ -34,6 +34,9 @@
 #include "settings.h"
 #include "ui.h"
 #include "ui_ask.h"
+#include "file_server.h"
+#include "queue_client.h"
+#include "wifi_mgr.h"
 
 static const char *TAG = "buddy";
 
@@ -218,6 +221,7 @@ static struct {
     uint32_t written;  // bytes of the current file
     int files;
 } s_push;
+static SemaphoreHandle_t s_push_mux;  // s_push: the rx task writes, buddy_link (NimBLE / UI task) closes
 
 // a plain file or folder name: no path parts, nothing hidden, nothing odd
 static bool safe_name(const char *s)
@@ -410,7 +414,9 @@ static void handle_cmd(const char *cmd, const cJSON *j)
         ack(cmd, true, NULL);
     } else if (!strcmp(cmd, "char_begin") || !strcmp(cmd, "file") || !strcmp(cmd, "chunk") ||
                !strcmp(cmd, "file_end") || !strcmp(cmd, "char_end")) {
+        xSemaphoreTake(s_push_mux, portMAX_DELAY);
         push_cmd(cmd, j);  // folder push to the SD card
+        xSemaphoreGive(s_push_mux);
     } else {
         ack(cmd, false, "unsupported");
     }
@@ -551,6 +557,9 @@ static void ask_task(void *arg)
             int idx = -1;
             int64_t t0 = esp_timer_get_time();
             ui_ask_result_t r = ui_ask_choice(msg, BUTTONS, 2, ASK_TIMEOUT_S, &idx);
+            // the question screen switched Wi-Fi to full power (ui_ask.c) for an answer that goes over Wi-Fi;
+            // this one goes over Bluetooth: back to power save unless the web server or a queue round needs it
+            if (!file_server_running() && !queue_busy()) wifi_mgr_set_performance(false);
             uint32_t took_s = (uint32_t)((esp_timer_get_time() - t0 + 500000) / 1000000);
 
             xSemaphoreTake(s_mux, portMAX_DELAY);
@@ -570,10 +579,24 @@ static void ask_task(void *arg)
 /* ---------- pairing code on the screen ---------- */
 
 static lv_obj_t *s_code_ov;
+static volatile bool s_code_hide;  // hiding the code could not get the display lock: buddy_ui_tick does it
+
+void buddy_ui_tick(void)  // UI task, display lock held
+{
+    if (s_code_hide && s_code_ov) {
+        lv_obj_delete(s_code_ov);
+        s_code_ov = NULL;
+    }
+    s_code_hide = false;
+}
 
 void buddy_pairing_code(uint32_t code_plus_1e6)
 {
-    if (!bsp_display_lock(500)) return;
+    if (!bsp_display_lock(500)) {
+        // e.g. Bluetooth switched off in Settings while the code was shown: the UI task holds the lock
+        if (!code_plus_1e6) s_code_hide = true;
+        return;
+    }
     if (s_code_ov) {
         lv_obj_delete(s_code_ov);
         s_code_ov = NULL;
@@ -627,7 +650,11 @@ void buddy_link(bool up)
     s_prompt = false;
     s_prompt_id[0] = 0;
     xSemaphoreGive(s_mux);
-    if (s_push.on) push_end(true);  // the link is gone: close a half-written file
+    if (s_push_mux) {  // the link is gone: close a half-written file - not while the rx task writes to it
+        xSemaphoreTake(s_push_mux, portMAX_DELAY);
+        if (s_push.on) push_end(true);
+        xSemaphoreGive(s_push_mux);
+    }
     s_running = s_waiting = s_total = 0;
     s_last_snap_us = 0;
     if (asking) ui_ask_dismiss();  // the decision could not be sent any more
@@ -665,6 +692,7 @@ void buddy_start(void)
     if (s_rx) return;
     store_load();
     s_mux = xSemaphoreCreateMutex();
+    s_push_mux = xSemaphoreCreateMutex();
     // the 8 KB receive buffer and both stacks in PSRAM (NVS / SD writes from a PSRAM
     // stack are fine here, see psram_task.c; the tasks are never deleted)
     s_rx = xStreamBufferCreateWithCaps(RX_BUF, 1, MALLOC_CAP_SPIRAM);

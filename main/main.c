@@ -196,6 +196,7 @@ void app_main(void)
     esp_err_t pe = esp_pm_configure(&pm);
     if (pe != ESP_OK) ESP_LOGW(TAG, "power management: %s", esp_err_to_name(pe));
     settings_load();
+    alert_init();  // the speaker semaphore, before any task can play a sound
     i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
 
     wrist_wake_config_t cfg = WRIST_WAKE_DEFAULT_CONFIG();
@@ -255,7 +256,7 @@ void app_main(void)
     if (silent) ESP_LOGI(TAG, "timed wake-up: silent message check");
 
     // radios only while the screen is on; deep sleep switches them off
-    // Wi-Fi starts when the watch face has typed its "4:WIFI" line (queue_gate_wifi)
+    // Wi-Fi starts when the watch face has typed its "7:WIFI" line (queue_gate_wifi)
     queue_init();  // MCP option: every wake-up connect Wi-Fi and look for Claude's questions
     // woke by itself for an alarm / timer / reminder (not by BOOT or the wrist) while the
     // timed checks are on: no message check now; only wake-ups the user makes check
@@ -274,10 +275,12 @@ void app_main(void)
     bool bt_pending = settings_get_bt();
     int64_t bt_wait_from = esp_timer_get_time();
 
-    xTaskCreateWithCaps(boot_button_task, "bootbtn", 7168, NULL, 3, NULL, MALLOC_CAP_SPIRAM);  // stack in PSRAM  // big: renders the screenshot (LVGL) and writes the SD
+    // stack in PSRAM; big: renders the screenshot (LVGL) and writes the SD
+    if (xTaskCreateWithCaps(boot_button_task, "bootbtn", 7168, NULL, 3, NULL, MALLOC_CAP_SPIRAM) != pdPASS)
+        ESP_LOGE(TAG, "no memory for the BOOT button task: BOOT does not sleep or take screenshots");
     while (true) {
         mcp_tick();  // MCP server follows its switch and Wi-Fi
-        {   // low-battery warning: it keeps its own timing (30 s, 2 s while confirming)
+        {   // low-battery warning: it keeps its own timing (looks every 5 s)
             battery_warn_tick();
         }
         static int64_t mem_t;  // internal RAM (Wi-Fi + Bluetooth need it): debug log every 10 s

@@ -50,8 +50,8 @@ static volatile bool s_replied;    // an answer went out in this round
 static volatile int64_t s_replied_us;  // when the last answer reached the Mac: the face shows REPLY SENT
 #define REPLIED_SHOW_US (4 * 1000000LL)  // for this long (the round itself ends a moment after the answer)
 static int64_t s_check_start;      // us, when the current look began
-// The watch face types its lines first: Wi-Fi starts when "4:WIFI" is written,
-// the queue is looked at when "5:MCP SRV" is written. Fallback: GATE_FALLBACK_MS.
+// The watch face types its lines first: Wi-Fi starts when "7:WIFI" is written,
+// the queue is looked at when "8:MCP SRV" is written. Fallback: GATE_FALLBACK_MS.
 #define GATE_FALLBACK_MS 10000
 static volatile bool s_gate_wifi, s_gate_mcp;
 static volatile bool s_now;         // "Check now" pressed: look at once (even with the option off)

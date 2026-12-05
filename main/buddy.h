@@ -15,6 +15,7 @@ void buddy_rx(const uint8_t *data, size_t len);  // bytes written to NUS RX (Nim
 void buddy_link(bool up);                        // BLE connected / disconnected
 // Pairing passkey to show: code + 1000000 (so 000000 is possible), 0 = hide.
 void buddy_pairing_code(uint32_t code_plus_1e6);
+void buddy_ui_tick(void);  // from ui_tick (display lock held): finishes a hide that could not get the lock
 
 bool buddy_linked(void);            // paired, encrypted, and a snapshot came in the last 30 s
 bool buddy_session_running(void);  // linked and a session is generating

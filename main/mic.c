@@ -65,7 +65,15 @@ bool mic_acquire(void)
     }
     esp_codec_dev_set_in_gain(s_mic, MIC_GAIN_DB);
     s_run = true;
-    xTaskCreatePinnedToCore(mic_task, "mic", 4096, NULL, 6, &s_task, 1);
+    if (xTaskCreatePinnedToCore(mic_task, "mic", 4096, NULL, 6, &s_task, 1) != pdPASS) {
+        ESP_LOGE(TAG, "no memory for the microphone task");
+        s_run = false;
+        s_task = NULL;
+        esp_codec_dev_close(s_mic);
+        s_mic = NULL;
+        audio_mic_release();
+        goto fail;
+    }
     ESP_LOGI(TAG, "on, free internal RAM %u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     return true;
 fail:
@@ -78,7 +86,9 @@ void mic_release(void)
     if (s_users <= 0 || --s_users > 0) return;
     s_run = false;
     s_stream = false;
-    for (int i = 0; i < 50 && s_task; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    // a read takes 20 ms: wait for the task to end before the device is closed under it (was 0.5 s, then closed anyway)
+    for (int i = 0; i < 200 && s_task; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    if (s_task) ESP_LOGW(TAG, "the microphone task did not end in 2 s");
     esp_codec_dev_close(s_mic);
     s_mic = NULL;
     audio_mic_release();  // frees the I2S channels unless the speaker plays

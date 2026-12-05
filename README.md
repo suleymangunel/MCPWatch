@@ -741,7 +741,8 @@ Two small scripts connect Claude Code's [hooks](https://code.claude.com/docs/en/
 (`watch_event.sh`: built-in `sh` and `curl`; `watch_permission.sh` hands over to `watch_queue.py permission`, Python
 standard library):
 
-- `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background.
+- `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background
+  (only the fields the watch shows: the tool, the command or file name, the prompt; a file's contents never go).
   The face line `8:MCP SRV` shows **WORKING** / **WAITING**, the tower reacts, and **Buddy → Claude Code** lists what
   Claude is doing.
 - `mac/watch_permission.sh` asks permission prompts on the watch: **Allow / Deny / Ask in terminal**. Claude Code
