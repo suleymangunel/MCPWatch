@@ -217,6 +217,13 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Timer after a restart, and REPLY SENT (2026-12-05):** (1) after a restart (flash, USB reset) the "Set timer"
+  check never ran while the watch stayed awake: `s_last_check` (RTC memory) was 0 and `timed_due()` returned false
+  until some other check happened - on USB, where the watch does not deep-sleep, for ever. Now it counts from the
+  first look. Tested: first check ~1 min after the flash. (2) `8:MCP SRV REPLY SENT` was practically never seen: it
+  needed the round still running, and the round ends a moment after the answer. Now it shows for 4 s after the answer
+  reaches the Mac. Tested: 4 s in MCP screenshots (`face_reply_sent.jpg`).
+
 - **Small items from claude-collab 12 (2026-12-05):** K1 Buddy page lines without markdown (`**`, backticks, list
   markers, links -> text; `_`/`*` alone kept); K2 the queue answers 400 to a non-number field or a non-object body
   instead of dropping the connection, and refuses an empty message (such a body had queued an empty question);

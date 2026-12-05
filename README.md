@@ -272,7 +272,7 @@ time. After the typing, the values refresh four times a second; states marked *b
 | `5:BT` | `OFF`, `ON`, `PAIRING`, `DESKTOP`, `WORKING` / `APPROVE` (blinking) | Bluetooth: on but not linked, pairing, Claude Desktop linked, a Desktop session at work, a Desktop permission prompt waiting |
 | `6:WALKIE` | `OFF`, `STARTING`, `ON`, `LIVE 2` | live microphone ([Walkie](#walkie-live-listening)); `LIVE n` = n listeners |
 | `7:WIFI` | `OFF`, `CONNECTING` (blinking), `ONLINE`, `FAILED`, `NO NETWORK` | Wi-Fi |
-| `8:MCP SRV` | `OFFLINE`, `STANDBY`, `ACTIVE`, `CHECKING` / `WORKING` / `WAITING` (blinking), `AWAIT REPLY`, `REPLY SENT` | MCP server and queue both off; on but no Wi-Fi yet; online; looking at the queue; Claude Code at work or waiting for you (its hooks); a question on the screen; the answer went out |
+| `8:MCP SRV` | `OFFLINE`, `STANDBY`, `ACTIVE`, `CHECKING` / `WORKING` / `WAITING` (blinking), `AWAIT REPLY`, `REPLY SENT` | MCP server and queue both off; on but no Wi-Fi yet; online; looking at the queue; Claude Code at work or waiting for you (its hooks); a question on the screen; the answer reached the Mac (shown for 4 s) |
 
 The tower behind the lines shows the same state:
 
@@ -290,6 +290,7 @@ The tower behind the lines shows the same state:
   <tr>
     <td align="center"><img src="docs/screenshots/face_working.jpg" width="205" alt="Face: Claude Code at work"><br><sub>Claude Code at work: <code>WORKING</code>, sparks on the dome</sub></td>
     <td align="center"><img src="docs/screenshots/face_waiting.jpg" width="205" alt="Face: Claude Code waits for you"><br><sub>Claude Code waits for you: <code>WAITING</code>, the dome pulses red</sub></td>
+    <td align="center"><img src="docs/screenshots/face_reply_sent.jpg" width="205" alt="Face: the answer went out"><br><sub>The answer reached the Mac: <code>REPLY SENT</code> for 4 s, rings fly out</sub></td>
   </tr>
 </table>
 

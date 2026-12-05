@@ -46,7 +46,9 @@ static bool auto_on(void) { return s_enabled && !s_suppress; }
 static int s_interval_min = 1;     // look again every N minutes while Wi-Fi stays on (MCP menu)
 static volatile bool s_busy = true;
 static volatile bool s_checking;   // talking to the queue right now (for the blinking sign)
-static volatile bool s_replied;    // an answer went out in this round (face shows REPLY SENT)
+static volatile bool s_replied;    // an answer went out in this round
+static volatile int64_t s_replied_us;  // when the last answer reached the Mac: the face shows REPLY SENT
+#define REPLIED_SHOW_US (4 * 1000000LL)  // for this long (the round itself ends a moment after the answer)
 static int64_t s_check_start;      // us, when the current look began
 // The watch face types its lines first: Wi-Fi starts when "4:WIFI" is written,
 // the queue is looked at when "5:MCP SRV" is written. Fallback: GATE_FALLBACK_MS.
@@ -414,7 +416,10 @@ static bool handle_one(const char *ip)
     bool sent = false;
     if (r == UI_ASK_OK || r == UI_ASK_CANCELLED) {
         sent = answer(ip, a);
-        if (sent) s_replied = true;
+        if (sent) {
+            s_replied = true;
+            s_replied_us = esp_timer_get_time();
+        }
         set_status(sent ? "Answered" : "Answer not delivered (asked again next time)");
     } else {
         set_status(r == UI_ASK_TIMEOUT ? "Question timed out on the watch" : "Watch busy");
@@ -595,7 +600,11 @@ void queue_timer_restart(void) { s_last_check = time(NULL); }
 // wake-up" says
 static bool timed_due(void)
 {
-    if (!queue_sleep_enabled() || !s_last_check) return false;
+    if (!queue_sleep_enabled()) return false;
+    if (!s_last_check) {  // after a restart (s_last_check lives in RTC memory): count from now,
+        s_last_check = time(NULL);  // else the timer never fired while the watch stayed awake (on USB)
+        return false;
+    }
     return time(NULL) >= s_last_check + (int64_t)queue_interval() * 60;
 }
 
@@ -640,7 +649,10 @@ void queue_check_now(void)
 // talking to the queue now (not while a question is open)
 bool queue_checking(void) { return (s_enabled || s_checking) && s_checking && !ui_ask_active() && !s_replied; }
 // answer sent, round still finishing (looking for a next question, Wi-Fi going off)
-bool queue_replied(void) { return s_checking && s_replied && !ui_ask_active(); }
+bool queue_replied(void)
+{
+    return s_replied_us && esp_timer_get_time() - s_replied_us < REPLIED_SHOW_US && !ui_ask_active();
+}
 const char *queue_host(void) { return s_host; }
 const char *queue_status(void) { return s_status; }
 
