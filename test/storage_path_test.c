@@ -60,7 +60,7 @@ int main(void)
     rel[0] = '/';
     memset(rel + 1, 'x', room);
     rel[1 + room] = 0;
-    char want[STORAGE_PATH_MAX + 8];
+    char want[sizeof(rel) + 8];  // room for any rel: GCC checks the snprintf below against it
     snprintf(want, sizeof(want), "/sdcard%s", rel);
     ok(VOL_SD, rel, want);
     rel[1 + room] = 'x';
