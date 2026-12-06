@@ -590,3 +590,7 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 The watch now centers the Claude and OpenAI symbols (36 px each, 20 px apart) and pulses the sender's logo. The firmware was flashed and verified. During the Dec 6 permission tests the Mac received an Allow from the watch at 18:58:25 and an Ask in terminal at 19:03:41. These tests exercised the queue. One earlier request was withdrawn when the calling agent terminated its pending tool call.
 
 The 68-row battery log contained seven consecutive USB-free timed wake-ups on Dec 6 from 08:20:03 to 09:49:51 at approximately 15-minute intervals. The voltage-derived reading fell from 83% to 75% (8 percentage points in 89 min 48 s, about 5.35 points/hour). The watch also delivered messages during this interval. At 09:53:51 an ordinary wake read 77%; the next recorded sample was on USB. This short mixed-use interval does not establish full-charge runtime.
+
+## S2 overnight battery run — 2026-12-07 00:49 Istanbul
+
+User reported start at 78%. Planned conditions: USB disconnected, MCP server and Bluetooth off, 15-minute checks with deep sleep between checks. Start time is the Mac timestamp of the report. User-confirmed target: 24 timed wake-ups, expected around 06:49 Istanbul after six hours. Verify actual wake intervals and USB status from the watch log after the run.
