@@ -8,13 +8,13 @@ typedef enum { UI_ASK_OK = 0, UI_ASK_TIMEOUT, UI_ASK_CANCELLED, UI_ASK_BUSY, UI_
 
 #define UI_ASK_MAX_BUTTONS 4
 // Shows the message and 1..4 buttons; *index = the button pressed.
-ui_ask_result_t ui_ask_choice(const char *message, const char *const *buttons, int n, int timeout_s, int *index);
+ui_ask_result_t ui_ask_choice(bool codex, const char *message, const char *const *buttons, int n, int timeout_s, int *index);
 // Shows the message and a keyboard (Turkish letters); the typed text goes to out.
-ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len);
+ui_ask_result_t ui_ask_text(bool codex, const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len);
 bool ui_ask_active(void);   // a question is on the screen: keep the watch awake
 // Notification: the message with an OK button for `seconds`; chime + vibration unless
 // quiet. Returns at once (nothing is waited for). A newer one replaces the older.
-bool ui_ask_notify(const char *message, int seconds, bool quiet);
+bool ui_ask_notify(bool codex, const char *message, int seconds, bool quiet);
 // The same card with the watch's own heading (no Claude logo), e.g. a battery warning.
 bool ui_ask_alert(const char *title, uint32_t color, const char *message, int seconds);
 // Closes the open question from outside (it returns UI_ASK_CANCELLED), e.g. when a

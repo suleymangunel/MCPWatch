@@ -209,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
             if not waiting:
                 return self.reply(204)
             q = waiting[0]
-            item = {k: q[k] for k in ("id", "type", "message", "buttons", "placeholder", "seconds", "quiet") if k in q}
+            item = {k: q[k] for k in ("id", "type", "message", "buttons", "placeholder", "seconds", "quiet", "from_codex") if k in q}
             item["waiting"] = len(waiting)
             item["timeout_s"] = max(5, int(q["expires"] - time.time()))
             if "screen_timeout_s" in q:
@@ -289,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
         if req.get("type") == "notify" and not str(req.get("message", "")).strip():
             return self.reply(400, {"error": "message is empty"})
         if req.get("type") == "notify":  # queued and answered at once: nobody waits for it
-            q = {"id": uuid.uuid4().hex[:12], "type": "notify", "message": str(req.get("message", ""))[:600],
+            q = {"id": uuid.uuid4().hex[:12], "type": "notify", "from_codex": req.get("from_codex") is True, "message": str(req.get("message", ""))[:600],
                  "seconds": max(3, min(int(req.get("seconds", 15)), 300)), "quiet": bool(req.get("quiet")),
                  "created": time.time(), "expires": time.time() + max(60, min(int(req.get("timeout_s", 3600)), 86400))}
             with lock:
@@ -307,6 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             "type": "text" if req.get("type") == "text" else "choice",
             "message": str(req.get("message", ""))[:600],
             "buttons": [str(b)[:24] for b in (req.get("buttons") or ["Yes", "No"])][:4],
+            "from_codex": req.get("from_codex") is True,
             "placeholder": str(req.get("placeholder", ""))[:60],
             "created": time.time(),
             "expires": time.time() + wait,

@@ -380,10 +380,12 @@ static bool handle_one(const char *ip)
     const cJSON *id = cJSON_GetObjectItem(q, "id"), *type = cJSON_GetObjectItem(q, "type");
     const cJSON *msg = cJSON_GetObjectItem(q, "message"), *btns = cJSON_GetObjectItem(q, "buttons");
     const cJSON *to = cJSON_GetObjectItem(q, "timeout_s"), *ph = cJSON_GetObjectItem(q, "placeholder");
+    bool codex = cJSON_IsTrue(cJSON_GetObjectItem(q, "from_codex"));
     s_incoming = true;  // the background shows "message in" during the short wait below
     min_check_time();  // the sign blinks a little before the question appears
     int timeout = cJSON_IsNumber(to) ? to->valueint : 120;
     const cJSON *screen_timeout = cJSON_GetObjectItem(q, "screen_timeout_s");
+    // Codex: use the explicit screen timeout for new requests and keep the legacy cap for older ones.
     bool timed_question = cJSON_IsNumber(screen_timeout);
     int limit = timed_question ? 600 : 300;
     if (timeout > limit) timeout = limit;
@@ -392,14 +394,14 @@ static bool handle_one(const char *ip)
     ui_ask_result_t r;
     if (cJSON_IsString(type) && !strcmp(type->valuestring, "notify")) {  // shown, not waited for
         const cJSON *sec = cJSON_GetObjectItem(q, "seconds"), *quiet = cJSON_GetObjectItem(q, "quiet");
-        bool shown = ui_ask_notify(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsNumber(sec) ? sec->valueint : 15,
+        bool shown = ui_ask_notify(codex, cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsNumber(sec) ? sec->valueint : 15,
                                cJSON_IsTrue(quiet));
         r = shown ? UI_ASK_OK : UI_ASK_ERROR;
         if (shown) cJSON_AddBoolToObject(a, "shown", true);
     } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
         static EXT_RAM_BSS_ATTR char text[512];
         withdraw_watch(ip, cJSON_IsString(id) ? id->valuestring : "", true);
-        r = ui_ask_text(cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsString(ph) ? ph->valuestring : "",
+        r = ui_ask_text(codex, cJSON_IsString(msg) ? msg->valuestring : "", cJSON_IsString(ph) ? ph->valuestring : "",
                         timeout, text, sizeof(text));
         withdraw_watch(ip, NULL, false);
         if (r == UI_ASK_OK) cJSON_AddStringToObject(a, "text", text);
@@ -411,12 +413,13 @@ static bool handle_one(const char *ip)
         if (!n) { caps[0] = "OK"; n = 1; }
         int idx = -1;
         withdraw_watch(ip, cJSON_IsString(id) ? id->valuestring : "", true);
-        r = ui_ask_choice(cJSON_IsString(msg) ? msg->valuestring : "", caps, n, timeout, &idx);
+        r = ui_ask_choice(codex, cJSON_IsString(msg) ? msg->valuestring : "", caps, n, timeout, &idx);
         withdraw_watch(ip, NULL, false);
         if (r == UI_ASK_OK) cJSON_AddNumberToObject(a, "index", idx);
     }
     s_incoming = false;
     if (r == UI_ASK_CANCELLED) cJSON_AddBoolToObject(a, "cancelled", true);
+    // Codex: report a screen timeout to the Mac so a completed question leaves the pending queue.
     bool expired = timed_question && r == UI_ASK_TIMEOUT;
     if (expired) cJSON_AddBoolToObject(a, "timed_out", true);
     bool sent = false;

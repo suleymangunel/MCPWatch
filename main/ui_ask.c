@@ -44,9 +44,9 @@ static bool init_once(void)
 
 static void anim_opa(void *obj, int32_t v) { lv_obj_set_style_opa((lv_obj_t *)obj, (lv_opa_t)v, 0); }
 
-// title NULL: the Claude header (blinking logo + "Claude"); otherwise the watch's own
+// title NULL: the sender logo row; otherwise the watch's own
 // heading in `title_color` (e.g. a battery warning)
-static lv_obj_t *overlay_titled(const char *title, uint32_t title_color, const char *message)
+static lv_obj_t *overlay_titled(bool codex, const char *title, uint32_t title_color, const char *message)
 {
     lv_obj_t *o = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(o);
@@ -61,13 +61,13 @@ static lv_obj_t *overlay_titled(const char *title, uint32_t title_color, const c
     lv_obj_set_style_pad_row(o, 12, 0);
     lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);  // nothing below reacts
-    // header: Claude logo (blinking) + "Claude", centred
+    // header: centred logos; only the sender blinks
     lv_obj_t *h = lv_obj_create(o);
     lv_obj_remove_style_all(h);
     lv_obj_set_size(h, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(h, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(h, 12, 0);
+    lv_obj_set_style_pad_column(h, 20, 0);
     lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE);
     if (title) {
         lv_obj_t *tl = lv_label_create(h);
@@ -75,24 +75,24 @@ static lv_obj_t *overlay_titled(const char *title, uint32_t title_color, const c
         lv_obj_set_style_text_color(tl, lv_color_hex(title_color), 0);
         lv_label_set_text(tl, title);
     } else {
-    extern const lv_image_dsc_t claude_logo;
-    lv_obj_t *logo = lv_image_create(h);
-    lv_image_set_src(logo, &claude_logo);
-    lv_obj_set_style_image_recolor(logo, lv_color_hex(0xd97757), 0);  // Claude orange
-    lv_obj_set_style_image_recolor_opa(logo, LV_OPA_COVER, 0);
-    lv_anim_t an;  // blinks while the question waits (deleted with the overlay)
-    lv_anim_init(&an);
-    lv_anim_set_var(&an, logo);
-    lv_anim_set_exec_cb(&an, anim_opa);
-    lv_anim_set_values(&an, LV_OPA_COVER, 40);
-    lv_anim_set_duration(&an, 500);
-    lv_anim_set_reverse_duration(&an, 500);
-    lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_start(&an);
-    lv_obj_t *ht = lv_label_create(h);
-    lv_obj_set_style_text_font(ht, s_f34 ? s_f34 : glass_font(26), 0);
-    lv_obj_set_style_text_color(ht, lv_color_hex(0xd97757), 0);
-    lv_label_set_text(ht, "Claude");
+        extern const lv_image_dsc_t claude_logo, openai_logo;
+        lv_obj_t *claude = lv_image_create(h);
+        lv_image_set_src(claude, &claude_logo);
+        lv_obj_set_style_image_recolor(claude, lv_color_hex(0xd97757), 0);
+        lv_obj_set_style_image_recolor_opa(claude, LV_OPA_COVER, 0);
+        lv_obj_t *openai = lv_image_create(h);
+        lv_image_set_src(openai, &openai_logo);
+        lv_obj_set_style_image_recolor(openai, lv_color_white(), 0);
+        lv_obj_set_style_image_recolor_opa(openai, LV_OPA_COVER, 0);
+        lv_anim_t an;  // blinks while the question waits (deleted with the overlay)
+        lv_anim_init(&an);
+        lv_anim_set_var(&an, codex ? openai : claude);
+        lv_anim_set_exec_cb(&an, anim_opa);
+        lv_anim_set_values(&an, LV_OPA_COVER, 40);
+        lv_anim_set_duration(&an, 500);
+        lv_anim_set_reverse_duration(&an, 500);
+        lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_start(&an);
     }
     lv_obj_t *m = lv_label_create(o);
     lv_obj_set_width(m, LV_PCT(100));
@@ -103,7 +103,7 @@ static lv_obj_t *overlay_titled(const char *title, uint32_t title_color, const c
     return o;
 }
 
-static lv_obj_t *overlay(const char *message) { return overlay_titled(NULL, 0, message); }
+static lv_obj_t *overlay(bool codex, const char *message) { return overlay_titled(codex, NULL, 0, message); }
 
 static void buzz(void);
 
@@ -131,14 +131,14 @@ static void on_notify_timer(lv_timer_t *t)
     notify_close();
 }
 
-static bool notify_show(const char *title, uint32_t color, const char *message, int seconds, bool quiet)
+static bool notify_show(bool codex, const char *title, uint32_t color, const char *message, int seconds, bool quiet)
 {
     bsp_display_lock(0);
     bool ok = init_once();
     if (ok) {
         notify_close();  // a newer notification replaces the older one
         ui_screen_on();
-        lv_obj_t *o = overlay_titled(title, color, message);
+        lv_obj_t *o = overlay_titled(codex, title, color, message);
         lv_obj_t *b = lv_button_create(o);
         lv_obj_set_size(b, LV_PCT(100), 64);
         lv_obj_set_style_radius(b, 32, 0);
@@ -161,11 +161,11 @@ static bool notify_show(const char *title, uint32_t color, const char *message, 
     return ok;
 }
 
-bool ui_ask_notify(const char *message, int seconds, bool quiet) { return notify_show(NULL, 0, message, seconds, quiet); }
+bool ui_ask_notify(bool codex, const char *message, int seconds, bool quiet) { return notify_show(codex, NULL, 0, message, seconds, quiet); }
 
 bool ui_ask_alert(const char *title, uint32_t color, const char *message, int seconds)
 {
-    return notify_show(title, color, message, seconds, false);
+    return notify_show(false, title, color, message, seconds, false);
 }
 
 static void on_button(lv_event_t *e)
@@ -289,14 +289,14 @@ static ui_ask_result_t begin(void)
     return UI_ASK_OK;
 }
 
-ui_ask_result_t ui_ask_choice(const char *message, const char *const *buttons, int n, int timeout_s, int *index)
+ui_ask_result_t ui_ask_choice(bool codex, const char *message, const char *const *buttons, int n, int timeout_s, int *index)
 {
     if (n < 1 || n > UI_ASK_MAX_BUTTONS) return UI_ASK_ERROR;
     ui_ask_result_t b0 = begin();
     if (b0 != UI_ASK_OK) return b0;
     bsp_display_lock(0);
     ui_screen_on();
-    s_ov = overlay(message);
+    s_ov = overlay(codex, message);
     lv_obj_t *box = lv_obj_create(s_ov);
     lv_obj_remove_style_all(box);
     lv_obj_set_size(box, LV_PCT(100), LV_SIZE_CONTENT);
@@ -327,14 +327,14 @@ ui_ask_result_t ui_ask_choice(const char *message, const char *const *buttons, i
     return r;
 }
 
-ui_ask_result_t ui_ask_text(const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len)
+ui_ask_result_t ui_ask_text(bool codex, const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len)
 {
     ui_ask_result_t b0 = begin();
     if (b0 != UI_ASK_OK) return b0;
     s_text[0] = 0;
     bsp_display_lock(0);
     ui_screen_on();
-    s_ov = overlay(message);
+    s_ov = overlay(codex, message);
     lv_obj_set_style_pad_row(s_ov, 8, 0);
     // wide keyboard: the screen keeps a 6 px edge, the text above stays 20 px in
     lv_obj_set_style_pad_hor(s_ov, KB_EDGE, 0);

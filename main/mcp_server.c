@@ -253,7 +253,7 @@ static cJSON *tool_ask_choice(const cJSON *args)
     utf8_cut(msg, sizeof(msg), m->valuestring);
     int timeout = timeout_arg(args, 120);
     int idx = -1;
-    ui_ask_result_t r = ui_ask_choice(msg, ptrs, n, timeout, &idx);
+    ui_ask_result_t r = ui_ask_choice(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), msg, ptrs, n, timeout, &idx);
     cJSON *o = cJSON_CreateObject();
     if (r == UI_ASK_OK) {
         cJSON_AddStringToObject(o, "status", "answered");
@@ -276,7 +276,7 @@ static cJSON *tool_ask_text(const cJSON *args)
     utf8_cut(msg, sizeof(msg), m->valuestring);
     int timeout = timeout_arg(args, 300);
     static EXT_RAM_BSS_ATTR char text[512];
-    ui_ask_result_t r = ui_ask_text(msg, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
+    ui_ask_result_t r = ui_ask_text(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), msg, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
     cJSON *o = cJSON_CreateObject();
     if (r == UI_ASK_OK) {
         cJSON_AddStringToObject(o, "status", "answered");
@@ -402,7 +402,7 @@ static cJSON *tool_notify(const cJSON *args)
     char msg[MSG_MAX * 2 + 1];
     utf8_cut(msg, sizeof(msg), m->valuestring);
     cJSON *o = cJSON_CreateObject();
-    cJSON_AddStringToObject(o, "status", ui_ask_notify(msg, s, quiet) ? "shown" : "error");
+    cJSON_AddStringToObject(o, "status", ui_ask_notify(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), msg, s, quiet) ? "shown" : "error");
     cJSON_AddNumberToObject(o, "seconds", s);
     return json_result(o);
 }
@@ -1175,7 +1175,7 @@ esp_err_t mcp_pair_handle(httpd_req_t *req)
     // Deny first: the first button is the highlighted one, and an unexpected question should not be one tap from Allow
     static const char *const btns[] = {"Deny", "Allow"};
     int idx = -1;
-    ui_ask_result_t r = ui_ask_choice(msg, btns, 2, PAIR_ASK_S, &idx);
+    ui_ask_result_t r = ui_ask_choice(false, msg, btns, 2, PAIR_ASK_S, &idx);
     if (r == UI_ASK_BUSY) return pair_reply(req, "409 Conflict", "{\"error\":\"another question is on the watch\"}");
     if (r != UI_ASK_OK || idx != 1) {
         int n = sizeof(PAIR_QUIET_US) / sizeof(PAIR_QUIET_US[0]);
@@ -1288,7 +1288,7 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     s_hook_fd = httpd_req_to_sockfd(req);
     s_hook_watch = true;
     if (psram_task_start(&s_hook_watch_t, hook_watch_task, "hook_watch", 3072, 3, NULL) != ESP_OK) s_hook_watch = false;
-    ui_ask_result_t r = ui_ask_choice(msg, btns, 3, HOOK_ASK_S, &idx);
+    ui_ask_result_t r = ui_ask_choice(false, msg, btns, 3, HOOK_ASK_S, &idx);
     s_hook_fd = -1;
     for (int i = 0; i < 20 && s_hook_watch; i++) vTaskDelay(pdMS_TO_TICKS(50));  // let the watcher end
     log_call(toolname, r == UI_ASK_OK);

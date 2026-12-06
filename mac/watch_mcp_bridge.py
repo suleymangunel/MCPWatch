@@ -274,18 +274,20 @@ def via_queue(msg, msg_id):
     try:
         if name == "notify":
             seconds = a.get("seconds", QUEUE_NOTIFY_SECONDS)
-            ans = wq.post_ask({"type": "notify", "message": message, "quiet": bool(a.get("quiet")),
+            ans = wq.post_ask({"type": "notify", "from_codex": a.get("from_codex") is True, "message": message, "quiet": bool(a.get("quiet")),
                                "seconds": seconds if isinstance(seconds, int) else QUEUE_NOTIFY_SECONDS,
                                "timeout_s": QUEUE_WAIT_S})
             log("watch asleep: notify queued (%s)" % ans.get("id"))
             return tool_result(msg_id, {"status": "queued", "via": "queue", "id": ans.get("id"),
                                         "note": "The watch is asleep: it shows this at its next check (within "
                                                 "24 hours, or it is dropped)."})
-        req = {"message": message, "timeout_s": QUEUE_WAIT_S, "pid": os.getpid()}  # the bridge gone: withdrawn
+        req = {"from_codex": a.get("from_codex") is True, "message": message, "timeout_s": QUEUE_WAIT_S, "pid": os.getpid()}  # the bridge gone: withdrawn
+        # Codex: preserve the requested screen time independently of the queue lifetime.
         default = 120 if name == "ask_choice" else 300
         timeout = a.get("timeout_seconds", default)
         req["screen_timeout_s"] = max(5, min(600, timeout)) if type(timeout) is int else default
         if name == "ask_choice":
+            # Codex: apply the watch's button validation before queuing an offline question.
             buttons = a.get("buttons")
             if (not isinstance(buttons, list) or not 1 <= len(buttons) <= 4
                     or not all(isinstance(b, str) and b for b in buttons)):
@@ -362,9 +364,15 @@ def unreachable(msg_id, method):
         send({"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32000, "message": "watch not reachable"}})
 
 
+client_is_codex = False
+
+
 def handle(msg):
+    global client_is_codex
     method, msg_id = msg.get("method"), msg.get("id")
     if method == "initialize":  # answered here: Claude Desktop connects even if the watch sleeps
+        info = (msg.get("params") or {}).get("clientInfo") or {}
+        client_is_codex = "codex" in str(info.get("name", "")).lower()
         pv = (msg.get("params") or {}).get("protocolVersion")
         if pv not in ("2025-06-18", "2025-03-26", "2024-11-05"):  # the versions the watch speaks
             pv = "2025-06-18"
@@ -382,6 +390,8 @@ def handle(msg):
         return
     if method == "tools/call" and (msg.get("params") or {}).get("name") == "live_listen_stop":
         stop_player()  # the Mac player goes off even if the watch cannot be reached
+    if method == "tools/call" and (msg.get("params") or {}).get("name") in ("notify", "ask_choice", "ask_text"):
+        msg["params"].setdefault("arguments", {})["from_codex"] = client_is_codex
     why = {}
     r = forward(msg, CALL_TIMEOUT if method == "tools/call" else 10, why)
     if r is None and method == "tools/call" and why.get("reason") == "not_delivered":

@@ -556,7 +556,7 @@ static void ask_task(void *arg)
 
             int idx = -1;
             int64_t t0 = esp_timer_get_time();
-            ui_ask_result_t r = ui_ask_choice(msg, BUTTONS, 2, ASK_TIMEOUT_S, &idx);
+            ui_ask_result_t r = ui_ask_choice(false, msg, BUTTONS, 2, ASK_TIMEOUT_S, &idx);
             // the question screen switched Wi-Fi to full power (ui_ask.c) for an answer that goes over Wi-Fi;
             // this one goes over Bluetooth: back to power save unless the web server or a queue round needs it
             if (!file_server_running() && !queue_busy()) wifi_mgr_set_performance(false);
