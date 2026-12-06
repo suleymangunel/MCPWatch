@@ -126,12 +126,13 @@ silent, remote live microphone that plays on the Mac.
 
 There are three ways to reach the watch:
 
-1. **Directly (MCP).** Claude Code talks HTTP MCP to the watch. Claude Desktop starts the local stdio bridge
-   `mac/watch_mcp_bridge.py`, which forwards to the watch. The answer comes back immediately, as long as the watch
-   is awake and on Wi-Fi.
+1. **Directly (MCP).** Claude Code and Claude Desktop start the local stdio bridge `mac/watch_mcp_bridge.py`, which
+   forwards to the watch. The answer comes back immediately, as long as the watch is awake and on Wi-Fi. (Claude
+   Code can also talk HTTP MCP to the watch without the bridge: [step 3](#3-claude-code).)
 2. **Through the queue.** The watch spends most of its time in deep sleep. `mac/watch_queue.py` keeps questions on
    the Mac; the watch picks them up whenever it wakes (wrist raise, BOOT button, or a timed silent wake), shows
-   them and posts the answer back.
+   them and posts the answer back. The bridge sends `notify`, `ask_choice` and `ask_text` there by itself when the
+   watch cannot be reached; they wait up to 24 hours.
 3. **Over Bluetooth (Hardware Buddy).** Claude Desktop's own Bluetooth API sends its permission prompts to the
    watch, which shows Allow / Deny and sends the decision back
    (see [Claude Desktop over Bluetooth](#claude-desktop-over-bluetooth-hardware-buddy)).
@@ -142,7 +143,7 @@ There are three ways to reach the watch:
 |---|---|---|
 | Permission prompts (Allow / Deny) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_permission.sh` hook), or the **queue** while the watch sleeps |
 | What Claude is doing (face, Buddy pages) | **Bluetooth** (Hardware Buddy) | **Wi-Fi + MCP server** (`watch_event.sh` hook) |
-| The watch's tools (`ask_choice`, `notify`, `screenshot`, …) | **Wi-Fi + MCP server** (through the bridge) | **Wi-Fi + MCP server** (direct) |
+| The watch's tools (`ask_choice`, `notify`, `screenshot`, …) | **Wi-Fi + MCP server** (through the bridge); `notify` / `ask_*` through the **queue** while the watch sleeps | the same |
 | The queue (questions while the watch sleeps) | — | **Wi-Fi** (the watch looks when it wakes; no MCP server needed) |
 
 Hardware Buddy is Claude Desktop's own Bluetooth feature; the terminal Claude Code has no Bluetooth link, so Wi-Fi is
@@ -707,7 +708,7 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 | — or install from the browser | **on the computer:** open the [install page](https://suleymangunel.github.io/MCPWatch/install/) in Chrome, Edge or Opera. |
 | 1. Wi-Fi, 2. MCP server | **on the watch:** Settings → Wi-Fi, then MCP → Server on; MCP → Connection shows the IP and the token. |
 | Token and address files | **Pairing** (nothing to type): *Run `mac/watch_queue.py pair --claude-code` in this repository.* It finds the watch, prints a code; **on the watch** press **Allow** when it shows the same code. It writes `~/.mcpwatch_token` (600) and `~/.mcpwatch_ip` and adds the MCP server to Claude Code (step 3 is then done too). Without the command, the hooks and the Desktop bridge start the same pairing by themselves when the token is missing; the code then comes as a macOS notification. |
-| 3. Claude Code | *Add the MCPWatch MCP server to Claude Code for all my projects (user scope) as `watch` at `http://<watch-ip>/mcp`, with the Bearer token read from `~/.mcpwatch_token`. Do not print the token.* (Claude Code then keeps the token in plain text in `~/.claude.json`.) |
+| 3. Claude Code | *Add the MCPWatch bridge to Claude Code for all my projects (user scope) as `watch`: `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py` (README, step 3).* (Done already by the pairing command above with `--claude-code`.) |
 | 4. Claude Code hooks | *Set up the MCPWatch Claude Code hooks as in the README section "Claude Code hooks": back up `~/.claude/settings.json`, merge the hooks with any I already have, use the full path of this clone, and give the `PermissionRequest` hook a timeout of 86400.* |
 | 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
 | Live listening on the Mac | *Build `mac/watch_listen.swift` with `swiftc -O` into `mac/watch_listen`.* |
@@ -732,11 +733,20 @@ Claude Code. A new token can be generated with **MCP → New token**.
 
 ### 3. Claude Code
 ```bash
-claude mcp add --scope user --transport http watch http://<watch-ip>/mcp \
-  --header "Authorization: Bearer <token>"
+claude mcp add --scope user watch -- /usr/bin/python3 -I /path/to/mcpwatch/mac/watch_mcp_bridge.py
 ```
-The tools then appear as `mcp__watch__ask_choice`, `mcp__watch__ask_text`, and so on. Ask Claude something like
-*"ask me on the watch whether to continue"*.
+(`watch_queue.py pair --claude-code` and `mac/install.sh` do this.) The tools then appear as
+`mcp__watch__ask_choice`, `mcp__watch__ask_text`, and so on. Ask Claude something like *"ask me on the watch whether
+to continue"*. Through the local bridge, as for Claude Desktop: it reads the token from `~/.mcpwatch_token` and finds
+the watch itself (no token in Claude Code's settings), and while the watch sleeps or its MCP server is off,
+`notify`, `ask_choice` and `ask_text` wait in the queue for up to 24 hours and the watch shows them at its next
+check (`notify` returns at once with `status: queued`; a question waits for the answer).
+
+Without the bridge (for example on a computer without this repository), Claude Code can talk to the watch
+directly; then it reaches only an awake watch, and keeps the token in plain text in `~/.claude.json`:
+```bash
+claude mcp add --scope user --transport http watch http://<watch-ip>/mcp --header "Authorization: Bearer <token>"
+```
 
 ### 4. Claude Code hooks: what Claude is doing, and permission prompts
 Two small scripts connect Claude Code's [hooks](https://code.claude.com/docs/en/hooks) to the watch
@@ -757,8 +767,8 @@ standard library):
   - no time limit (the terminal waits anyway): give the hook a timeout of **86400** s.
 
 Both read the watch address from `~/.mcpwatch_ip` (one line; the Desktop bridge keeps it up to date) and the token
-from `~/.mcpwatch_token`, so no secret goes into `~/.claude/settings.json` (the MCP server added in step 3 is a
-different matter: `claude mcp add --header` stores the token in plain text in `~/.claude.json`):
+from `~/.mcpwatch_token`, so no secret goes into `~/.claude/settings.json` (nor into `~/.claude.json` with the bridge
+of step 3; only the direct HTTP alternative stores the token there):
 
 **Pairing** writes both files: `/usr/bin/python3 mac/watch_queue.py pair` finds the watch (the saved address, else
 a scan of the local network asking each address without the token), prints a 6-digit code, and the watch asks
@@ -1071,10 +1081,14 @@ While it runs, the watch can also post **`POST /notice`** (signed, `{"title","te
 macOS notification (used by the low-battery warning), and asks **`GET /state?id=`** while a queued question is on the
 screen (`withdrawn` = answered in the terminal: the watch closes it).
 
-### `mac/watch_mcp_bridge.py` — Claude Desktop bridge
+### `mac/watch_mcp_bridge.py` — the bridge for Claude Desktop and Claude Code
 stdio ↔ HTTP bridge. Remembers the last watch IP (`~/.mcpwatch_ip`); when the watch is not there it scans the local
-/24 network, asking each address without the token first. Caches the tool list (`~/.mcpwatch_tools.json`) so Claude
-Desktop connects even while the watch sleeps.
+/24 network, asking each address without the token first (not again within 30 s after a scan found nothing). Caches
+the tool list (`~/.mcpwatch_tools.json`) so Claude connects even while the watch sleeps. When the watch cannot be
+reached, `notify`, `ask_choice` and `ask_text` go to the queue (`watch_queue.py`) and wait up to 24 hours: `notify`
+returns `status: queued` at once (shown for 60 s unless `seconds` says otherwise, as a timed wake-up comes when you
+are not looking), a question waits for the answer and is withdrawn if the bridge ends. A call the watch may already
+have received (the answer was lost) is never queued again. The other tools need the watch awake.
 
 ### `mac/watch_event.sh`, `mac/watch_permission.sh` — Claude Code hooks
 See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `watch_event.sh` is `sh`
@@ -1131,8 +1145,6 @@ watch that lives on a charger, **Settings → Charge → Limit** keeps the batte
   browsers, one at a time; after Deny or no answer the watch stays quiet for 60 s, then 10 min, then 1 h, so a device
   on the network cannot keep asking. The name is whatever the asking device says: compare the code and the address.
   While the question is open the watch's web server waits for it (one request at a time), so MCP calls wait too.
-  `pair --claude-code` hands the token to the `claude mcp add` command line: for that moment (under a second) it
-  shows in `ps` to other users of the Mac.
 - Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`. The token is 26
   characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
@@ -1229,7 +1241,7 @@ components/wrist_wake/test/host/run_tests.sh
 | Symptom | Cause / fix |
 |---|---|
 | Claude says the watch is not reachable | The watch is asleep, Wi-Fi is off, or **MCP → Server** is off. Wake it, or use the queue. |
-| Claude Code cannot connect after a while | The watch IP changed (DHCP). Update the URL with `claude mcp add`, or reserve the IP on your router. The Desktop bridge finds the new IP by itself. |
+| Claude Code cannot connect after a while | With the bridge (step 3) it finds a new IP by itself. With the direct HTTP alternative the watch IP changed (DHCP): update the URL with `claude mcp add`, or reserve the IP on your router. The bridge finds the new IP by itself. |
 | The queue never delivers | The Mac is asleep, or `watch_queue.py serve` is not running. Check with `watch_queue.py status` (with the LaunchAgent: `launchctl print gui/$(id -u)/com.mcpwatch.queue`). On the watch: **Check on every wake-up**, or a timer set with **Set timer**. |
 | `401` from the watch | Wrong token (for example after **MCP → New token**): the hooks and the Desktop bridge start pairing by themselves - press **Allow** on the watch - or run `watch_queue.py pair --claude-code`. |
 | The watch shows "Queue: wrong token" | `~/.mcpwatch_token` on the Mac is not the watch's token (after **MCP → New token**): pair again (`watch_queue.py pair`, Allow on the watch). The queue checks the watch's signature with it. |

@@ -383,7 +383,10 @@ static bool handle_one(const char *ip)
     s_incoming = true;  // the background shows "message in" during the short wait below
     min_check_time();  // the sign blinks a little before the question appears
     int timeout = cJSON_IsNumber(to) ? to->valueint : 120;
-    if (timeout > 300) timeout = 300;  // the watch would stay awake for it
+    const cJSON *screen_timeout = cJSON_GetObjectItem(q, "screen_timeout_s");
+    bool timed_question = cJSON_IsNumber(screen_timeout);
+    int limit = timed_question ? 600 : 300;
+    if (timeout > limit) timeout = limit;
     cJSON *a = cJSON_CreateObject();
     cJSON_AddStringToObject(a, "id", cJSON_IsString(id) ? id->valuestring : "");
     ui_ask_result_t r;
@@ -414,8 +417,10 @@ static bool handle_one(const char *ip)
     }
     s_incoming = false;
     if (r == UI_ASK_CANCELLED) cJSON_AddBoolToObject(a, "cancelled", true);
+    bool expired = timed_question && r == UI_ASK_TIMEOUT;
+    if (expired) cJSON_AddBoolToObject(a, "timed_out", true);
     bool sent = false;
-    if (r == UI_ASK_OK || r == UI_ASK_CANCELLED) {
+    if (r == UI_ASK_OK || r == UI_ASK_CANCELLED || expired) {
         sent = answer(ip, a);
         if (sent) {
             s_replied = true;

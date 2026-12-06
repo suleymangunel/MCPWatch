@@ -124,7 +124,7 @@ def step_pair():
 
 
 def step_claude_code(host):
-    say("\n2. Claude Code: the watch MCP server (user scope)")
+    say("\n2. Claude Code: the watch MCP server (user scope, through the local bridge)")
     if not shutil.which("claude"):
         say("  Claude Code (the `claude` command) not found: skipped")
         return
@@ -133,12 +133,15 @@ def step_claude_code(host):
         return
     listing = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True).stdout
     line = next((l for l in listing.splitlines() if l.startswith("watch:")), "")
-    if ("http://%s/mcp" % host) in line and "Connected" in line:
+    if BRIDGE in line and "Connected" in line:
         say("  already there and connected: %s" % line.split(" - ")[0])
         return
-    say("  would run: claude mcp remove watch -s user; claude mcp add --scope user --transport http watch "
-        "http://%s/mcp --header \"Authorization: Bearer <token>\"" % host)
-    say("  (Claude Code keeps the token in ~/.claude.json)")
+    if "http://" in line:
+        say("  now: %s - straight to the watch, with the token in ~/.claude.json" % line.split(" - ")[0])
+    say("  would run: claude mcp remove watch -s user; claude mcp add --scope user watch -- /usr/bin/python3 -I %s"
+        % BRIDGE)
+    say("  (the bridge reads ~/.mcpwatch_token: no token in Claude Code's settings; notify / ask_choice / ask_text"
+        " reach a sleeping watch through the queue)")
     if ask("Add / update it?") and not DRY:
         ok, msg = wq.claude_code_add(host, wq.token())
         say("  %s" % ("done" if ok else "failed: %s" % msg))

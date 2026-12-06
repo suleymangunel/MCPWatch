@@ -39,6 +39,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -211,6 +212,9 @@ class Handler(BaseHTTPRequestHandler):
             item = {k: q[k] for k in ("id", "type", "message", "buttons", "placeholder", "seconds", "quiet") if k in q}
             item["waiting"] = len(waiting)
             item["timeout_s"] = max(5, int(q["expires"] - time.time()))
+            if "screen_timeout_s" in q:
+                item["screen_timeout_s"] = min(item["timeout_s"], q["screen_timeout_s"])
+                item["timeout_s"] = item["screen_timeout_s"]  # also honored by older firmware (up to 300 s)
             again = q.get("fetched_at")
             q["fetched_at"] = time.strftime("%H:%M:%S")
         # the client port tells two separate requests apart; a repeat means the watch
@@ -262,6 +266,8 @@ class Handler(BaseHTTPRequestHandler):
                     if q["id"] == a.get("id") and not q.get("answer"):
                         if a.get("shown"):
                             q["answer"] = {"status": "shown"}
+                        elif a.get("timed_out") and "screen_timeout_s" in q:
+                            q["answer"] = {"status": "timeout"}
                         elif a.get("cancelled"):
                             q["answer"] = {"status": "cancelled"}
                         elif "text" in a:
@@ -305,6 +311,8 @@ class Handler(BaseHTTPRequestHandler):
             "created": time.time(),
             "expires": time.time() + wait,
         }
+        if "screen_timeout_s" in req:
+            q["screen_timeout_s"] = max(5, min(600, int(req["screen_timeout_s"])))
         with lock:
             prune()
             queue.append(q)
@@ -323,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             ans = q.get("answer") or {"status": "timeout"}
             if q.get("answer"):
                 q["fetched_answer"] = True
-            else:
+            elif q in queue:
                 queue.remove(q)  # nobody answered in time: do not show it later
             prune()
             save()
@@ -664,12 +672,66 @@ def save_pairing(tok, ip):
     return bool(old and old != tok)
 
 
-def claude_code_add(ip, tok):
-    """(Re)adds the watch MCP server to Claude Code (user scope). -> (ok, message without the token)"""
-    subprocess.run(["claude", "mcp", "remove", "watch", "-s", "user"], capture_output=True)
-    res = subprocess.run(["claude", "mcp", "add", "--scope", "user", "--transport", "http", "watch",
-                          "http://%s/mcp" % ip, "--header", "Authorization: Bearer " + tok], capture_output=True, text=True)
-    return res.returncode == 0, (res.stderr or res.stdout).strip()[:160].replace(tok, "<token>")
+BRIDGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_mcp_bridge.py")
+
+
+def claude_code_add(ip=None, tok=None):
+    """(Re)adds the watch to Claude Code (user scope) through the local bridge, like Claude Desktop: the bridge
+    reads ~/.mcpwatch_token and finds the watch itself, so no token goes into Claude Code's settings or onto a
+    command line, and notify / ask_* reach a sleeping watch through the queue. -> (ok, message)"""
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    config = os.path.join(config_dir, ".claude.json") if config_dir else os.path.join(HOME, ".claude.json")
+    desired = {"type": "stdio", "command": "/usr/bin/python3", "args": ["-I", BRIDGE]}
+    try:
+        with open(config) as f:
+            old = json.load(f).get("mcpServers", {}).get("watch")
+    except FileNotFoundError:
+        old = None
+    except (OSError, ValueError, AttributeError):
+        return False, "Could not read the existing Claude Code configuration."
+
+    if isinstance(old, dict) and old in (desired, dict(desired, env={})):
+        return True, "Already configured."
+    command = ["claude", "mcp"]
+    backup = None
+    try:
+        if old is not None:
+            # Keep the original entry recoverable even if this process is interrupted.
+            with tempfile.NamedTemporaryFile(mode="w", prefix=".mcpwatch-watch-before-bridge-",
+                                             dir=HOME, delete=False) as f:
+                backup = f.name
+                json.dump(old, f)
+                f.flush()
+                os.fsync(f.fileno())
+            removed = subprocess.run(command + ["remove", "watch", "-s", "user"], capture_output=True)
+            if removed.returncode:
+                return False, "Could not remove the existing user registration. Backup: " + backup
+        added = subprocess.run(command + ["add", "--scope", "user", "watch", "--", "/usr/bin/python3", "-I", BRIDGE],
+                               capture_output=True)
+        if added.returncode == 0:
+            return True, "Bridge registered."
+    except OSError:
+        if not backup:
+            return False, "Could not register the bridge."
+    if backup:
+        try:
+            restored = subprocess.run(command + ["add-json", "--scope", "user", "watch", "-"],
+                                      input=json.dumps(old), text=True, capture_output=True)
+            if restored.returncode == 0:
+                return False, "Bridge registration failed. Previous entry restored."
+        except OSError:
+            pass
+        return False, "Bridge registration failed. Previous entry backup: " + backup
+    return False, "Could not register the bridge."
+
+
+def claude_code_uses_bridge():
+    """Claude Code's watch server is this bridge (then a new token needs nothing in Claude Code)"""
+    try:
+        out = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(l.startswith("watch:") and "watch_mcp_bridge.py" in l for l in out.splitlines())
 
 
 def token_works(host):
@@ -711,11 +773,10 @@ def pair(args):
           % (", the old one in ~/.mcpwatch_token.old" if kept_old else ""))
     if claude_code:
         ok, msg = claude_code_add(ip, body["token"])
-        print("Claude Code: the watch MCP server was %s." % ("added" if ok else "NOT added (%s)" % msg))
+        print("Claude Code: the watch MCP server (through the local bridge) was %s." % ("added" if ok else "NOT added (%s)" % msg))
     else:
-        print("Claude Code: run this command again with --claude-code, or\n  claude mcp remove watch -s user; "
-              "claude mcp add --scope user --transport http watch http://%s/mcp --header "
-              "\"Authorization: Bearer $(cat ~/.mcpwatch_token)\"" % ip)
+        print("Claude Code: run this command again with --claude-code, or\n  claude mcp add --scope user watch -- "
+              "/usr/bin/python3 -I %s" % BRIDGE)
 
 
 PAIR_STATE = os.path.join(HOME, ".mcpwatch_pair.json")
@@ -785,10 +846,12 @@ def autopair():
         save_pairing(body["token"], ip)
         later(0, "paired with %s" % ip)
         mac_notify("MCPWatch", "Paired: the token is in ~/.mcpwatch_token")
-        if shutil.which("claude"):
-            # "Not now" is the default (Return changes nothing); only a click on Update writes ~/.claude.json
-            ask = subprocess.run(["osascript", "-e", 'display dialog "MCPWatch is paired. Update the watch MCP '
-                                  'server in Claude Code with the token too?" buttons {"Update", "Not now"} '
+        if shutil.which("claude") and not claude_code_uses_bridge():
+            # through the bridge Claude Code reads the new token by itself: nothing to ask. Otherwise offer the
+            # switch; "Not now" is the default (Return changes nothing), only a click on Update changes it
+            ask = subprocess.run(["osascript", "-e", 'display dialog "MCPWatch is paired. Connect Claude Code to the '
+                                  'watch through the local bridge (no token in its settings; messages reach a '
+                                  'sleeping watch)?" buttons {"Update", "Not now"} '
                                   'default button "Not now" giving up after 120'], capture_output=True, text=True)
             if ask.stdout.strip().startswith("button returned:Update,"):
                 ok, msg = claude_code_add(ip, body["token"])

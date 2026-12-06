@@ -217,6 +217,17 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 6. Important bugs fixed
 
+- **Claude Code through the bridge, messages for a sleeping watch (2026-12-06):** Claude Code is now added like
+  Claude Desktop, through the local stdio bridge (`claude mcp add --scope user watch -- /usr/bin/python3 -I
+  mac/watch_mcp_bridge.py`; `pair --claude-code`, autopair and `install.sh` do it): no token in `~/.claude.json` or
+  on a command line (this also closes review 23's B3). When the watch cannot be reached (asleep, MCP off), the
+  bridge sends `notify`, `ask_choice` and `ask_text` to the Mac queue, where they wait up to 24 hours (the user's
+  choice): `notify` returns `status: queued` at once (60 s on the screen by default), a question waits for its
+  answer and is withdrawn when the bridge ends. A call the watch may already have got (sent, answer lost) is never
+  queued again. The bridge no longer scans the network again within 30 s of a scan that found nothing (a call to a
+  sleeping watch took ~16 s, now at once). The direct HTTP set-up stays documented as an alternative. Tested with the
+  watch asleep (S2 running): notify queued in 24 h; battery answered "not reachable" at once.
+
 - **Battery measurement, stage 1 (2026-12-05, ROADMAP 9; plan in the collab's 10):** `main/battery_log.c` keeps
   the last 96 battery readings in NVS (one ~770-byte blob: time, mV, percent from the voltage, USB / charging /
   timed-wake flags), once ~2 s into every wake-up and every 15 min while awake, so a watch on timed checks records

@@ -29,6 +29,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import watch_queue as wq  # noqa: E402  (the Mac queue: messages for a sleeping watch)
+
 HOME = os.path.expanduser("~")
 TOKEN_FILE = os.path.join(HOME, ".mcpwatch_token")
 IP_FILE = os.path.join(HOME, ".mcpwatch_ip")
@@ -51,8 +54,16 @@ INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). 
                 "switch the watch microphone on/off; the sound plays on this Mac's speaker by itself (no "
                 "browser); screenshot returns a picture of the watch screen, silently; notify tells the user "
                 "something without waiting for an answer; motion reads the accelerometer; battery reads the "
-                "battery. The watch must be awake with its MCP server on; otherwise calls answer that it is "
-                "not reachable.")
+                "battery. When the watch is asleep (or its MCP server is off), notify, ask_choice and ask_text "
+                "still work: they wait in a queue on this Mac for up to 24 hours and the watch shows them at "
+                "its next check - notify returns at once with status queued, a question waits for the answer. "
+                "The other tools need the watch awake.")
+
+QUEUE_WAIT_S = 86400       # a message for a sleeping watch waits this long in the Mac queue (the user's choice)
+QUEUE_NOTIFY_SECONDS = 60  # a queued notification stays on the screen this long unless notify says otherwise:
+                           # a timed wake-up comes when the user is not looking
+QUEUE_NOTE = (" If the watch is asleep or its MCP server is off, this waits in the queue on the Mac for up to "
+              "24 hours and the watch shows it at its next check.")
 
 out_lock = threading.Lock()
 ip_lock = threading.Lock()
@@ -151,9 +162,13 @@ def local_prefix():
         return None
 
 
+SCAN_QUIET_S = 30  # after a /24 scan found nothing: no new scan this soon (the saved address is still tried)
+last_miss = 0.0
+
+
 def find_watch(force=False):
     """address of the watch, or None; last known address first, then a /24 scan"""
-    global watch_ip
+    global watch_ip, last_miss
     with ip_lock:
         if watch_ip and not force:
             return watch_ip
@@ -170,6 +185,8 @@ def find_watch(force=False):
         prefix = local_prefix()
         if not prefix:
             return None
+        if time.time() - last_miss < SCAN_QUIET_S:  # a sleeping watch: every call used to scan twice (~16 s)
+            return None
         log("looking for the watch on %s.0/24 ..." % prefix)
         with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
             ips = ["%s.%d" % (prefix, i) for i in range(1, 255)]
@@ -183,6 +200,7 @@ def find_watch(force=False):
                     log("watch found at " + ip)
                     return ip
         log("watch not found (asleep, Wi-Fi off, or its MCP server off)")
+        last_miss = time.time()
         return None
 
 
@@ -190,12 +208,16 @@ def find_watch(force=False):
 SAFE_METHODS = ("ping", "tools/list", "resources/list", "resources/read", "prompts/list", "prompts/get")
 
 
-def forward(msg, timeout):
+def forward(msg, timeout, why=None):
     """send to the watch; one retry after looking for it again (its IP may have changed).
     A tool call is sent again only when it never reached the watch (no connection, or the
     request could not be sent): after that, a lost answer must not run it twice (a second
-    notify, the same question asked again)."""
+    notify, the same question asked again). why (a dict) gets "not_delivered" when the watch
+    certainly did not get the call (not found, no connection, MCP off, wrong token) and "lost"
+    when it may have: only the first may go to the queue."""
     global watch_ip
+    if why is not None:
+        why["reason"] = "not_delivered"
     for attempt in (0, 1):
         ip = find_watch(force=attempt == 1)
         if not ip:
@@ -214,8 +236,74 @@ def forward(msg, timeout):
             log("watch at %s: %s (after sending)" % (ip, e))
             watch_ip = None
             if msg.get("method") not in SAFE_METHODS:
+                if why is not None:
+                    why["reason"] = "lost"
                 return None
     return None
+
+
+def describe(tools):
+    """the bridge's own words for some tools: live listening plays on the Mac; notify / ask_* also work through
+    the queue while the watch sleeps"""
+    for t in tools:
+        if t.get("name") == "live_listen_start":
+            t["description"] = LIVE_START_DESC
+        elif t.get("name") == "live_listen_stop":
+            t["description"] = LIVE_STOP_DESC
+        elif t.get("name") in ("notify", "ask_choice", "ask_text") and QUEUE_NOTE not in t.get("description", ""):
+            t["description"] = t.get("description", "") + QUEUE_NOTE
+
+
+def tool_result(msg_id, out, error=False):
+    r = {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "structuredContent": out}
+    if error:
+        r["isError"] = True
+    return {"jsonrpc": "2.0", "id": msg_id, "result": r}
+
+
+def via_queue(msg, msg_id):
+    """notify / ask_choice / ask_text for a watch that cannot be reached now: through the Mac queue (it waits
+    there up to QUEUE_WAIT_S and the watch shows it at its next check). None for the other tools."""
+    p = msg.get("params") or {}
+    name, a = p.get("name"), p.get("arguments") or {}
+    message = str(a.get("message", "")).strip()
+    if name not in ("notify", "ask_choice", "ask_text"):
+        return None
+    if not message:
+        return tool_result(msg_id, {"status": "error", "error": "message is empty"}, True)
+    try:
+        if name == "notify":
+            seconds = a.get("seconds", QUEUE_NOTIFY_SECONDS)
+            ans = wq.post_ask({"type": "notify", "message": message, "quiet": bool(a.get("quiet")),
+                               "seconds": seconds if isinstance(seconds, int) else QUEUE_NOTIFY_SECONDS,
+                               "timeout_s": QUEUE_WAIT_S})
+            log("watch asleep: notify queued (%s)" % ans.get("id"))
+            return tool_result(msg_id, {"status": "queued", "via": "queue", "id": ans.get("id"),
+                                        "note": "The watch is asleep: it shows this at its next check (within "
+                                                "24 hours, or it is dropped)."})
+        req = {"message": message, "timeout_s": QUEUE_WAIT_S, "pid": os.getpid()}  # the bridge gone: withdrawn
+        default = 120 if name == "ask_choice" else 300
+        timeout = a.get("timeout_seconds", default)
+        req["screen_timeout_s"] = max(5, min(600, timeout)) if type(timeout) is int else default
+        if name == "ask_choice":
+            buttons = a.get("buttons")
+            if (not isinstance(buttons, list) or not 1 <= len(buttons) <= 4
+                    or not all(isinstance(b, str) and b for b in buttons)):
+                return tool_result(msg_id, {"status": "error", "error": "Expected 1-4 nonempty button labels."}, True)
+            req.update({"type": "choice", "buttons": buttons})
+        else:
+            req.update({"type": "text", "placeholder": str(a.get("placeholder", ""))})
+        log("watch asleep: %s queued, waiting for the answer (up to 24 h)" % name)
+        ans = wq.post_ask(req)  # blocks until answered, withdrawn or 24 h
+    except (OSError, ValueError) as e:
+        return tool_result(msg_id, {"status": "error", "error": "the queue on this Mac is not running: %s" % e}, True)
+    st = ans.get("status")
+    out = {"status": st if st in ("answered", "timeout") else "cancelled", "via": "queue"}
+    if st == "answered" and name == "ask_choice":
+        out.update({"button": ans.get("button"), "index": ans.get("index")})
+    elif st == "answered":
+        out["text"] = ans.get("text")
+    return tool_result(msg_id, out)
 
 
 def stop_player():
@@ -294,14 +382,16 @@ def handle(msg):
         return
     if method == "tools/call" and (msg.get("params") or {}).get("name") == "live_listen_stop":
         stop_player()  # the Mac player goes off even if the watch cannot be reached
-    r = forward(msg, CALL_TIMEOUT if method == "tools/call" else 10)
+    why = {}
+    r = forward(msg, CALL_TIMEOUT if method == "tools/call" else 10, why)
+    if r is None and method == "tools/call" and why.get("reason") == "not_delivered":
+        q = via_queue(msg, msg_id)  # notify / ask_*: to the Mac queue, the watch shows it at its next check
+        if q is not None:
+            send(q)
+            return
     if method == "tools/list":
         if r and "result" in r:
-            for t in r["result"].get("tools", []):  # play on the Mac, never "open a browser"
-                if t.get("name") == "live_listen_start":
-                    t["description"] = LIVE_START_DESC
-                elif t.get("name") == "live_listen_stop":
-                    t["description"] = LIVE_STOP_DESC
+            describe(r["result"].get("tools", []))
             try:
                 json.dump(r["result"], open(TOOLS_FILE, "w"))  # for when the watch sleeps
             except OSError:
@@ -309,6 +399,7 @@ def handle(msg):
         else:
             try:
                 r = {"jsonrpc": "2.0", "id": msg_id, "result": json.load(open(TOOLS_FILE))}
+                describe(r["result"].get("tools", []))  # a list saved by an older bridge has the old texts
                 log("watch asleep: tools from the last list")
             except (OSError, ValueError):
                 r = None
