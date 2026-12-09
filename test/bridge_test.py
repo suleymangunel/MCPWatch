@@ -1,4 +1,4 @@
-"""Regression tests for sleeping-watch calls and user-scope bridge migration."""
+"""Regression tests for sleeping-watch calls and user-scope bridge migration. Written by Codex."""
 import json
 import os
 from pathlib import Path

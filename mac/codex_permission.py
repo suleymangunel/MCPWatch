@@ -1,4 +1,6 @@
-"""Route one Codex PermissionRequest to MCPWatch. Empty output decision defers to Codex."""
+"""Route one Codex PermissionRequest to MCPWatch. Empty output decision defers to Codex.
+
+Written by Codex (OpenAI's coding agent)."""
 import json
 import os
 import sys

@@ -282,12 +282,12 @@ def via_queue(msg, msg_id):
                                         "note": "The watch is asleep: it shows this at its next check (within "
                                                 "24 hours, or it is dropped)."})
         req = {"from_codex": a.get("from_codex") is True, "message": message, "timeout_s": QUEUE_WAIT_S, "pid": os.getpid()}  # the bridge gone: withdrawn
-        # Codex: preserve the requested screen time independently of the queue lifetime.
+        # keep the requested screen time apart from the queue lifetime (added by Codex)
         default = 120 if name == "ask_choice" else 300
         timeout = a.get("timeout_seconds", default)
         req["screen_timeout_s"] = max(5, min(600, timeout)) if type(timeout) is int else default
         if name == "ask_choice":
-            # Codex: apply the watch's button validation before queuing an offline question.
+            # the watch's button checks, before an offline question is queued (added by Codex)
             buttons = a.get("buttons")
             if (not isinstance(buttons, list) or not 1 <= len(buttons) <= 4
                     or not all(isinstance(b, str) and b for b in buttons)):

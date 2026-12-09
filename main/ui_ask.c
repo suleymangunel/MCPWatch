@@ -80,6 +80,7 @@ static lv_obj_t *overlay_titled(bool codex, const char *title, uint32_t title_co
         lv_image_set_src(claude, &claude_logo);
         lv_obj_set_style_image_recolor(claude, lv_color_hex(0xd97757), 0);
         lv_obj_set_style_image_recolor_opa(claude, LV_OPA_COVER, 0);
+        // sender logos, Claude and OpenAI, the sender's one blinking (added by Codex)
         lv_obj_t *openai = lv_image_create(h);
         lv_image_set_src(openai, &openai_logo);
         lv_obj_set_style_image_recolor(openai, lv_color_white(), 0);

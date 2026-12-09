@@ -1,4 +1,5 @@
-// OpenAI symbol from Simple Icons 13.0.0, rendered as a 36x36 A8 mask.
+// OpenAI symbol from Simple Icons 13.0.0 (CC0; trademark of OpenAI), rendered as a 36x36 A8 mask.
+// Added by Codex (OpenAI's coding agent) for the sender logo on the watch cards.
 #include "lvgl.h"
 
 static const uint8_t openai_logo_map[] = {

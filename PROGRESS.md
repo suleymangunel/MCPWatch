@@ -585,6 +585,9 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption
 
+*The sections from here to "S3 — 2026-12-05" (sender logos, Codex permission routing and the S1–S6 battery
+measurements) were written by Codex (OpenAI's coding agent), which did this work with the user.*
+
 ## 2026-12-07 — Sender logos, Codex permission routing and S2 sample
 
 The watch now centers the Claude and OpenAI symbols (36 px each, 20 px apart) and pulses the sender's logo. The firmware was flashed and verified. During the Dec 6 permission tests the Mac received an Allow from the watch at 18:58:25 and an Ask in terminal at 19:03:41. These tests exercised the queue. One earlier request was withdrawn when the calling agent terminated its pending tool call.
@@ -797,3 +800,17 @@ CSV: S3_mcp.csv
 | 23:48:54 | 9% | 3567 | 0 | 0 | battery tool |
 | 23:49:54 | 9% | 3563 | 0 | 0 | battery tool |
 | 23:50:54 | 9% | 3559 | 0 | 0 | battery tool |
+
+## 2026-12-09 — Double wake-up after timed checks: a panic reboot, fixed
+
+On the Dec 8 S2 run every timed wake-up on battery was followed 16–18 s later by a second, ordinary boot. The battery
+log now records what woke the watch and why the chip last reset (commit 2a2655c); on battery at a 10-min interval
+the second boots showed up as `wake power_on, reset panic` (5 of 6 wake-ups). Not seen on USB, nor at a 1-min interval.
+A coredump partition (64 KB at 0xF10000) caught the crash: `esp_lvgl_port`'s `ESP_ERROR_CHECK` on
+`esp_lcd_touch_read_data` returned `ESP_ERR_INVALID_RESPONSE` and aborted. `display_sleep()` hibernated the FT3168
+after `lvgl_port_stop()`, which only sets a flag; the LVGL task could still read the sleeping chip. The touch input is
+now removed from LVGL before the chip hibernates (commit 6d85650). Re-test at 23:12–23:37: two timed wake-ups, no
+panic, coredump partition empty.
+
+The S2 rate of the Dec 8 run (~7.25 points/hour) includes these reboots (screen and Wi-Fi each time); the Dec 6 rate
+(~5.35 points/hour) is the better estimate until S2 is repeated on the fixed firmware.

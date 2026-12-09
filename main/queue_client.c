@@ -385,7 +385,7 @@ static bool handle_one(const char *ip)
     min_check_time();  // the sign blinks a little before the question appears
     int timeout = cJSON_IsNumber(to) ? to->valueint : 120;
     const cJSON *screen_timeout = cJSON_GetObjectItem(q, "screen_timeout_s");
-    // Codex: use the explicit screen timeout for new requests and keep the legacy cap for older ones.
+    // the explicit screen timeout for new requests, the old cap for older ones (added by Codex)
     bool timed_question = cJSON_IsNumber(screen_timeout);
     int limit = timed_question ? 600 : 300;
     if (timeout > limit) timeout = limit;
@@ -419,7 +419,7 @@ static bool handle_one(const char *ip)
     }
     s_incoming = false;
     if (r == UI_ASK_CANCELLED) cJSON_AddBoolToObject(a, "cancelled", true);
-    // Codex: report a screen timeout to the Mac so a completed question leaves the pending queue.
+    // a screen timeout goes back to the Mac, so the finished question leaves the queue (added by Codex)
     bool expired = timed_question && r == UI_ASK_TIMEOUT;
     if (expired) cJSON_AddBoolToObject(a, "timed_out", true);
     bool sent = false;

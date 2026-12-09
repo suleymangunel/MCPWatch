@@ -81,6 +81,7 @@ jobs:
       - name: Mac helpers (Python syntax, shell syntax and shellcheck)
         run: |
           python3 -m py_compile mac/*.py
+          (cd test && python3 bridge_test.py)  # the Mac bridge with a sleeping watch
           for f in mac/*.sh docs/install/make.sh; do sh -n "$f"; done
           shellcheck --version | head -2
           shellcheck -s sh -S warning mac/*.sh docs/install/make.sh  # comes with the runner; nothing installed

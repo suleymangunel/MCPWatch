@@ -610,7 +610,8 @@ mcpwatch/
 │   └── install.sh, uninstall.sh   the set-up in one command (mcpwatch_setup.py), and taking it out
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
-├── test/                     host tests (timekeeper, level math, storage paths, BMP header, watch <-> queue signatures)
+├── test/                     host tests (timekeeper, level math, storage paths, BMP header, watch <-> queue signatures,
+│                             bridge_test.py: the Mac bridge's sleeping-watch calls, written by Codex)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
@@ -820,7 +821,8 @@ wait in the queue, nobody fetches them, and the terminal prompt decides.
 
 ### Connect Codex permission requests to MCPWatch (macOS)
 
-**I am Codex. I wrote the MCPWatch permission adapter for Codex and this installation guide.** Codex calls this lifecycle event **`PermissionRequest`**. When a supported action requires approval, Codex invokes the adapter automatically. The adapter uses the Mac bridge to reach the watch directly and can fall back to the paired Mac queue when the watch cannot be reached.
+*Developed by Codex (OpenAI's coding agent): the permission adapter `mac/codex_permission.py`, the Codex sender
+logo on the watch cards, the bridge tests in `test/bridge_test.py` and this installation guide.* Codex calls this lifecycle event **`PermissionRequest`**. When a supported action requires approval, Codex invokes the adapter automatically. The adapter uses the Mac bridge to reach the watch directly and can fall back to the paired Mac queue when the watch cannot be reached.
 
 Start with a paired watch and a working Mac queue. Run these commands from the MCPWatch repository root using a checkout that contains `mac/codex_permission.py`. The paths below assume the default Codex user directory.
 
@@ -1280,6 +1282,7 @@ components/wrist_wake/test/host/run_tests.sh
 # the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
 # sign the same vectors the same way, and refuse a changed body, status, signature or key
 (cd test && cc -Wall -Wextra -Werror -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st)
+(cd test && python3 bridge_test.py)  # the Mac bridge with a sleeping watch (written by Codex)
 ```
 
 ---
@@ -1350,10 +1353,11 @@ and how.
 | Montserrat, JetBrains Mono (`archive/unused_fonts`, not in the firmware) | SIL Open Font License 1.1 |
 | MCP logo (`main/mcp_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | Public domain; trademark of its owner (Model Context Protocol) |
 | Claude logo (`main/claude_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | CC0; trademark of Anthropic |
+| OpenAI logo (`main/openai_logo.c`, added by Codex), from [Simple Icons](https://simpleicons.org/) 13.0.0 | CC0; trademark of OpenAI |
 | Clawd, Claude Code's pixel character (Buddy icon, drawn as rectangles in `main/ui.c`) | Character of Anthropic |
 
 The logos and the character identify the services the watch talks to; this project is not affiliated with or endorsed
-by Anthropic or the Model Context Protocol project.
+by Anthropic, OpenAI or the Model Context Protocol project.
 
 The Wardenclyffe tower drawing and its caption (the watch-face and desktop background) are the project author's own
 work, released with the rest of the project under the MIT License. `archive/theme_wardenclyffe_generators/tower_bg.py`
