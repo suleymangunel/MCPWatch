@@ -1321,8 +1321,10 @@ crash overwrites it, also across deep sleep and updates that keep the settings.
 memory contents, so it is safe to post). Two ways to get it, no ESP-IDF needed:
 
 - ask Claude to read `watch://crash` (MCP on), or
-- connect the watch over USB, open the [install page](https://suleymangunel.github.io/MCPWatch/install/), choose
-  **Logs & Console** and press BOOT to wake the watch: while a crash is kept, every start prints three `crash:` lines.
+- connect the watch over USB and wake it, open the [install page](https://suleymangunel.github.io/MCPWatch/install/),
+  press **Install MCPWatch** (it only connects), pick the port, then choose **Logs & Console** (not Install) and press
+  **Reset Device**: while a crash is kept, every start prints three `crash:` lines. An idle watch prints nothing, and a
+  watch that falls asleep drops the USB connection: switch **MCP → Server** on first to keep it awake.
 
 The addresses are turned into functions and lines with the `.elf` of the same firmware:
 `xtensa-esp32s3-elf-addr2line -pfiaC -e mcpwatch.elf <addresses>` (ESP-IDF's toolchain; we do this for you if you post
