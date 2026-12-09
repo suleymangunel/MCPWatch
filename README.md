@@ -554,7 +554,7 @@ with the token, so another device on the network can neither read the token nor 
 | BOOT button | 0 |
 
 **Partition table** (`partitions.csv`): `nvs` 24 KB at 0x9000, `phy_init` 4 KB, `factory` app 8 MB,
-`storage` FAT 7 MB.
+`storage` FAT 7 MB, `coredump` 64 KB at 0xF10000 (the last crash, see [Troubleshooting](#troubleshooting)).
 
 ---
 
@@ -632,7 +632,8 @@ computer, connect the watch with a USB-C data cable and press **Install** (ESP W
 **erase** for a first install and **keep** when updating: the page writes only the bootloader (0x0), the partition
 table (0x8000) and the app (0x10000), so the settings in NVS (0x9000: Wi-Fi, MCP token, Bluetooth bond, alarms) stay.
 Each release is built by GitHub Actions from a version tag ([`release.yml`](.github/workflows/release.yml)): the three
-files go to the [Releases](https://github.com/suleymangunel/MCPWatch/releases) page and, with
+files, and `mcpwatch.elf` of the same build for reading crash dumps, go to the
+[Releases](https://github.com/suleymangunel/MCPWatch/releases) page and, with
 [`docs/install/`](docs/install/), to the install page. The version is written in one place, `PROJECT_VER` in
 `CMakeLists.txt`; the tag must match it. ESP Web Tools is kept in `docs/install/esp-web-tools/` (no script from
 another site). To try the page locally: `idf.py build`, then `sh docs/install/make.sh` (writes the firmware files and
@@ -975,7 +976,7 @@ instructions; Claude Code lists them as slash commands such as `/mcp__watch__awa
 | `watch://screen` | JPEG | the display now, taken silently (only while the **Screenshot** tool is switched on) |
 | `watch://calls` | JSON | the last tool calls |
 | `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
-| `watch://battery-log` | JSON | the battery once per wake-up and every 15 min while awake, the last 96 readings (kept in NVS, also across deep sleep): for measuring battery life ([`battery_log.py`](#macbattery_logpy--battery-life-measurement)) |
+| `watch://battery-log` | JSON | the battery once per wake-up and every 15 min while awake, the last 96 readings (kept in NVS, also across deep sleep), each with what woke the watch (`wake`) and why the chip last reset (`reset`, e.g. `panic`): for measuring battery life ([`battery_log.py`](#macbattery_logpy--battery-life-measurement)) and finding restarts |
 
 | Prompt | What it tells Claude |
 |---|---|
@@ -1306,7 +1307,34 @@ components/wrist_wake/test/host/run_tests.sh
 | Hardware Buddy folder push fails at once | No SD card, or not enough room on it: the reason is shown in the Hardware Buddy window. Folders over 1.8 MB or with sub-folders are refused by Claude Desktop itself. |
 | Files: "Not enough memory right now" | The watch could not start the delete / format job (its stack comes from PSRAM, so this is rare). Nothing was changed: try again a moment later. |
 | A sound is missing, the watch only vibrates | No internal DMA memory for the speaker at that moment (for example during an SD format); the next sound plays normally. |
-| The watch restarted by itself | Read `last_reset` in `watch://status` (`panic`, `task_watchdog`, `brownout`, …). |
+| The watch restarted by itself | Read `last_reset` in `watch://status` (`panic`, `task_watchdog`, `brownout`, …); `watch://battery-log` shows earlier restarts (`reset`). After a crash, read the crash dump (below). |
+
+### If the watch crashes
+
+When the firmware crashes (panic, watchdog, `abort()`), ESP-IDF writes a crash dump to the `coredump` partition before
+it restarts the watch: the crashed task, its backtrace and the stacks of all tasks. The dump stays there until the next
+crash overwrites it, also across deep sleep and updates that keep the settings. Read it with the watch on USB:
+
+~~~sh
+idf.py -p /dev/cu.usbmodem* coredump-info      # in this repository, after building the same version
+~~~
+
+Reading a dump needs ESP-IDF (its gdb) and the `.elf` of exactly the firmware that crashed. `idf.py coredump-info`
+uses `build/mcpwatch.elf` of the repository: right for your own build. For a firmware from the install page or a
+Release, download `mcpwatch.elf` from the same [Release](https://github.com/suleymangunel/MCPWatch/releases) and run,
+in the ESP-IDF environment:
+
+~~~sh
+esp-coredump --port /dev/cu.usbmodem* info_corefile mcpwatch.elf
+~~~
+
+The tools do not check that the dump and the `.elf` belong together: with the `.elf` of another version the
+function names and lines are wrong. `Core dump version "0xffff" is not supported` means the partition is empty: no
+crash since it was erased or added.
+
+> **Do not post a full crash dump in a public issue.** It contains memory of the watch's tasks, and may hold parts of
+> the MCP token, the Wi-Fi password or a message. For a bug report, the crashed task and the backtrace lines from
+> `coredump-info` (`#0 ... #9 ...`: function names, files and lines) are enough.
 
 ---
 

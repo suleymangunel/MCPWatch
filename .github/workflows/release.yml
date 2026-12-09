@@ -1,4 +1,5 @@
-# A version tag (v1.2.1, ...) builds the firmware, puts the three files on a GitHub Release and
+# A version tag (v1.2.1, ...) builds the firmware, puts the three files (and the matching mcpwatch.elf, for
+# reading crash dumps) on a GitHub Release and
 # publishes the install page (docs/ with docs/install/) to GitHub Pages. The tag must match
 # PROJECT_VER in CMakeLists.txt, the only place the version is written.
 # Pages: Settings -> Pages -> Source "GitHub Actions" (once, when the repository is public).
@@ -41,11 +42,14 @@ jobs:
           idf.py build
       - name: Install page files
         run: sh docs/install/make.sh
+      - name: Collect the Release files
+        # the ELF of this very build: esp-coredump needs it to read a crash dump of this release
+        run: mkdir release && cp docs/install/*.bin build/mcpwatch.elf release/
       - name: Firmware for the Release
         uses: actions/upload-artifact@v7
         with:
           name: firmware
-          path: docs/install/*.bin
+          path: release/*
       - name: The site (docs/)
         uses: actions/upload-pages-artifact@v5
         with:
@@ -64,8 +68,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" *.bin --repo "$GITHUB_REPOSITORY" --title "MCPWatch $GITHUB_REF_NAME" \
-            --notes "Install from the browser: https://suleymangunel.github.io/MCPWatch/install/ (choose keep to keep your settings). Or flash these three files at 0x0, 0x8000 and 0x10000. Changes: see PROGRESS.md."
+          gh release create "$GITHUB_REF_NAME" *.bin mcpwatch.elf --repo "$GITHUB_REPOSITORY" --title "MCPWatch $GITHUB_REF_NAME" \
+            --notes "Install from the browser: https://suleymangunel.github.io/MCPWatch/install/ (choose keep to keep your settings). Or flash the three .bin files at 0x0, 0x8000 and 0x10000. mcpwatch.elf is not flashed: it reads a crash dump of this release (README, Troubleshooting). Changes: see PROGRESS.md."
 
   pages:
     name: Install page (GitHub Pages)
