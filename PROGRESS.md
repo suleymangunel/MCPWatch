@@ -814,3 +814,23 @@ panic, coredump partition empty.
 
 The S2 rate of the Dec 8 run (~7.25 points/hour) includes these reboots (screen and Wi-Fi each time); the Dec 6 rate
 (~5.35 points/hour) is the better estimate until S2 is repeated on the fixed firmware.
+
+## 2026-12-10 — Crash report: watch://crash and the start-up log
+
+The coredump partition keeps the last crash, but reading it needed USB and ESP-IDF. `main/crash_report.c` gives a short
+summary of it (`esp_core_dump_get_summary` + `esp_core_dump_get_panic_reason`): task, reason, backtrace addresses,
+firmware ELF SHA; no registers, no memory, safe to share. At the first start after a crash (reset reason panic or
+watchdog) the time and the running version are saved in NVS (`crash_meta`, matched to the dump by pc and the first
+backtrace address); the dump itself has no time. MCP resource `watch://crash`; on every non-silent start while a dump is
+kept, three `crash:` lines in the serial log (~20 ms; timed silent wake-ups skip it). Release assets now include
+`mcpwatch.elf` (56f7163) to decode the addresses.
+
+Tested with a temporary build (not committed) that called `abort()` once 20 s after start: the start-up lines and the
+decoded backtrace pointed to the right line. The first `watch://crash` read then crashed the watch itself: reading
+flash freezes the cache, and the web server task's stack is in PSRAM (`assert failed:
+esp_cache_freeze_caches_disable_interrupts ... s_task_stack_is_sane_when_cache_frozen()`). The new report caught and
+named its own bug: decoded, the backtrace ran from `resource_read` through `crash_report_json` and
+`esp_core_dump_get_summary` to `esp_partition_mmap`. Fix: the partition is read by a short helper task (FreeRTOS takes
+its stack from internal RAM) into an internal-RAM buffer. After the fix: three reads ~0.05 s each, no restart; the
+start-up lines told the old dump came from "an older firmware". Real build flashed, partition erased:
+`{"crash": false}`.

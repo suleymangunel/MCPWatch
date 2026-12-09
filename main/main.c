@@ -16,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "battery_warn.h"
+#include "crash_report.h"
 #include "battery_log.h"
 #include "ble.h"
 #include "buddy.h"
@@ -237,6 +238,7 @@ void app_main(void)
         ui_charge_apply_saved();  // Charge app: Normal / Limit / Off
     }
     ESP_LOGI(TAG, "%s %s", FW_NAME, FW_VERSION);
+    crash_report_boot(!silent);  // after a crash: when and on which version; the summary in the log (watch://crash)
 
     if (!display_start(info.reason == WRIST_WAKE_REASON_TIMER)) {
         ESP_LOGE(TAG, "display init failed");

@@ -574,6 +574,7 @@ mcpwatch/
 │   ├── power.cpp             PMIC (AXP2101): battery number, charge modes
 │   ├── battery_warn.c        low-battery warning (watch card + Mac notice)
 │   ├── battery_log.c         battery log in NVS for the battery-life measurement (watch://battery-log)
+│   ├── crash_report.c        the last crash, short and shareable: watch://crash and the start-up log
 │   ├── psram_task.c          short-lived tasks with their stack in PSRAM
 │   ├── radio_guard.c         one lock: radio start/stop vs making the MCP token
 │   ├── mcpw_sign.c           the watch <-> queue signatures (HMAC-SHA256), also built for the host test
@@ -977,6 +978,7 @@ instructions; Claude Code lists them as slash commands such as `/mcp__watch__awa
 | `watch://calls` | JSON | the last tool calls |
 | `watch://claude-code` | JSON | what Claude Code in the terminal is doing (from its hooks) |
 | `watch://battery-log` | JSON | the battery once per wake-up and every 15 min while awake, the last 96 readings (kept in NVS, also across deep sleep), each with what woke the watch (`wake`) and why the chip last reset (`reset`, e.g. `panic`): for measuring battery life ([`battery_log.py`](#macbattery_logpy--battery-life-measurement)) and finding restarts |
+| `watch://crash` | JSON | the last firmware crash, if any: task, panic reason, backtrace addresses, firmware version and time; no memory contents, safe to share ([If the watch crashes](#if-the-watch-crashes)) |
 
 | Prompt | What it tells Claude |
 |---|---|
@@ -1313,7 +1315,20 @@ components/wrist_wake/test/host/run_tests.sh
 
 When the firmware crashes (panic, watchdog, `abort()`), ESP-IDF writes a crash dump to the `coredump` partition before
 it restarts the watch: the crashed task, its backtrace and the stacks of all tasks. The dump stays there until the next
-crash overwrites it, also across deep sleep and updates that keep the settings. Read it with the watch on USB:
+crash overwrites it, also across deep sleep and updates that keep the settings.
+
+**For a bug report, the short summary is enough** (task, panic reason, backtrace addresses, firmware version, time; no
+memory contents, so it is safe to post). Two ways to get it, no ESP-IDF needed:
+
+- ask Claude to read `watch://crash` (MCP on), or
+- connect the watch over USB, open the [install page](https://suleymangunel.github.io/MCPWatch/install/), choose
+  **Logs & Console** and press BOOT to wake the watch: while a crash is kept, every start prints three `crash:` lines.
+
+The addresses are turned into functions and lines with the `.elf` of the same firmware:
+`xtensa-esp32s3-elf-addr2line -pfiaC -e mcpwatch.elf <addresses>` (ESP-IDF's toolchain; we do this for you if you post
+the summary in an issue).
+
+**The full dump** needs the watch on USB and ESP-IDF:
 
 ~~~sh
 idf.py -p /dev/cu.usbmodem* coredump-info      # in this repository, after building the same version

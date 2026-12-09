@@ -9,6 +9,7 @@
 
 #include "alert.h"
 #include "battery_warn.h"
+#include "crash_report.h"
 #include "battery_log.h"
 #include "level_math.h"
 #include "wrist_wake.h"
@@ -601,6 +602,9 @@ static const struct {
     {"watch://battery-log", "battery-log", "Battery log", "application/json",
      "The battery once per wake-up and every 15 min while awake, the last 96 readings (oldest first): for "
      "measuring battery life, also across deep sleep with timed checks."},
+    {"watch://crash", "crash", "Last crash", "application/json",
+     "The last firmware crash, if any: task, panic reason, backtrace addresses, firmware and time. No memory "
+     "contents, safe to share; decode the addresses with the firmware's .elf."},
 };
 #define RES_N ((int)(sizeof(RES) / sizeof(RES[0])))
 
@@ -720,6 +724,7 @@ static cJSON *resource_read(const char *uri)
         for (int i = 0; i < v.n_entries; i++) cJSON_AddItemToArray(e, cJSON_CreateString(v.entries[i]));
         return text_contents(uri, "application/json", o);
     }
+    if (!strcmp(uri, "watch://crash")) return text_contents(uri, "application/json", crash_report_json());
     if (!strcmp(uri, "watch://battery-log")) {
         static EXT_RAM_BSS_ATTR battery_log_rec_t r[BATTERY_LOG_N];  // web server task only
         int n = battery_log_read(r, BATTERY_LOG_N);
@@ -885,7 +890,7 @@ static cJSON *dispatch(const cJSON *req)
                                 "the accelerometer (numbers in the screen's axes). battery reads the battery (percent "
                                 "as on the face, voltage, USB, charging). A tool the user switched off on the watch "
                                 "is not listed. Resources: watch://status, watch://screen (only while screenshot is "
-                                "on), watch://calls, watch://claude-code, watch://battery-log.");
+                                "on), watch://calls, watch://claude-code, watch://battery-log, watch://crash.");
     } else if (!strcmp(m, "ping")) {
         result = cJSON_CreateObject();
     } else if (!strcmp(m, "tools/list")) {
