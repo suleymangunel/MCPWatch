@@ -75,7 +75,8 @@ def dump():
     recs = json.loads(res["contents"][0]["text"])["records"]
     rows = [{"local_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["t"])), "epoch": r["t"],
              "percent": r["percent"], "mV": r["mV"], "usb": int(r["usb"]), "charging": int(r["charging"]),
-             "source": "timed wake-up" if r["timed_wake"] else "wake-up / awake"} for r in recs]
+             "source": ("timed wake-up" if r["timed_wake"] else "wake-up / awake")
+                       + ("; wake %s, reset %s" % (r["wake"], r["reset"]) if "wake" in r else "")} for r in recs]
     if os.path.exists(out):
         os.remove(out)
     write_rows(out, rows)

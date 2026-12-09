@@ -739,6 +739,11 @@ static cJSON *resource_read(const char *uri)
             cJSON_AddBoolToObject(e, "usb", r[i].flags & BATTERY_LOG_USB);
             cJSON_AddBoolToObject(e, "charging", r[i].flags & BATTERY_LOG_CHARGING);
             cJSON_AddBoolToObject(e, "timed_wake", r[i].flags & BATTERY_LOG_TIMED);
+            static const char *const WAKE[] = {"power_on", "gesture", "button", "timer"};
+            static const char *const RST[] = {"deep_sleep", "power_on", "software", "panic", "watchdog", "brownout",
+                                              "usb", "other"};
+            cJSON_AddStringToObject(e, "wake", WAKE[BATTERY_LOG_WAKE(r[i].flags)]);  // records before 2026-12-09: 0s
+            cJSON_AddStringToObject(e, "reset", RST[BATTERY_LOG_RESET(r[i].flags)]);
             cJSON_AddItemToArray(a, e);
         }
         return text_contents(uri, "application/json", o);

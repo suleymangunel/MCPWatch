@@ -284,7 +284,7 @@ void app_main(void)
         {   // low-battery warning: it keeps its own timing (looks every 5 s)
             battery_warn_tick();
         }
-        battery_log_tick(info.reason == WRIST_WAKE_REASON_TIMER);  // the battery measurement (watch://battery-log)
+        battery_log_tick(info.reason);  // the battery measurement (watch://battery-log), with what woke the watch
         static int64_t mem_t;  // internal RAM (Wi-Fi + Bluetooth need it): debug log every 10 s
         if (esp_timer_get_time() - mem_t > 10000000) {
             mem_t = esp_timer_get_time();
