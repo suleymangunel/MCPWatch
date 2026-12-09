@@ -594,3 +594,206 @@ The 68-row battery log contained seven consecutive USB-free timed wake-ups on De
 ## S2 overnight battery run — 2026-12-07 00:49 Istanbul
 
 User reported start at 78%. Planned conditions: USB disconnected, MCP server and Bluetooth off, 15-minute checks with deep sleep between checks. Start time is the Mac timestamp of the report. User-confirmed target: 24 timed wake-ups, expected around 06:49 Istanbul after six hours. Verify actual wake intervals and USB status from the watch log after the run.
+
+S2 evaluation: the 96-row on-watch log exported to ~/mcpwatch_battery_log_20261207_225924.csv retained 92 consecutive USB-free timed wake-ups from 03:06:56 to 04:53:46 on Dec 7. The 91 intervals were 69–72 seconds (median 70), versus the intended 900 seconds. Over that segment the gauge fell from 55% (3747 mV) to 23% (3635 mV), about 18 percentage points/hour. Earlier records from the 00:49 start were no longer retained. No samples cover the long gap until 22:55:56 (0%, 3295 mV, USB off); the first USB charging record is 22:56:54. The user reported seeing 0% and plugging in at 23:58; the timestamps disagree. Actual depletion time and battery life at a 15-minute cadence remain unverified. Check the configured interval and actual spacing of early timed wakes before repeating the six-hour run.
+
+## S2 timer validation — 2026-12-07 23:11 Istanbul
+
+User reported pressing Set timer at 23:11 with 24% battery for the 15-minute S2 run. First three expected timed wakes: 23:26, 23:41 and 23:56. The 24th would be at approximately 05:11 on Dec 8 if the schedule continues uninterrupted. On battery, firmware skips scheduling a timed queue wake when the gauge is below 20%; verify wake timestamps, USB flags and gauge readings before treating a shortened run as a timing fault.
+
+## S2 six-wake run — 2026-12-07 23:25 Istanbul
+
+User reported the test started at 23:25 with 41% battery, USB disconnected and a 15-minute interval. This is a separate run from the 23:11 attempt at 24%. Target: six automatic wake-ups, expected Dec 7 at 23:40 and 23:55, then Dec 8 at 00:10, 00:25, 00:40 and 00:55. These are projections; use the on-watch battery log to verify timestamps, USB status and battery change after the run.
+
+Result from ~/mcpwatch_battery_log_20261208_010001.csv: one of six planned timer wakes was recorded, at 23:40:03 (18%, 3622 mV, USB off), about 15 minutes after Set timer. Ordinary wake/awake records followed at 23:40:19 (16%, 3608 mV) and 00:59:24 (16%, 3596 mV); neither counts as a timed wake. The last pre-test device sample was on USB and charging at 23:24:29 (40%, 3795 mV). The user observed 41% at the start and 16% at the end. The first timed sample was already below the 20% guard for scheduling another queue wake. The stop is consistent with that guard. The run confirms the first scheduled wake only and cannot establish consumption across six 15-minute cycles.
+
+## S2 six-wake run — 2026-12-08 01:36 Istanbul
+
+User reported 77% at 01:36 and requested the start of a new run. Target: six automatic checks at 15-minute intervals. Expected local times if Set timer was pressed at 01:36: 01:51, 02:06, 02:21, 02:36, 02:51 and 03:06. USB disconnection, timer activation and MCP/Bluetooth state were not independently verified at the start. Use the on-watch battery log after the sixth wake to check actual times, USB flags and gauge readings.
+
+Result: the 05:15 export (~/mcpwatch_battery_log_20261208_051528.csv) shows 14 USB-free timer wakes. The first six ran from 01:51:14 (81%, 3889 mV) to 03:07:30 (72%, 3844 mV); all 13 intervals through 05:09:48 (57%, 3768 mV) were 15:04–15:19. Ordinary wake records often followed a timed wake by 16–18 seconds; their cause was not established. At 05:14:31 the watch recorded 58%, USB off, consistent with the user's reading just before plugging in. The 01:36:06 sample (77%) was still on USB. Comparing timer wakes only, the gauge fell 24 points over 3 h 18 min 34 s, approximately 7.25 points/hour. A linear full-scale extrapolation is about 13.8 hours, not a measured runtime.
+
+## S2 closed — 2026-12-08
+
+The six-wake target was met at 03:07:30. Across 14 USB-free timed wakes, the 13 intervals averaged 15 min 16 s (range 15:04–15:19). From first to last timed wake the gauge fell from 81% to 57% (3889 to 3768 mV) in 3:18:34: 7.25 percentage points per hour. Linear full-scale estimate: 13 h 47 min, not a full discharge measurement. The final observation just before USB reconnection was 58% at 05:14:31.
+
+### S2 timestamps and battery readings
+
+December 8, 2026, Istanbul local time.
+
+| Time | Battery | Record | USB | mV |
+|---|---:|---|---|---:|
+| 01:36:06 | 77% | Wake-up / awake | Connected | 3984 |
+| 01:51:14 | 81% | Timed wake 1 | Disconnected | 3889 |
+| 02:06:18 | 77% | Timed wake 2 | Disconnected | 3877 |
+| 02:06:36 | 75% | Wake-up / awake | Disconnected | 3868 |
+| 02:21:36 | 77% | Timed wake 3 | Disconnected | 3869 |
+| 02:21:52 | 73% | Wake-up / awake | Disconnected | 3855 |
+| 02:36:53 | 75% | Timed wake 4 | Disconnected | 3859 |
+| 02:37:10 | 71% | Wake-up / awake | Disconnected | 3846 |
+| 02:52:11 | 76% | Timed wake 5 | Disconnected | 3850 |
+| 02:52:29 | 70% | Wake-up / awake | Disconnected | 3835 |
+| 03:07:30 | 72% | Timed wake 6 | Disconnected | 3844 |
+| 03:07:46 | 70% | Wake-up / awake | Disconnected | 3827 |
+| 03:22:46 | 70% | Timed wake 7 | Disconnected | 3833 |
+| 03:23:04 | 68% | Wake-up / awake | Disconnected | 3817 |
+| 03:38:04 | 68% | Timed wake 8 | Disconnected | 3821 |
+| 03:38:21 | 67% | Wake-up / awake | Disconnected | 3808 |
+| 03:53:22 | 67% | Timed wake 9 | Disconnected | 3814 |
+| 03:53:38 | 65% | Wake-up / awake | Disconnected | 3800 |
+| 04:08:38 | 65% | Timed wake 10 | Disconnected | 3803 |
+| 04:08:56 | 64% | Wake-up / awake | Disconnected | 3790 |
+| 04:23:57 | 65% | Timed wake 11 | Disconnected | 3794 |
+| 04:24:14 | 62% | Wake-up / awake | Disconnected | 3780 |
+| 04:39:15 | 63% | Timed wake 12 | Disconnected | 3787 |
+| 04:39:31 | 58% | Wake-up / awake | Disconnected | 3772 |
+| 04:54:31 | 59% | Timed wake 13 | Disconnected | 3776 |
+| 04:54:49 | 57% | Wake-up / awake | Disconnected | 3761 |
+| 05:09:48 | 57% | Timed wake 14 | Disconnected | 3768 |
+| 05:10:05 | 53% | Wake-up / awake | Disconnected | 3753 |
+| 05:14:31 | 58% | Wake-up / awake | Disconnected | 3760 |
+
+Source — `mcpwatch_battery_log_20261208_051528.csv`.
+
+## S5 completed — 2026-12-08
+
+05:36:01–06:01:01 Istanbul, MCP on, Bluetooth on and Desktop link verified at start. All 26 samples show USB off and charging off. The gauge fell 98% to 51% (4059 to 3772 mV) over 25 minutes. The first minute alone accounted for 10 points; the remaining 24 minutes accounted for 37. The slopes are 112.8 and 92.5 percentage points/hour respectively. Neither is a full-discharge measurement. Source: mcpwatch_battery_S5_20261208_053601.csv.
+
+| Time | Gauge | mV | USB | Charging | Record type |
+|---|---:|---:|---|---|---|
+| 05:36:01 | 98% | 4059 | No | No | S5 battery tool |
+| 05:37:01 | 88% | 4001 | No | No | S5 battery tool |
+| 05:38:02 | 86% | 3982 | No | No | S5 battery tool |
+| 05:39:01 | 84% | 3967 | No | No | S5 battery tool |
+| 05:40:01 | 82% | 3957 | No | No | S5 battery tool |
+| 05:41:01 | 81% | 3945 | No | No | S5 battery tool |
+| 05:42:01 | 80% | 3937 | No | No | S5 battery tool |
+| 05:43:01 | 78% | 3928 | No | No | S5 battery tool |
+| 05:44:02 | 77% | 3919 | No | No | S5 battery tool |
+| 05:45:01 | 76% | 3908 | No | No | S5 battery tool |
+| 05:46:01 | 74% | 3898 | No | No | S5 battery tool |
+| 05:47:01 | 73% | 3889 | No | No | S5 battery tool |
+| 05:48:01 | 72% | 3881 | No | No | S5 battery tool |
+| 05:49:02 | 70% | 3873 | No | No | S5 battery tool |
+| 05:50:01 | 69% | 3862 | No | No | S5 battery tool |
+| 05:51:01 | 67% | 3852 | No | No | S5 battery tool |
+| 05:52:01 | 66% | 3847 | No | No | S5 battery tool |
+| 05:53:01 | 64% | 3837 | No | No | S5 battery tool |
+| 05:54:02 | 62% | 3828 | No | No | S5 battery tool |
+| 05:55:02 | 60% | 3819 | No | No | S5 battery tool |
+| 05:56:01 | 59% | 3812 | No | No | S5 battery tool |
+| 05:57:01 | 57% | 3802 | No | No | S5 battery tool |
+| 05:58:01 | 55% | 3794 | No | No | S5 battery tool |
+| 05:59:02 | 54% | 3788 | No | No | S5 battery tool |
+| 06:00:01 | 52% | 3778 | No | No | S5 battery tool |
+| 06:01:01 | 51% | 3772 | No | No | S5 battery tool |
+
+## S6 — 2026-12-08
+
+Live listening with MCP and Bluetooth on; Desktop linked at start. 06:20:07–06:45:07: 94% to 40%, 4037 to 3721 mV. User observed 44% on screen at the end. The Mac player stopped and the stop call completed.
+
+CSV: mcpwatch_battery_S6_20261208_062007.csv
+
+| Time | Gauge | mV | USB | Charging | Source |
+|---|---:|---:|---|---|---|
+| 06:20:07 | 94% | 4037 | 0 | 0 | S6 live listening |
+| 06:21:07 | 87% | 3990 | 0 | 0 | S6 live listening |
+| 06:22:07 | 84% | 3968 | 0 | 0 | S6 live listening |
+| 06:23:07 | 82% | 3956 | 0 | 0 | S6 live listening |
+| 06:24:07 | 81% | 3945 | 0 | 0 | S6 live listening |
+| 06:25:07 | 79% | 3930 | 0 | 0 | S6 live listening |
+| 06:26:07 | 78% | 3918 | 0 | 0 | S6 live listening |
+| 06:27:07 | 76% | 3908 | 0 | 0 | S6 live listening |
+| 06:28:07 | 74% | 3900 | 0 | 0 | S6 live listening |
+| 06:29:07 | 73% | 3887 | 0 | 0 | S6 live listening |
+| 06:30:07 | 71% | 3876 | 0 | 0 | S6 live listening |
+| 06:31:07 | 70% | 3868 | 0 | 0 | S6 live listening |
+| 06:32:07 | 68% | 3852 | 0 | 0 | S6 live listening |
+| 06:33:07 | 65% | 3846 | 0 | 0 | S6 live listening |
+| 06:34:07 | 63% | 3835 | 0 | 0 | S6 live listening |
+| 06:35:07 | 61% | 3822 | 0 | 0 | S6 live listening |
+| 06:36:07 | 59% | 3815 | 0 | 0 | S6 live listening |
+| 06:37:07 | 57% | 3806 | 0 | 0 | S6 live listening |
+| 06:38:07 | 55% | 3792 | 0 | 0 | S6 live listening |
+| 06:39:07 | 53% | 3777 | 0 | 0 | S6 live listening |
+| 06:40:07 | 51% | 3774 | 0 | 0 | S6 live listening |
+| 06:41:07 | 49% | 3767 | 0 | 0 | S6 live listening |
+| 06:42:07 | 47% | 3754 | 0 | 0 | S6 live listening |
+| 06:43:07 | 44% | 3744 | 0 | 0 | S6 live listening |
+| 06:44:07 | 42% | 3736 | 0 | 0 | S6 live listening |
+| 06:45:07 | 40% | 3721 | 0 | 0 | S6 live listening |
+
+## S4 — 2026-12-08 20:17 Istanbul
+
+User reported 75% battery, USB disconnected and Claude Desktop connected over Bluetooth. Keep the screen untouched. The user reported an interim 40% (report recorded at 20:40 Istanbul). The 30-minute checkpoint is 20:47; the run may continue until 21:02 (45 minutes) if charge permits. Record the percentage visible in Claude Desktop at that time; its sampling timestamp is unavailable. MCP and Wi-Fi off, live listening off and queue timer cancelled are the intended conditions; radio settings were not independently checked. Use the on-watch battery log after the run.
+
+S4 interim observation: user reported 27% in Claude Desktop at 20:59 Istanbul. Desktop does not show the sample timestamp.
+
+S4: user reported 25% at 21:02 Istanbul, down 50 percentage points from 75% at 20:17. This is the observed Desktop display value; device sample time is unavailable.
+
+## S4 — verified watch readings (2026-12-08)
+
+Desktop observations (report times): 20:17 75%, 20:40 40%, 20:59 27%, 21:02 25%. Drop: 50 points in 45 minutes. The three on-watch samples cover 30 min 01 s and a 24-point drop (~48 points/hour). No device sample at 21:02.
+
+CSV: mcpwatch_battery_S4_20261208_210304.csv
+
+| Time | Gauge | mV | USB | Charging | Source |
+|---|---:|---:|---|---|---|
+| 20:25:46 | 53% | 3781 | 0 | 0 | wake-up / awake |
+| 20:40:47 | 40% | 3728 | 0 | 0 | wake-up / awake |
+| 20:55:47 | 29% | 3685 | 0 | 0 | wake-up / awake |
+
+## S1 deep-sleep baseline — USB disconnected
+
+At 2026-12-08 21:38 Istanbul (report time), the user reported 100% and USB disconnected. This is the unplug reading. Record the settled gauge and actual sleep entry separately if they differ. Target: about eight hours of undisturbed deep sleep; no scheduled queue wake, Wi-Fi, Bluetooth or MCP. Sleep entry and settings were not independently observed.
+
+### S1 interim reading — 2026-12-09 06:37 Istanbul
+
+User-reported readings: Dec 8 21:38 (USB-disconnect report), 100%; Dec 9 06:37, 68%. Elapsed from the unplug report: 8 h 59 min; displayed drop: 32 percentage points. The user extended S1 until battery depletion. This is an interim reading; exact sleep entry and uninterrupted sleep were not verified.
+
+## S1 closed — 2026-12-09
+
+At the user’s request, the 06:37 observation is the final endpoint. From the Dec 8 21:38 unplug report (100%) to Dec 9 06:37 (68%): 539 minutes, 32 percentage points, 3.56 points/hour. Linear full-scale equivalent: about 28 h 04 min; full discharge and uninterrupted deep sleep were not measured.
+
+## S3 — 2026-12-05
+
+MCP on, Bluetooth off. On-battery samples from 22:49:07 to 23:50:54. No samples between 23:03:08 and 23:32:52 (29 min 44 s). Subsequent USB samples are excluded.
+
+CSV: S3_mcp.csv
+
+| Time | Gauge | mV | USB | Charging | Record type |
+|---|---:|---:|---|---|---|
+| 22:49:07 | 96% | 4050 | 0 | 0 | battery tool |
+| 22:50:07 | 88% | 4001 | 0 | 0 | battery tool |
+| 22:51:07 | 85% | 3980 | 0 | 0 | battery tool |
+| 22:52:07 | 84% | 3967 | 0 | 0 | battery tool |
+| 22:53:07 | 82% | 3956 | 0 | 0 | battery tool |
+| 22:54:07 | 81% | 3945 | 0 | 0 | battery tool |
+| 22:55:07 | 80% | 3936 | 0 | 0 | battery tool |
+| 22:56:07 | 79% | 3928 | 0 | 0 | battery tool |
+| 22:57:07 | 77% | 3917 | 0 | 0 | battery tool |
+| 22:58:07 | 76% | 3911 | 0 | 0 | battery tool |
+| 22:59:08 | 75% | 3901 | 0 | 0 | battery tool |
+| 23:00:08 | 73% | 3892 | 0 | 0 | battery tool |
+| 23:01:08 | 72% | 3883 | 0 | 0 | battery tool |
+| 23:02:08 | 71% | 3874 | 0 | 0 | battery tool |
+| 23:03:08 | 69% | 3865 | 0 | 0 | battery tool |
+| 23:32:52 | 17% | 3621 | 0 | 0 | battery tool |
+| 23:33:53 | 16% | 3632 | 0 | 0 | battery tool |
+| 23:34:53 | 16% | 3631 | 0 | 0 | battery tool |
+| 23:35:53 | 16% | 3628 | 0 | 0 | battery tool |
+| 23:36:53 | 15% | 3621 | 0 | 0 | battery tool |
+| 23:37:54 | 14% | 3617 | 0 | 0 | battery tool |
+| 23:38:54 | 13% | 3613 | 0 | 0 | battery tool |
+| 23:39:54 | 13% | 3608 | 0 | 0 | battery tool |
+| 23:40:54 | 12% | 3602 | 0 | 0 | battery tool |
+| 23:41:54 | 11% | 3597 | 0 | 0 | battery tool |
+| 23:42:54 | 10% | 3581 | 0 | 0 | battery tool |
+| 23:43:54 | 10% | 3587 | 0 | 0 | battery tool |
+| 23:44:54 | 10% | 3581 | 0 | 0 | battery tool |
+| 23:45:54 | 10% | 3578 | 0 | 0 | battery tool |
+| 23:46:54 | 9% | 3572 | 0 | 0 | battery tool |
+| 23:47:54 | 9% | 3570 | 0 | 0 | battery tool |
+| 23:48:54 | 9% | 3567 | 0 | 0 | battery tool |
+| 23:49:54 | 9% | 3563 | 0 | 0 | battery tool |
+| 23:50:54 | 9% | 3559 | 0 | 0 | battery tool |
