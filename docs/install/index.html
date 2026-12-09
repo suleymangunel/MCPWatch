@@ -55,12 +55,20 @@
   </div>
 
   <div class="card">
-    <b>After installing:</b> on the watch, <b>Settings → Wi-Fi</b>, then <b>MCP → Server</b> on;
-    <b>MCP → Connection</b> shows the command for Claude Code. Full guide:
-    <a href="https://github.com/suleymangunel/MCPWatch#first-time-setup">README, first-time setup</a>.
+    <b>After installing:</b> on the watch, <b>Settings → Wi-Fi</b>, then <b>MCP → Server</b> on.
+    On a Mac, <code>mac/install.sh</code> in a clone of the repository sets up Claude Code, its hooks, the queue and the
+    pairing in one go (it asks before each step); or <b>MCP → Connection</b> shows the command for Claude Code. Full
+    guide: <a href="https://github.com/suleymangunel/MCPWatch#first-time-setup">README, first-time setup</a>.
+  </div>
+  <div class="card">
+    <b>Something wrong?</b> Connect the watch, press <b>Install MCPWatch</b> (it only connects), pick the port and choose
+    <b>Logs &amp; Console</b> (not Install), then <b>Reset Device</b>. Switch <b>MCP → Server</b> on first: a sleeping
+    watch drops the USB connection. Add the log to an
+    <a href="https://github.com/suleymangunel/MCPWatch/issues">issue</a>; after a crash it starts with three
+    <code>crash:</code> lines, safe to share (<a href="https://github.com/suleymangunel/MCPWatch#if-the-watch-crashes">more</a>).
   </div>
 
-  <p class="note">MCPWatch is not affiliated with Anthropic or Waveshare. MIT licence.
+  <p class="note">MCPWatch is not affiliated with or endorsed by Anthropic, OpenAI or Waveshare. MIT licence.
     Source: <a href="https://github.com/suleymangunel/MCPWatch">github.com/suleymangunel/MCPWatch</a>.</p>
 </main>
 <script>
