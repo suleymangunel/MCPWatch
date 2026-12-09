@@ -22,6 +22,7 @@ static const char *TAG = "display";
 
 static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_panel_io_handle_t s_io;
+static lv_indev_t *s_touch;  // LVGL touch input, removed again before the touch chip hibernates
 
 // CO5300 needs even start / odd end coordinates
 static void rounder_cb(lv_event_t *e)
@@ -103,7 +104,7 @@ lv_display_t *display_start(bool dark)
     esp_lcd_touch_handle_t tp = NULL;
     ESP_ERROR_CHECK(bsp_touch_new(NULL, &tp));
     const lvgl_port_touch_cfg_t tcfg = {.disp = disp, .handle = tp};
-    lvgl_port_add_touch(&tcfg);
+    s_touch = lvgl_port_add_touch(&tcfg);
 
     if (!dark) ESP_ERROR_CHECK(bsp_display_brightness_init());  // dark: ui_screen_on() sets it later
     return disp;
@@ -131,6 +132,15 @@ void display_panel_on(bool on)
 void display_sleep(void)
 {
     bsp_display_lock(0);
+    // Take the touch input away from LVGL before the FT3168 hibernates: lvgl_port_stop() only
+    // sets a flag, and the hibernate command can pulse the touch INT line - the LVGL task then
+    // woke, read the sleeping chip (no ACK, ESP_ERR_INVALID_RESPONSE) and esp_lvgl_port's
+    // ESP_ERROR_CHECK aborted: a panic reboot ~15 s after timed wake-ups on battery (core dump,
+    // 2026-12-09)
+    if (s_touch) {
+        lvgl_port_remove_touch(s_touch);  // also unregisters the touch interrupt callback
+        s_touch = NULL;
+    }
     lvgl_port_stop();
     bsp_display_brightness_set(0);
     if (s_io) {

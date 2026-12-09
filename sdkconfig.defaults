@@ -119,3 +119,8 @@ CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=y
 # CONFIG_BT_CTRL_BLE_SCAN is not set
 # CONFIG_BT_CTRL_BLE_SCAN_DUPL is not set
 CONFIG_BT_CTRL_BLE_MAX_ACT=2
+
+# Crash dumps go to the "coredump" partition (read with: idf.py coredump-info), so a crash on battery
+# - where no serial port is attached - can still be examined afterwards
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
