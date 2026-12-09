@@ -134,6 +134,13 @@ watch's own Wi-Fi set-up, then voice.)
   off (re-measured 2026-12-05, v1.2.1), ~55-60 KB at the busiest moment. Tried and dropped: a
   20-line display buffer (visibly slower, tearing); running the BLE controller from flash (+~20 KB) not needed.
 
+- ⬜ **20. Airplane mode**
+  After S4 and S1 are complete and the battery measurement results have been published, add an Airplane mode
+  action button directly below Wi-Fi in Settings. On every press, turn off Wi-Fi, Bluetooth, the MCP server,
+  the MCP queue timer (Sleep between checks), and other features that keep the watch awake or wake it periodically.
+  Then display a message listing what was turned off or was already off. Pressing again safely repeats the
+  same action and leaves those features off. The button has no persistent on/off state.
+
 ---
 
 **Target sentence (when 5 and 11 are done):**

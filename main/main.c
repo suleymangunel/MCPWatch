@@ -323,7 +323,7 @@ void app_main(void)
                 // formatting: no screen-off, no sleep; show the progress
                 if (ui_screen_is_off()) ui_screen_on();
                 lv_display_trigger_activity(NULL);
-            } else if (lv_display_get_inactive_time(NULL) > settings_get_sleep_s() * 1000u) {
+            } else if (!silent && lv_display_get_inactive_time(NULL) > settings_get_sleep_s() * 1000u) {
                 if (ui_files_keep_awake() || ui_walkie_active() || event_soon() || mcp_keep_awake() ||
                     file_server_running() || ble_keeps_awake()) {  // web server users (Files, Walkie, MCP) and
                                                                     // Bluetooth (Claude Desktop): no deep sleep

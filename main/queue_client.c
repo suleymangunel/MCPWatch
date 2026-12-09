@@ -525,6 +525,9 @@ static void queue_task(void *arg)
         wifi_mgr_status_t st;
         wifi_mgr_get_status(&st);
         if (s_now && st.state != WIFI_MGR_CONNECTED && esp_timer_get_time() - s_now_at > NOW_WIFI_WAIT_US) {
+            // Count a failed connection as an attempt before allowing deep sleep.
+            // Otherwise the expired deadline keeps scheduling the minimum retry.
+            s_last_check = time(NULL);
             set_status("Wi-Fi did not connect");
             s_now = false;
             s_busy = false;

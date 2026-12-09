@@ -31,8 +31,7 @@ static lv_obj_t *s_bd, *s_bd_lbl;  // Claude Desktop (Bluetooth, Hardware Buddy)
 static lv_obj_t *s_cc, *s_cc_lbl;  // Claude Code (terminal, via its hooks)
 static bool s_tok_armed;
 static lv_obj_t *s_q, *s_q_sw, *s_q_lbl, *s_q_dd, *s_q_slp, *s_q_slp_note, *s_q_set, *s_q_timer, *s_q_cancel;
-// interval and "Sleep between checks" are chosen first and take effect only with
-// "Set timer" (pending until then)
+// Set timer applies the pending interval and arms timed wake-ups.
 static int s_pend_min = -1;
 static bool s_pend_sleep;
 static const int Q_MIN[] = {1, 3, 5, 10, 15, 30, 60};
@@ -231,17 +230,17 @@ static void on_q_slp(lv_event_t *e)
 {
     if (s_pend_min < 0) load_pending();
     s_pend_sleep = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+    if (!s_pend_sleep && queue_sleep_enabled()) queue_set_sleep(false);
     sync_sleep();
 }
 
-// "Set timer": the chosen interval and sleep option take effect; the countdown to the
-// next check starts now
+// Set timer enables sleep between checks and starts the countdown now.
 static void on_q_set(lv_event_t *e)
 {
     (void)e;
     if (s_pend_min < 0) load_pending();
     queue_set_interval(s_pend_min);
-    queue_set_sleep(s_pend_sleep);
+    queue_set_sleep(true);  // Set timer always arms timed wakes for an eligible interval.
     queue_timer_restart();
     load_pending();
     sync_sleep();

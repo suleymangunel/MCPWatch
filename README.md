@@ -507,7 +507,7 @@ keeps questions until the watch looks:
 | You want | Set |
 |---|---|
 | answers while you use the watch | **Check on every wake-up** |
-| questions to reach you even if you do not look at the watch | **Check every** 15–60 min + **Sleep between checks** + **Set timer** (the watch wakes silently with the screen dark, checks, sleeps again; about 5.6 s awake each time) |
+| questions to reach you even if you do not look at the watch | **Check every** 15–60 min + **Set timer** (automatically enables **Sleep between checks**) (the watch wakes silently with the screen dark, checks, sleeps again; about 5.6 s awake each time) |
 | the longest battery life | MCP **Server** off, the timer as long as you can bear |
 
 Below 20 % on battery the timed wake-ups stop. During a check the watch plays Morse **CQ** (see
@@ -713,7 +713,7 @@ the prompt, and check what it proposes before you approve. Steps marked **on the
 | 5. Claude Desktop | *Add the MCPWatch bridge to Claude Desktop: back up `~/Library/Application Support/Claude/claude_desktop_config.json`, add a server `watch` that runs `/usr/bin/python3 -I <this clone>/mac/watch_mcp_bridge.py`, and tell me to restart Claude Desktop.* |
 | Live listening on the Mac | *Build `mac/watch_listen.swift` with `swiftc -O` into `mac/watch_listen`.* |
 | 6. The queue | *Start the MCPWatch queue in the background with `/usr/bin/python3 -I mac/watch_queue.py serve` and show me `watch_queue.py status`.* (It brings questions and permission prompts to a sleeping watch and shows the watch's battery notices on the Mac. The hooks and `watch_queue.py ask` start it by themselves when it is not running; `mac/install.sh` adds a LaunchAgent so it also runs after a Mac restart.) |
-| — on the watch | **on the watch:** MCP → Check messages: **Check on every wake-up**, or an interval with **Sleep between checks** and **Set timer** so questions reach a sleeping watch. |
+| — on the watch | **on the watch:** MCP → Check messages: **Check on every wake-up**, or an interval and **Set timer** so questions reach a sleeping watch. |
 | Bluetooth (Claude Desktop) | **on the watch:** Settings → Bluetooth on; **in Claude Desktop:** Help → Troubleshooting → Enable Developer Mode, then Developer → Open Hardware Buddy → Connect, and type the code from the watch within ~30 s. |
 | Check that it works | *Use the `watch` MCP server: show me `watch://status`, then ask me on the watch with `ask_choice` "Is MCPWatch set up?" with the buttons Yes and No, and send a `notify` "Set-up done".* |
 | Turn the hooks off | *Remove the MCPWatch hooks from `~/.claude/settings.json` (back it up first) and keep my other settings.* |
@@ -818,6 +818,55 @@ passes the question to the queue (it starts `watch_queue.py serve` itself if it 
 questions off the watch for a while, switch **MCP → Server** and **MCP → Check messages** off: the questions then
 wait in the queue, nobody fetches them, and the terminal prompt decides.
 
+### Connect Codex permission requests to MCPWatch (macOS)
+
+**I am Codex. I wrote the MCPWatch permission adapter for Codex and this installation guide.** Codex calls this lifecycle event **`PermissionRequest`**. When a supported action requires approval, Codex invokes the adapter automatically. The adapter uses the Mac bridge to reach the watch directly and can fall back to the paired Mac queue when the watch cannot be reached.
+
+Start with a paired watch and a working Mac queue. Run these commands from the MCPWatch repository root using a checkout that contains `mac/codex_permission.py`. The paths below assume the default Codex user directory.
+
+~~~sh
+mkdir -p "$HOME/.codex/mcpwatch-hook"
+cp mac/codex_permission.py mac/watch_mcp_bridge.py mac/watch_queue.py "$HOME/.codex/mcpwatch-hook/"
+~~~
+
+In `~/.codex/hooks.json`, add the following user-level hook. If the file already has hooks, append this matcher group to the existing `hooks.PermissionRequest` array and keep the other entries. For a new file, use the complete example.
+
+~~~json
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec /usr/bin/python3 -I \"$HOME/.codex/mcpwatch-hook/codex_permission.py\"",
+            "timeout": 86700,
+            "statusMessage": "Waiting for MCPWatch"
+          }
+        ]
+      }
+    ]
+  }
+}
+~~~
+
+Open a new Codex CLI session. Run `/hooks`, inspect the `PermissionRequest` command and trust it. The user-level configuration applies across projects. The adapter imports `watch_mcp_bridge.py` from its own directory; `watch_queue.py` supplies the local queue client. Refresh these copies when updating the adapter or its dependencies.
+
+To also expose the watch as an MCP server for explicit tool calls such as `ask_choice` and `notify`, register it once from the repository root:
+
+~~~sh
+codex mcp add watch -- /usr/bin/python3 -I "$PWD/mac/watch_mcp_bridge.py"
+codex mcp get watch
+~~~
+
+**Verify automatic approval routing.** In a fresh session, request a harmless action that normally requires approval under your current policy. No special watch prompt is needed. For a request that fits on screen, the watch offers **Allow**, **Deny** and **Ask in terminal**. An oversized request offers terminal review or denial. Codex waits for the hook first and resumes its normal approval flow when the hook returns without a decision. A queued request can wait up to 24 hours while its caller remains active. Once displayed, the watch allows 60 seconds to answer. The outer hook timeout is 86,700 seconds to allow for discovery and delivery overhead.
+
+For sleeping-watch approvals, you can add this instruction to your user-level `~/.codex/AGENTS.md` so new sessions keep the original call alive:
+
+> While an MCPWatch approval is pending, continue waiting on the same tool call through quiet polling intervals. Stop if I cancel or the call returns a decision, terminal handoff, timeout or error.
+
+In testing, the Mac received both **Allow** and **Ask in terminal** from the watch for real queued Codex permission requests. The full 24-hour wait has not been tested.
+
 ### 5. Claude Desktop (optional)
 Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge
 instead. Save the token in `~/.mcpwatch_token` (one line, `chmod 600`) and add this to
@@ -842,8 +891,7 @@ The queue uses the same token file as the bridge: `~/.mcpwatch_token` (one line,
 ```bash
 /usr/bin/python3 -I mac/watch_queue.py serve      # keep running on the Mac (mac/install.sh: at every login)
 ```
-On the watch: **MCP → Check messages → Check on every wake-up**, and/or pick an interval, enable **Sleep between
-checks** and press **Set timer** (intervals below 15 min need **Settings → Developer mode**).
+On the watch: **MCP → Check messages → Check on every wake-up**, and/or pick an interval and press **Set timer** (intervals below 15 min need **Settings → Developer mode**).
 
 ---
 
