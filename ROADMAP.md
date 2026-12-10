@@ -170,7 +170,8 @@ watch's own Wi-Fi set-up, then voice.)
 
 - ⬜ **22. Wrong signatures on long answers (seen once, 2026-12-10)**
   Two long MCP answers came with a signature that did not match; not reproduced after a restart (PROGRESS.md,
-  2026-12-10, "Open"). A one-hour test runs; a fix that hashes through an internal buffer is ready if it shows again.
+  2026-12-10, "Open"). A one-hour test (348 signed long answers) found none. If it shows again: log the
+  received bytes, `Content-Length` and the nonce; a fix that hashes through an internal buffer is ready.
 
 ---
 

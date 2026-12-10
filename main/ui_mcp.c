@@ -21,7 +21,7 @@
 
 static lv_obj_t *s_menu, *s_menu_info;
 static lv_obj_t *s_srv, *s_srv_sw, *s_srv_state;
-static lv_obj_t *s_conn, *s_conn_lbl, *s_conn_tok, *s_conn_cmd;
+static lv_obj_t *s_conn, *s_conn_lbl, *s_conn_tok, *s_conn_cmd, *s_direct_sw;
 static lv_obj_t *s_tools;
 static lv_obj_t *s_log, *s_log_lbl;
 static lv_obj_t *s_tok, *s_tok_btn, *s_tok_lbl, *s_tok_big;
@@ -131,14 +131,27 @@ static void refresh(void)
     token_grouped(g, sizeof(g), tok);
     lv_obj_set_style_text_font(s_conn_tok, glass_font(tl <= 12 ? 48 : 36), 0);
     lv_label_set_text(s_conn_tok, g);
-    lv_label_set_text_fmt(s_conn_cmd,
-                          "%sOn the Mac: watch_queue.py pair, then Allow here - it writes ~/.mcpwatch_token.\n"
-                          "Or type the token above as ONE word (%d characters, no spaces).\n\nClaude Code:\nclaude mcp add "
-                          "--scope user --transport http watch http://%s/mcp --header \"Authorization: Bearer <token>\"",
-                          mcp_token_is_short() ? "SHORT TOKEN (48 bits): MCP > New token makes a stronger one; then "
-                                                 "update ~/.mcpwatch_token and claude mcp add.\n\n"
-                                               : "",
-                          tl, w.ip[0] ? w.ip : "<ip>");
+    if (mcp_direct_http()) lv_obj_add_state(s_direct_sw, LV_STATE_CHECKED);
+    else lv_obj_remove_state(s_direct_sw, LV_STATE_CHECKED);
+    if (mcp_direct_http())
+        lv_label_set_text_fmt(s_conn_cmd,
+                              "%sOn the Mac: mac/install.sh (or watch_queue.py pair), then Allow here.\n\n"
+                              "Direct HTTP, without the bridge - type the token above as ONE word (%d characters):\n"
+                              "claude mcp add --scope user --transport http watch http://%s/mcp --header "
+                              "\"Authorization: Bearer <token>\"\n\nThis sends the token over the network with every "
+                              "request: anyone listening on the network can take it. Prefer the bridge.",
+                              mcp_token_is_short() ? "SHORT TOKEN (48 bits): MCP > New token makes a stronger one.\n\n"
+                                                   : "",
+                              tl, w.ip[0] ? w.ip : "<ip>");
+    else
+        lv_label_set_text_fmt(s_conn_cmd,
+                              "%sOn the Mac: mac/install.sh (or watch_queue.py pair), then Allow here - it writes "
+                              "~/.mcpwatch_token. The Mac then signs every request: the token never crosses the "
+                              "network again.\n\nDirect HTTP is off: a client that sends the token itself "
+                              "(claude mcp add --header \"Authorization: Bearer ...\") is refused. Switch it on only "
+                              "for a computer without the bridge.",
+                              mcp_token_is_short() ? "SHORT TOKEN (48 bits): MCP > New token makes a stronger one.\n\n"
+                                                   : "");
     if (queue_enabled()) lv_obj_add_state(s_q_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_q_sw, LV_STATE_CHECKED);
     lv_label_set_text_fmt(s_q_lbl, "Mac: %s:8765\nLast check: %s", queue_host()[0] ? queue_host() : "auto", queue_status());
@@ -154,6 +167,12 @@ static void refresh(void)
                       c[i].ok ? "" : "  (refused)");
     }
     lv_label_set_text(s_log_lbl, n ? buf : "No calls yet");
+}
+
+static void on_direct_sw(lv_event_t *e)
+{
+    mcp_set_direct_http(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+    refresh();
 }
 
 static void on_srv_sw(lv_event_t *e)
@@ -456,6 +475,9 @@ void ui_mcp_build(void)
                          "Claude can ask you questions here: buttons or a typed answer.");
 
     s_conn = sub("Connection", &col);
+    lv_obj_t *dr = row(col, "Direct HTTP (token)");
+    s_direct_sw = lv_switch_create(dr);
+    lv_obj_add_event_cb(s_direct_sw, on_direct_sw, LV_EVENT_VALUE_CHANGED, NULL);
     s_conn_lbl = white_label(col);
     lv_obj_t *tc = card(col);
     lv_obj_set_flex_flow(tc, LV_FLEX_FLOW_COLUMN);

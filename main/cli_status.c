@@ -122,7 +122,7 @@ esp_err_t cli_event_handle(httpd_req_t *req)
 {
     // the token, or a signed request (mcp_server.h): checked once the body is read
     mcp_auth_t auth = mcp_auth_start(req);
-    if (auth == MCP_AUTH_NO) return mcp_auth_refuse(req, auth);
+    if (auth == MCP_AUTH_NO || auth == MCP_AUTH_DIRECT_OFF) return mcp_auth_refuse(req, auth);
     if (!s_mux) s_mux = xSemaphoreCreateMutex();
     if (req->content_len <= 0 || req->content_len > 512 * 1024) {  // a Write hook carries the whole file
         httpd_resp_set_status(req, "400 Bad Request");

@@ -956,6 +956,20 @@ static EXT_RAM_BSS_ATTR char s_seen_sig[AUTH_SEEN][65];
 static int64_t s_seen_at[AUTH_SEEN];
 static int s_seen_next;
 
+static int8_t s_direct = -1;  // Direct HTTP: -1 = not read from NVS yet (read once, not on every request)
+
+bool mcp_direct_http(void)
+{
+    if (s_direct < 0) s_direct = settings_get_i32("mcp_direct", 0) ? 1 : 0;
+    return s_direct;
+}
+
+void mcp_set_direct_http(bool on)
+{
+    s_direct = on;
+    settings_set_i32("mcp_direct", on);
+}
+
 mcp_auth_t mcp_auth_start(httpd_req_t *req)
 {
     if (httpd_req_get_hdr_value_str(req, "Authorization", s_auth, sizeof(s_auth)) != ESP_OK) return MCP_AUTH_NO;
@@ -966,7 +980,12 @@ mcp_auth_t mcp_auth_start(httpd_req_t *req)
     if (strlen(got) != n) return MCP_AUTH_NO;
     uint8_t diff = 0;  // constant time
     for (size_t i = 0; i < n; i++) diff |= (uint8_t)(tok[i] ^ got[i]);
-    return diff ? MCP_AUTH_NO : MCP_AUTH_BEARER;
+    if (diff) return MCP_AUTH_NO;
+    if (!mcp_direct_http()) {
+        ESP_LOGW(TAG, "%s: the token itself was sent, but Direct HTTP is off (MCP > Connection)", req->uri);
+        return MCP_AUTH_DIRECT_OFF;
+    }
+    return MCP_AUTH_BEARER;
 }
 
 mcp_auth_t mcp_auth_body(httpd_req_t *req, const char *body)
@@ -991,6 +1010,8 @@ mcp_auth_t mcp_auth_body(httpd_req_t *req, const char *body)
 esp_err_t mcp_auth_refuse(httpd_req_t *req, mcp_auth_t why)
 {
     httpd_resp_set_status(req, "401 Unauthorized");
+    if (why == MCP_AUTH_DIRECT_OFF)  // the right token, the wrong way: say how to allow it
+        return httpd_resp_sendstr(req, "Direct HTTP is off on the watch (MCP > Connection > Direct HTTP)");
     if (why != MCP_AUTH_CLOCK) return httpd_resp_sendstr(req, "token required");
     static char body[64], sig[65];  // the header must live until the answer is sent
     snprintf(body, sizeof(body), "{\"error\":\"clock\",\"time\":%lld}", (long long)time(NULL));
@@ -1003,7 +1024,7 @@ esp_err_t mcp_auth_refuse(httpd_req_t *req, mcp_auth_t why)
 esp_err_t mcp_handle(httpd_req_t *req)
 {
     mcp_auth_t auth = mcp_auth_start(req);
-    if (auth == MCP_AUTH_NO) return mcp_auth_refuse(req, auth);
+    if (auth == MCP_AUTH_NO || auth == MCP_AUTH_DIRECT_OFF) return mcp_auth_refuse(req, auth);
     char origin[8];
     if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_ERR_NOT_FOUND) {
         // a web page in a browser (DNS rebinding): MCP clients send no Origin (spec: validate it)
@@ -1329,7 +1350,7 @@ static void drain_body(httpd_req_t *req)
 esp_err_t mcp_hook_handle(httpd_req_t *req)
 {
     mcp_auth_t auth = mcp_auth_start(req);
-    if (auth == MCP_AUTH_NO) return mcp_auth_refuse(req, auth);
+    if (auth == MCP_AUTH_NO || auth == MCP_AUTH_DIRECT_OFF) return mcp_auth_refuse(req, auth);
     if (!s_enabled) {
         httpd_resp_set_status(req, "503 Service Unavailable");  // curl -f fails: terminal prompt
         return httpd_resp_sendstr(req, "MCP is switched off on the watch");

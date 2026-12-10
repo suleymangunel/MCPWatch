@@ -618,6 +618,16 @@ query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min be
 the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
 dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
 
+**Direct HTTP switch (same night, the user's decision after 34):** **MCP → Connection → Direct HTTP (token)**, off by
+default and remembered (NVS `mcp_direct`). Off: a correct `Bearer` gets 401 "Direct HTTP is off on the watch (MCP >
+Connection > Direct HTTP)" and the page shows the pairing hint instead of the `claude mcp add` command; on: Bearer is
+accepted and the page shows the command with a warning that it sends the token with every request. The default is
+the simple promise (the token crosses the network only at pairing); a computer without the bridge (today: Windows)
+can still connect by choice. Tested on the watch: off -> Bearer 401 with that text, a wrong Bearer "token required",
+signed 200, an unauthenticated probe still "token required" (the bridge's discovery); on -> Bearer 200; kept across a
+restart; off again -> Bearer 401. A one-hour test of signed long answers (tools/list, screenshot ~64-77 KB, 6 KB ping,
+every 30 s, 2026-12-10 23:55 - 12-11 00:56) gave 348 calls, 0 wrong signatures (ROADMAP 22 still not reproduced).
+
 ## 2026-12-10 — The user's README findings (BenimTespitlerim-1)
 
 - The watch face showed `79% FULL`: FULL appeared as soon as the charger stopped (Normal mode), while the number

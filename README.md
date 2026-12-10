@@ -451,7 +451,7 @@ and lock-out as the file manager.
 | Item | What it does |
 |---|---|
 | **Server** | the MCP server on / off. While it is on the watch does not deep-sleep. |
-| **Connection** | the address, the token (26 characters in groups of four, typed as one word; an old 12-character token in two halves, with a hint to renew it) and the `claude mcp add` command. Do not share a photo of this screen. |
+| **Connection** | **Direct HTTP (token)**, off by default: a client that sends the token itself (`Authorization: Bearer`) is accepted only while it is on; the Mac scripts sign instead and need nothing here. Then the address, the token (26 characters in groups of four, typed as one word; an old 12-character token in two halves, with a hint to renew it) and, with Direct HTTP on, the `claude mcp add` command with a warning. Do not share a photo of this screen. |
 | **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`; with **Screenshot** off, the `watch://screen` resource is gone too. |
 | **Recent calls** | the last tool calls with their time and result. |
 | **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; **Set timer** needs 15 min or more, less with Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "Mac not found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
@@ -761,8 +761,10 @@ the watch itself (no token in Claude Code's settings), and while the watch sleep
 check (`notify` returns at once with `status: queued`; a question waits for the answer).
 
 Without the bridge (for example on a computer without this repository), Claude Code can talk to the watch
-directly; then it reaches only an awake watch, keeps the token in plain text in `~/.claude.json` and sends it with
-every request (the bridge signs instead, [Security](#security)):
+directly. First switch on **MCP → Connection → Direct HTTP (token)** on the watch (off by default). Then it reaches
+only an awake watch (no queue, no permission prompts or status: those come with the bridge and the hooks), keeps
+the token in plain text in `~/.claude.json` and sends it with every request (the bridge signs instead,
+[Security](#security)):
 ```bash
 claude mcp add --scope user --transport http watch http://<watch-ip>/mcp --header "Authorization: Bearer <token>"
 ```
@@ -1250,8 +1252,9 @@ shorter than an hour and scaled up).
   like the watch signs its requests to the queue (`Authorization: MCPW-HMAC <time> <HMAC-SHA256(token, "<time>\n
   POST\n<path>\n<body>")>`, a random `?r=` in the path), and the watch takes each signature once, within 2 minutes
   of its clock. When the clocks differ, the watch tells its time in a 401 signed for that request and the Mac signs
-  again with it. `Authorization: Bearer <token>` is still accepted for the direct HTTP set-up below
-  ([Claude Code without the bridge](#3-claude-code)); that set-up sends the token itself. The token is 26
+  again with it. `Authorization: Bearer <token>` is accepted only while **MCP → Connection → Direct HTTP (token)**
+  is on (off by default), for the direct HTTP set-up ([Claude Code without the bridge](#3-claude-code)); that
+  set-up sends the token itself. With it off, a Bearer request gets `401 Direct HTTP is off on the watch`. The token is 26
   characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
 - The web file server and live listening need a 6-digit **PIN** shown on the watch (new each time the server
@@ -1281,7 +1284,7 @@ shorter than an hour and scaled up).
   so a web page open on the Mac cannot put questions on the watch.
 - **Limits (plain HTTP on the home network):** the token crosses the network unencrypted **once**, when the Mac is
   paired (the watch's answer to `POST /pair`, after Allow on the watch), and on every request when Claude Code is set
-  up without the bridge (the direct HTTP set-up). The traffic itself is not encrypted: a device that captures it
+  up without the bridge (the direct HTTP set-up, only with **Direct HTTP** switched on on the watch). The traffic itself is not encrypted: a device that captures it
   (for example by ARP spoofing) can read the questions, answers and screenshots going by, but cannot make requests
   of its own or answer for the watch. A device that has the token (captured at pairing, or from the direct HTTP
   set-up) can use the watch's tools, including the silent microphone, **and answer the permission questions on your
@@ -1307,9 +1310,9 @@ shorter than an hour and scaled up).
 
 | Endpoint | Purpose | Auth |
 |---|---|---|
-| `POST /mcp` | MCP JSON-RPC | signed request (`MCPW-HMAC`, the Mac scripts) or Bearer token (direct HTTP); with `X-MCPWatch-Nonce` the answer carries `X-MCPWatch-Sig` (Codex's permission hook asks for it) |
-| `POST /hook/permission` | Claude Code permission prompt on the watch | signed request (or Bearer) + `X-MCPWatch-Nonce`; the reply carries `X-MCPWatch-Sig` |
-| `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | signed request (or Bearer) |
+| `POST /mcp` | MCP JSON-RPC | signed request (`MCPW-HMAC`, the Mac scripts), or Bearer token while **Direct HTTP** is on; with `X-MCPWatch-Nonce` the answer carries `X-MCPWatch-Sig` (Codex's permission hook asks for it) |
+| `POST /hook/permission` | Claude Code permission prompt on the watch | signed request (or Bearer with **Direct HTTP** on) + `X-MCPWatch-Nonce`; the reply carries `X-MCPWatch-Sig` |
+| `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | signed request (or Bearer with **Direct HTTP** on) |
 | `POST /pair` | pairing: the token to a Mac after **Allow** on the watch | the watch's screen |
 | `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN (cookie, or HTTP Basic `watch:PIN`; with the lock-out) |
 | `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN (with the lock-out) |
