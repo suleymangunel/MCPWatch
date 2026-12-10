@@ -1259,6 +1259,8 @@ shorter than an hour and scaled up).
   and the Mac acts only on a reply whose signature holds. A device that answers in the watch's place (a changed
   DHCP address, ARP spoofing) cannot say "Allow": the Mac ignores its reply and asks through the signed queue. The
   Mac also writes the decision for Claude Code itself (only allow or deny) instead of passing on the watch's text.
+  Codex's permission questions go to the watch as an MCP `ask_choice`; the hook asks for a signed answer the same
+  way (`X-MCPWatch-Nonce` on `/mcp`) and sends the question to the queue when the answer is not signed.
 - The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
   `401 token required`): during the bridge's network scan, and for the address saved in `~/.mcpwatch_ip` (the
   bridge, the hooks and the queue's permission hook), in case DHCP has given it to another device.

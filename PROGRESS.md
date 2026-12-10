@@ -629,6 +629,12 @@ Tested: `test/sign_test.py` (the watch's C code and the Python side give the sam
 reason, nonce or a missing signature is refused; a nonce that is not 32 hex digits is refused) - 141 checks
 passed. On the watch: a direct question answered with the signed reply; then a fake "watch" on the Mac answered
 an unsigned allow - ignored, the question went to the queue and the watch's own answer decided.
+Codex's direct path (codex_permission.py -> bridge.forward -> MCP `ask_choice`) was still unsigned; the same
+evening: `/mcp` signs its answer when the request carries `X-MCPWatch-Nonce` (mcpw_hook_sig with the reason "mcp",
+which no permission reply uses; other MCP clients send no nonce and see no change). The Codex hook asks for it
+(`forward(..., signed=True)`); an unsigned answer is not used and the question goes to the signed queue. Tested on
+the watch: a Codex question directly, Deny -> deny; a fake "watch" answering an unsigned Allow -> ignored, the
+question came through the queue, Deny -> deny.
 
 ## 2026-12-10 — The 1 KB rule for question and permission cards (claude-collab 31 E2, E4)
 

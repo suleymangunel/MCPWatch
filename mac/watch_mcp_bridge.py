@@ -96,10 +96,14 @@ def what(payload):
     return ("%s %s" % (payload.get("method", "?"), p.get("name") or p.get("uri") or "")).strip()
 
 
-def post(ip, payload, timeout):
+class Unsigned(Exception):
+    """The answer did not carry the watch's signature for our nonce: not the watch's (or an old firmware)."""
+
+
+def post(ip, payload, timeout, signed=False):
     t0 = time.time()
     try:
-        return post_once(ip, payload, timeout)
+        return post_once(ip, payload, timeout, signed)
     finally:
         # with the watch's own "slow request" log: long here and nothing there = it waited in the watch's
         # web server queue (one request at a time); long on both = it waited inside (ask_* wait for you)
@@ -108,13 +112,21 @@ def post(ip, payload, timeout):
                                                          time.strftime("%H:%M:%S", time.localtime(t0))))
 
 
-def post_once(ip, payload, timeout):
-    req = urllib.request.Request(
-        "http://%s/mcp" % ip, data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                 "Authorization": "Bearer " + token()})
+def post_once(ip, payload, timeout, signed=False):
+    """signed: the watch must sign its answer (X-MCPWatch-Nonce / X-MCPWatch-Sig, as the permission hook;
+    claude-collab 31 E1) - for Codex's permission questions. An answer without it raises Unsigned."""
+    tok = token()
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+               "Authorization": "Bearer " + tok}
+    nonce = os.urandom(16).hex() if signed else None
+    if nonce:
+        headers["X-MCPWatch-Nonce"] = nonce
+    req = urllib.request.Request("http://%s/mcp" % ip, data=json.dumps(payload).encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        body = r.read().decode("utf-8", "replace")
+        raw = r.read()
+        if nonce and not wq.hook_reply_ok(tok, nonce, "mcp", raw, r.headers.get("X-MCPWatch-Sig")):
+            raise Unsigned()
+        body = raw.decode("utf-8", "replace")
     if not body.strip():
         return None
     if body.lstrip().startswith("data:") or "\ndata:" in body:  # SSE form, just in case
@@ -208,13 +220,14 @@ def find_watch(force=False):
 SAFE_METHODS = ("ping", "tools/list", "resources/list", "resources/read", "prompts/list", "prompts/get")
 
 
-def forward(msg, timeout, why=None):
+def forward(msg, timeout, why=None, signed=False):
     """send to the watch; one retry after looking for it again (its IP may have changed).
     A tool call is sent again only when it never reached the watch (no connection, or the
     request could not be sent): after that, a lost answer must not run it twice (a second
     notify, the same question asked again). why (a dict) gets "not_delivered" when the watch
     certainly did not get the call (not found, no connection, MCP off, wrong token) and "lost"
-    when it may have: only the first may go to the queue."""
+    when it may have: only the first may go to the queue. signed: the answer must be the watch's own
+    (post_once); one without the signature gives why "unsigned" and None - nothing from it is used."""
     global watch_ip
     if why is not None:
         why["reason"] = "not_delivered"
@@ -223,7 +236,12 @@ def forward(msg, timeout, why=None):
         if not ip:
             return None
         try:
-            return post(ip, msg, timeout)
+            return post(ip, msg, timeout, signed)
+        except Unsigned:
+            log("watch at %s: answer not signed - ignored" % ip)
+            if why is not None:
+                why["reason"] = "unsigned"
+            return None
         except urllib.error.HTTPError as e:  # the watch answered (401, 503 MCP off, ...): no retry
             log("watch at %s: HTTP %s" % (ip, e.code))
             if e.code == 401:

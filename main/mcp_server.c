@@ -1015,8 +1015,20 @@ esp_err_t mcp_handle(httpd_req_t *req)
         httpd_resp_set_status(req, "202 Accepted");  // only notifications
         return httpd_resp_send(req, NULL, 0);
     }
-    esp_err_t e = send_json(req, out);
+    // a caller that sent X-MCPWatch-Nonce gets the answer signed (2026-12-10, claude-collab 31 E1 for Codex: its
+    // permission questions come through here): X-MCPWatch-Sig = HMAC(token, "hook\n<nonce>\nmcp\n<body>")
+    // (mcpw_hook_sig with the reason "mcp", which no permission reply uses). Without a nonce: as before.
+    char nonce[33];
+    if (httpd_req_get_hdr_value_str(req, "X-MCPWatch-Nonce", nonce, sizeof(nonce)) != ESP_OK || !mcpw_nonce_ok(nonce))
+        nonce[0] = 0;
+    char *s = cJSON_PrintUnformatted(out);
     cJSON_Delete(out);
+    if (!s) return ESP_ERR_NO_MEM;
+    static char sig[65];  // the header must live until the answer is sent
+    if (nonce[0] && mcpw_hook_sig(mcp_token(), nonce, "mcp", s, sig)) httpd_resp_set_hdr(req, "X-MCPWatch-Sig", sig);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t e = httpd_resp_sendstr(req, s);
+    free(s);
     return e;
 }
 

@@ -2,7 +2,8 @@
 
 Written by Codex (OpenAI's coding agent). 2026-12-10, the user's rule (changed by Claude Code): a request over
 1 KB is shown as its first and last ~0.5 KB with "..." between, and Allow is always offered (it used to be taken away
-from a request that did not fit)."""
+from a request that did not fit). Also by Claude Code: the watch must sign its answer (claude-collab 31 E1);
+an unsigned one is not used and the question goes to the signed queue."""
 import json
 import os
 import sys
@@ -24,8 +25,9 @@ def permission(event):
     buttons = ["Allow", "Deny", "Ask in terminal"]
     params = {"name": "ask_choice", "arguments": {"from_codex": True, "message": message, "buttons": buttons, "timeout_seconds": SCREEN_WAIT_S}}
     why = {}
-    reply = bridge.forward({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}, SCREEN_WAIT_S + 5, why)
-    if reply is None and why.get("reason") == "not_delivered":
+    reply = bridge.forward({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}, SCREEN_WAIT_S + 5, why,
+                           signed=True)
+    if reply is None and why.get("reason") in ("not_delivered", "unsigned"):
         answer = bridge.wq.post_ask({"type": "choice", "from_codex": True, "message": message, "buttons": buttons,
                                      "timeout_s": bridge.wq.PERMISSION_WAIT_S, "screen_timeout_s": SCREEN_WAIT_S, "pid": os.getpid()})
     elif reply:
