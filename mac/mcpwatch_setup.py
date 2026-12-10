@@ -6,7 +6,7 @@ and Apple's Command Line Tools (python3, swiftc). Every step shows what it would
 every settings file is backed up first (<file>.mcpwatch-backup-<time>) and only MCPWatch's own entries
 are touched. Running it again is safe: what is already right is skipped.
 
-    mac/install.sh   [--yes] [--dry-run]     pair, Claude Code, hooks, Claude Desktop, queue at login, player
+    mac/install.sh   [--yes] [--dry-run]     pair, Claude Code, hooks, Claude Desktop, Codex, queue at login, player
     mac/uninstall.sh [--yes] [--dry-run]     takes all of it back out (the watch keeps its settings)
 
 --dry-run shows every step and writes nothing; --yes answers every question with yes.
@@ -14,6 +14,7 @@ are touched. Running it again is safe: what is already right is skipped.
 import json
 import os
 import plistlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,10 @@ BRIDGE = os.path.join(HERE, "watch_mcp_bridge.py")
 QUEUE = os.path.join(HERE, "watch_queue.py")
 PLAYER_SRC = os.path.join(HERE, "watch_listen.swift")
 PLAYER = os.path.join(HERE, "watch_listen")
+CODEX_DIR = os.path.join(HOME, ".codex")
+CODEX_HOOKS = os.path.join(CODEX_DIR, "hooks.json")
+CODEX_PERMISSION = os.path.join(HERE, "codex_permission.py")  # developed by Codex
+CODEX_OLD_COPY = os.path.join(CODEX_DIR, "mcpwatch-hook")      # where the first manual set-up copied the scripts
 HOOK_EVENTS = ["PreToolUse", "UserPromptSubmit", "Notification", "Stop", "SessionStart", "SessionEnd"]
 
 YES = "--yes" in sys.argv
@@ -84,6 +89,18 @@ def write_json(path, data):
         json.dump(data, f, indent=2, ensure_ascii=False)
         f.write("\n")
     os.replace(tmp, path)
+
+
+def codex_ours(cmd):
+    """MCPWatch's Codex permission hook (this clone, another clone, or the old copy in ~/.codex/mcpwatch-hook)."""
+    return isinstance(cmd, str) and "codex_permission.py" in cmd
+
+
+def codex_wanted_hook():
+    # the script in this clone, not a copy: an update of the repository needs nothing more. 86700 s: the queue keeps
+    # the request up to 24 h (86400 s), plus time to find the watch and deliver
+    return {"type": "command", "command": "exec %s -I %s" % (PY, shlex.quote(CODEX_PERMISSION)),
+            "timeout": 86700, "statusMessage": "Waiting for MCPWatch"}
 
 
 def ours(cmd):
@@ -209,8 +226,54 @@ def step_desktop():
         say("  done: quit (Cmd-Q) and reopen Claude Desktop")
 
 
+def step_codex():
+    say("\n5. Codex: the watch MCP server and permission requests on the watch (the adapter was developed by Codex)")
+    codex = shutil.which("codex")
+    if not codex and not os.path.isdir(CODEX_DIR):
+        say("  Codex not found: skipped")
+        return
+    # a) the MCP server (ask_choice, notify, ... from Codex), through the same bridge
+    if not codex:
+        say("  the `codex` command is not on PATH: MCP server skipped (the hook below still works)")
+    else:
+        got = subprocess.run([codex, "mcp", "get", "watch"], capture_output=True, text=True)
+        if got.returncode == 0 and BRIDGE in got.stdout:
+            say("  MCP server: already there")
+        else:
+            say("  MCP server would be: codex mcp add watch -- %s -I %s" % (PY, BRIDGE))
+            if ask("Add / update Codex's watch MCP server?") and not DRY:
+                if got.returncode == 0:
+                    subprocess.run([codex, "mcp", "remove", "watch"], capture_output=True)
+                r = subprocess.run([codex, "mcp", "add", "watch", "--", PY, "-I", BRIDGE], capture_output=True, text=True)
+                say("  %s" % ("done" if r.returncode == 0 else "failed: %s" % r.stderr.strip()[:200]))
+    # b) the PermissionRequest hook in ~/.codex/hooks.json
+    want = codex_wanted_hook()
+    d = load_json(CODEX_HOOKS)
+    groups = (d.get("hooks") or {}).get("PermissionRequest", [])
+    found = [h for g in groups for h in g.get("hooks", []) if codex_ours(h.get("command"))]
+    if any(h == want for h in found):
+        say("  permission hook: already set")
+    else:
+        if found:
+            say("  permission hook now: %s" % found[0].get("command"))
+        say("  would set: %s  (timeout 86700 s; your other hooks stay)" % want["command"])
+        if ask("Change ~/.codex/hooks.json?"):
+            backup(CODEX_HOOKS)
+            hooks = d.setdefault("hooks", {})
+            groups = hooks.setdefault("PermissionRequest", [])
+            for g in groups:  # an older MCPWatch entry (the copy in ~/.codex/mcpwatch-hook, another clone): out
+                g["hooks"] = [h for h in g.get("hooks", []) if not codex_ours(h.get("command"))]
+            hooks["PermissionRequest"] = [g for g in groups if g.get("hooks")] + [{"hooks": [want]}]
+            write_json(CODEX_HOOKS, d)
+            if not DRY:
+                say("  done: in a new Codex session run /hooks and trust the PermissionRequest hook (Codex asks again"
+                    " after every change of the command)")
+    if os.path.isdir(CODEX_OLD_COPY):
+        say("  %s (the old copies) is no longer used: you can delete it" % CODEX_OLD_COPY)
+
+
 def step_queue_agent():
-    say("\n5. The queue at login (LaunchAgent %s)" % AGENT_ID)
+    say("\n6. The queue at login (LaunchAgent %s)" % AGENT_ID)
     # restarted only after a failure: a queue that finds the port already served ends cleanly
     plist = {"Label": AGENT_ID, "ProgramArguments": [PY, "-I", QUEUE, "serve"], "RunAtLoad": True,
              "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Background"}
@@ -243,7 +306,7 @@ def step_queue_agent():
 
 
 def step_player():
-    say("\n6. Live listening player (mac/watch_listen, Swift)")
+    say("\n7. Live listening player (mac/watch_listen, Swift)")
     if os.path.exists(PLAYER) and os.path.getmtime(PLAYER) >= os.path.getmtime(PLAYER_SRC):
         say("  already built")
         return
@@ -259,7 +322,7 @@ def step_player():
 
 
 def step_check(host):
-    say("\n7. Check")
+    say("\n8. Check")
     if not host or not wq.token():
         say("  not paired yet: run mac/install.sh again when the watch is awake with MCP > Server on")
         return
@@ -276,6 +339,7 @@ def install():
     step_claude_code(host)
     step_hooks()
     step_desktop()
+    step_codex()
     step_queue_agent()
     step_player()
     step_check(host)
@@ -316,7 +380,27 @@ def uninstall():
     if shutil.which("claude") and ask("claude mcp remove watch -s user?"):
         if not DRY:
             subprocess.run(["claude", "mcp", "remove", "watch", "-s", "user"], capture_output=True)
-    say("\n5. Files of the helpers in your home folder")
+    say("\n5. Codex")
+    d = load_json(CODEX_HOOKS)
+    groups = (d.get("hooks") or {}).get("PermissionRequest", [])
+    n = sum(1 for g in groups for h in g.get("hooks", []) if codex_ours(h.get("command")))
+    if n and ask("Remove MCPWatch's permission hook from ~/.codex/hooks.json (others stay)?"):
+        backup(CODEX_HOOKS)
+        for g in groups:
+            g["hooks"] = [h for h in g.get("hooks", []) if not codex_ours(h.get("command"))]
+        d["hooks"]["PermissionRequest"] = [g for g in groups if g.get("hooks")]
+        if not d["hooks"]["PermissionRequest"]:
+            del d["hooks"]["PermissionRequest"]
+        write_json(CODEX_HOOKS, d)
+    codex = shutil.which("codex")
+    if codex and subprocess.run([codex, "mcp", "get", "watch"], capture_output=True).returncode == 0 \
+            and ask("codex mcp remove watch?"):
+        if not DRY:
+            subprocess.run([codex, "mcp", "remove", "watch"], capture_output=True)
+    if os.path.isdir(CODEX_OLD_COPY) and ask("Delete %s (old copies of the scripts)?" % CODEX_OLD_COPY, default=False):
+        if not DRY:
+            shutil.rmtree(CODEX_OLD_COPY)
+    say("\n6. Files of the helpers in your home folder")
     files = [os.path.join(HOME, n) for n in (".mcpwatch_token", ".mcpwatch_token.old", ".mcpwatch_ip",
                                              ".mcpwatch_queue.json", ".mcpwatch_queue.log", ".mcpwatch_tools.json",
                                              ".mcpwatch_listen.log", ".mcpwatch_pair.json")]

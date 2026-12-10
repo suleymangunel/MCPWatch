@@ -700,10 +700,12 @@ It goes through the steps below one by one, says what it would change and asks e
 2. **Claude Code:** the `watch` MCP server (user scope).
 3. **Claude Code hooks** in `~/.claude/settings.json`: your other hooks stay; an older MCPWatch entry is corrected.
 4. **Claude Desktop:** the bridge in `claude_desktop_config.json`; your other servers stay.
-5. **The queue at login:** a LaunchAgent (`com.mcpwatch.queue`), so queued questions and battery notices work after
+5. **Codex** (when installed): the `watch` MCP server and the permission hook in `~/.codex/hooks.json`, run from
+   this clone; your other hooks stay. Then trust it once with `/hooks` in a new Codex session.
+6. **The queue at login:** a LaunchAgent (`com.mcpwatch.queue`), so queued questions and battery notices work after
    a restart.
-6. **The live listening player** (`swiftc`).
-7. **A check:** a notification waits in the queue for the watch.
+7. **The live listening player** (`swiftc`).
+8. **A check:** a notification waits in the queue for the watch.
 
 Every settings file is backed up first (`<file>.mcpwatch-backup-<time>`). Running it again is safe: what is right
 is skipped. `mac/uninstall.sh` takes it all back out (the watch keeps its settings). Only Python's standard library,
@@ -835,14 +837,11 @@ wait in the queue, nobody fetches them, and the terminal prompt decides.
 *Developed by Codex (OpenAI's coding agent): the permission adapter `mac/codex_permission.py`, the Codex sender
 logo on the watch cards, the bridge tests in `test/bridge_test.py` and this installation guide.* Codex calls this lifecycle event **`PermissionRequest`**. When a supported action requires approval, Codex invokes the adapter automatically. The adapter uses the Mac bridge to reach the watch directly and can fall back to the paired Mac queue when the watch cannot be reached.
 
-Start with a paired watch and a working Mac queue. Run these commands from the MCPWatch repository root using a checkout that contains `mac/codex_permission.py`. The paths below assume the default Codex user directory.
+Start with a paired watch and a working Mac queue. **`mac/install.sh` does the set-up below** (step 5: the MCP
+server and the hook, run from your clone, so an update of the repository needs nothing more); then open a new Codex
+session, run `/hooks` and trust the `PermissionRequest` hook (the `install.sh` step was added later by Claude Code). By hand instead:
 
-~~~sh
-mkdir -p "$HOME/.codex/mcpwatch-hook"
-cp mac/codex_permission.py mac/watch_mcp_bridge.py mac/watch_queue.py "$HOME/.codex/mcpwatch-hook/"
-~~~
-
-In `~/.codex/hooks.json`, add the following user-level hook. If the file already has hooks, append this matcher group to the existing `hooks.PermissionRequest` array and keep the other entries. For a new file, use the complete example.
+In `~/.codex/hooks.json`, add the following user-level hook (replace the path with your clone's `mac/` folder). If the file already has hooks, append this matcher group to the existing `hooks.PermissionRequest` array and keep the other entries. For a new file, use the complete example.
 
 ~~~json
 {
@@ -852,7 +851,7 @@ In `~/.codex/hooks.json`, add the following user-level hook. If the file already
         "hooks": [
           {
             "type": "command",
-            "command": "exec /usr/bin/python3 -I \"$HOME/.codex/mcpwatch-hook/codex_permission.py\"",
+            "command": "exec /usr/bin/python3 -I \"/path/to/mcpwatch/mac/codex_permission.py\"",
             "timeout": 86700,
             "statusMessage": "Waiting for MCPWatch"
           }
@@ -863,7 +862,7 @@ In `~/.codex/hooks.json`, add the following user-level hook. If the file already
 }
 ~~~
 
-Open a new Codex CLI session. Run `/hooks`, inspect the `PermissionRequest` command and trust it. The user-level configuration applies across projects. The adapter imports `watch_mcp_bridge.py` from its own directory; `watch_queue.py` supplies the local queue client. Refresh these copies when updating the adapter or its dependencies.
+Open a new Codex CLI session. Run `/hooks`, inspect the `PermissionRequest` command and trust it. The user-level configuration applies across projects. The adapter imports `watch_mcp_bridge.py` from its own directory; `watch_queue.py` supplies the local queue client. Codex asks for trust again whenever the hook's command changes. An older set-up that copied the scripts to `~/.codex/mcpwatch-hook/` keeps working; `mac/install.sh` points the hook at the clone instead, and that folder can then be deleted.
 
 To also expose the watch as an MCP server for explicit tool calls such as `ask_choice` and `notify`, register it once from the repository root:
 
@@ -1118,7 +1117,7 @@ All of them use only what ships with macOS: no `pip install`, no Homebrew packag
 
 ### `mac/install.sh`, `mac/uninstall.sh` — set-up in one command
 ```bash
-mac/install.sh [--dry-run] [--yes]     # pairing, Claude Code, hooks, Claude Desktop, queue LaunchAgent, player, a check
+mac/install.sh [--dry-run] [--yes]     # pairing, Claude Code, hooks, Claude Desktop, Codex, queue LaunchAgent, player, a check
 mac/uninstall.sh [--dry-run] [--yes]   # takes it back out (asks before deleting the token and other files)
 ```
 Both run `mac/mcpwatch_setup.py` (Python standard library). See [One command on the Mac](#one-command-on-the-mac).

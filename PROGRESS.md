@@ -312,6 +312,9 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   Claude Desktop bridge (other servers kept), LaunchAgent `com.mcpwatch.queue` (the queue at login), the player, a
   check. Every change shown and asked, every file backed up, `--dry-run`, `--yes`. Tested in a fake home folder: a
   second run changes nothing; uninstall leaves only the user's own entries.
+  2026-12-10: a Codex step (5): `codex mcp add watch` through the bridge and the `PermissionRequest` hook in
+  `~/.codex/hooks.json`, run from the clone (no more copies in `~/.codex/mcpwatch-hook/`); `uninstall.sh` takes both
+  out. Tested in a fake home folder (dry run, set, again = skipped, MCP add, uninstall).
 
 - **Pairing (2026-12-05, claude-collab 08 B2, the user's choice over a QR code):** `POST /pair` on the watch (no
   token; Allow / Deny with the Mac's name, address and a 6-digit code; Origin refused; 60 s quiet after Deny / no
