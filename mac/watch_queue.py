@@ -189,13 +189,12 @@ class Handler(BaseHTTPRequestHandler):
     def watch_ok(self, body=b""):
         """The watch signs its requests (firmware 1.2.1+), so the token never crosses the network:
         Authorization: MCPW-HMAC <unix time> <hex HMAC-SHA256(token, "<time>\\n<METHOD>\\n<path>\\n<body>")>.
-        A plain "Bearer <token>" from older firmware is still accepted."""
+        A plain "Bearer <token>" (firmware before 1.2.1) is no longer accepted (2026-12-11, claude-collab 33 F2):
+        it was the easiest way for a device that has the token to read the questions and answer them."""
         t = token()
         if not t:
             return False
         auth = self.headers.get("Authorization") or ""
-        if auth.startswith("Bearer "):
-            return hmac.compare_digest(auth, "Bearer " + t)
         parts = auth.split(" ")
         if len(parts) != 3 or parts[0] != "MCPW-HMAC" or not parts[1].isdigit():
             return False

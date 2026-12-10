@@ -1150,7 +1150,7 @@ Files: token `~/.mcpwatch_token`, watch address `~/.mcpwatch_ip`, questions `~/.
 and what was typed on the watch: both are readable only by you (600).
 The watch **signs** its requests to the queue instead of sending the token (`Authorization: MCPW-HMAC <time> <HMAC-SHA256>`,
 valid for 2 minutes and only once; a watch clock that is off is corrected by the queue's time). A plain `Bearer`
-token from older firmware is still accepted.
+token (firmware before 1.2.1) is not accepted.
 While it runs, the watch can also post **`POST /notice`** (signed, `{"title","text"}`) to it, which becomes a
 macOS notification (used by the low-battery warning), and asks **`GET /state?id=`** while a queued question is on the
 screen (`withdrawn` = answered in the terminal: the watch closes it).
@@ -1260,9 +1260,12 @@ shorter than an hour and scaled up).
   gets no token, cannot put questions on the watch, and would have to find a 130-bit key to use what it saw.
 - The watch's answer to a direct permission question is signed too: the Mac sends a new random number with each
   question, the watch signs its reply with it and the token (HMAC-SHA256 over the number, the reason and the body),
-  and the Mac acts only on a reply whose signature holds. A device that answers in the watch's place (a changed
-  DHCP address, ARP spoofing) cannot say "Allow": the Mac ignores its reply and asks through the signed queue. The
-  Mac also writes the decision for Claude Code itself (only allow or deny) instead of passing on the watch's text.
+  and the Mac acts only on a reply whose signature holds; an unsigned one is ignored and the question goes to the
+  signed queue. This stops a device that answers in the watch's place **without the token**. It does **not** stop
+  one that captures the traffic (ARP spoofing): the same request carries the token as `Bearer`, so such a device
+  can sign an "Allow" ([Limits](#security) below). Either way the Mac writes the decision for Claude Code itself
+  (only allow or deny) instead of passing on the watch's text, so a device in the watch's place can approve a
+  command but cannot change it.
   Codex's permission questions go to the watch as an MCP `ask_choice`; the hook asks for a signed answer the same
   way (`X-MCPWatch-Nonce` on `/mcp`) and sends the question to the queue when the answer is not signed.
 - The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
@@ -1273,8 +1276,10 @@ shorter than an hour and scaled up).
 - `watch_event.sh` hands the token to `curl` through a file descriptor, so it does not show in `ps`.
 - **Limits (plain HTTP on the home network):** the MCP and hook requests from the Mac to the watch carry the Bearer
   token unencrypted. A device on the same network that captures traffic (for example by ARP spoofing) can read it
-  and then use the watch's tools, including the silent microphone. Keep the watch on a network you trust, and make
-  a **New token** on the watch if you suspect it leaked.
+  and then use the watch's tools, including the silent microphone. **It can also answer the permission questions on
+  your Mac:** sign an "Allow" to a direct question, or sign requests to the queue to read the waiting questions
+  (commands, file paths) and answer them - for Claude Code and Codex. Keep the watch on a network you trust, and
+  make a **New token** on the watch if you suspect it leaked (then pair the Mac again).
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
 - **On the watch itself nothing is encrypted:** flash encryption, NVS encryption and Secure Boot are off. Anyone who
   can plug the watch into a computer can read the Wi-Fi passwords, the MCP token and the Bluetooth bond keys from
