@@ -631,7 +631,8 @@ mcpwatch/
 ├── CMakeLists.txt            project (PROJECT_VER)
 ├── dependencies.lock         exact component versions
 ├── partitions.csv
-└── sdkconfig.defaults
+├── sdkconfig                 the full build configuration (from sdkconfig.defaults by idf.py; kept in git)
+└── sdkconfig.defaults        the project's own settings on top of ESP-IDF's defaults
 ```
 
 ---
