@@ -610,6 +610,10 @@ and the watch has no opinion either way. Please don't set an alarm for them.
   logged-in browser can.
 - E8: `~/.mcpwatch_queue.json` and `~/.mcpwatch_queue.log` were written with the default mode (644) although they
   hold commands, paths and answers typed on the watch. Now 600; an older log is set to 600 at the next line.
+- Tested on the watch (2026-12-10): E5 - in a test folder next to `a.txt.part` and `a.txt.old`, replacing `a.txt`
+  left both untouched and no `.mcpw-*` file behind; E6 - the boot log no longer shows the PIN; E7 - a logout
+  without login got 401 and the session kept working, a logout with it worked and the old cookie then got 401;
+  E8 - after a restart of the queue both files are 600.
 
 ## 2026-12-10 — The watch's permission reply is signed (claude-collab 31 E1)
 
