@@ -600,6 +600,8 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - Battery table: drops over 100 % per hour read as impossible. The column now says it is points of a full battery
   per hour (over 100 % = less than an hour), and the times follow the numbers (S3 50-65 min, S5 55-65 min, was 1 h).
 - "If the watch crashes" begins with the user's introduction (translated).
+- Seen on the watch (2026-12-10, 23:54): on USB, Normal mode, the charger stopped at 100 % -> `100% FULL`. The other
+  case (the charger stops while the number is still below 100 -> lightning) has not been seen on the watch yet.
 
 ## 2026-12-10 — Small security fixes (claude-collab 31 E5-E8)
 
@@ -635,6 +637,17 @@ which no permission reply uses; other MCP clients send no nonce and see no chang
 (`forward(..., signed=True)`); an unsigned answer is not used and the question goes to the signed queue. Tested on
 the watch: a Codex question directly, Deny -> deny; a fake "watch" answering an unsigned Allow -> ignored, the
 question came through the queue, Deny -> deny.
+
+**Open (2026-12-11): two wrong signatures, not reproduced.** While trying to sign every MCP answer (dropped at the
+user's request: only Codex's permission questions ask for a signature), the watch's signature did not match for
+`tools/list` (5.7 KB) and a screenshot (76 KB) - twice each, the same evening, while short answers matched. After a
+restart with the same firmware: answers from 37 bytes to 8 KB (a long JSON-RPC `id` echoed back), Turkish, escapes,
+emoji, and 100 calls of `tools/list`, screenshot (~64 KB), a 6 KB ping and battery all matched. So not the size
+(allocations over 512 bytes are in PSRAM in both cases). Guess, not shown: the SHA hardware reads long inputs by DMA
+and may see stale PSRAM when the cache has not been written back. A fix that hashes through a small internal buffer
+was written and taken back (not proven while the fault does not show). A one-hour test (a signed `tools/list`,
+screenshot and 6 KB ping every 30 s) runs to catch it. The signed messages in use (permission answers, queue
+questions up to ~1.5 KB, the watch's answers up to 512 bytes) matched in every test.
 
 ## 2026-12-10 — The 1 KB rule for question and permission cards (claude-collab 31 E2, E4)
 

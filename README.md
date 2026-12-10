@@ -839,7 +839,9 @@ wait in the queue, nobody fetches them, and the terminal prompt decides.
 ### Connect Codex permission requests to MCPWatch (macOS)
 
 *Developed by Codex (OpenAI's coding agent): the permission adapter `mac/codex_permission.py`, the Codex sender
-logo on the watch cards, the bridge tests in `test/bridge_test.py` and this installation guide.* Codex calls this lifecycle event **`PermissionRequest`**. When a supported action requires approval, Codex invokes the adapter automatically. The adapter uses the Mac bridge to reach the watch directly and can fall back to the paired Mac queue when the watch cannot be reached.
+logo on the watch cards, the bridge tests in `test/bridge_test.py` and this installation guide. Changed by Claude Code
+on 2026-12-10 at the user's request: a request over 1 KB is shown as its first and last ~0.5 KB and still offers
+**Allow** (it used to offer only terminal review or denial), and the watch's direct answer must be signed.* Codex calls this lifecycle event **`PermissionRequest`**. When a supported action requires approval, Codex invokes the adapter automatically. The adapter uses the Mac bridge to reach the watch directly and can fall back to the paired Mac queue when the watch cannot be reached.
 
 Start with a paired watch and a working Mac queue. **`mac/install.sh` does the set-up below** (step 5: the MCP
 server and the hook, run from your clone, so an update of the repository needs nothing more); then open a new Codex
@@ -885,7 +887,9 @@ For sleeping-watch approvals, you can add this instruction to your user-level `~
 
 Every question card shows both logos, Claude and OpenAI; the sender's logo blinks while the question waits.
 
-In testing, the Mac received both **Allow** and **Ask in terminal** from the watch for real queued Codex permission requests, and on 2026-12-10 a Codex command approved on the watch (through the queue, with the hook set by `mac/install.sh`) ran to completion. The full 24-hour wait has not been tested.
+In testing, the Mac received both **Allow** and **Ask in terminal** from the watch for real queued Codex permission requests, and on 2026-12-10 a Codex command approved on the watch (through the queue, with the hook set by `mac/install.sh`) ran to completion. On 2026-12-10 the signed answer was tested: a direct question answered with **Deny** gave deny, and
+an unsigned **Allow** from a fake "watch" on the Mac was ignored and the question came through the queue. The full
+24-hour wait has not been tested.
 
 ### 5. Claude Desktop (optional)
 Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge
@@ -1290,7 +1294,7 @@ shorter than an hour and scaled up).
 
 | Endpoint | Purpose | Auth |
 |---|---|---|
-| `POST /mcp` | MCP JSON-RPC | Bearer token |
+| `POST /mcp` | MCP JSON-RPC | Bearer token; with `X-MCPWatch-Nonce` the answer carries `X-MCPWatch-Sig` (Codex's permission hook asks for it) |
 | `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token + `X-MCPWatch-Nonce`; the reply carries `X-MCPWatch-Sig` |
 | `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | Bearer token |
 | `POST /pair` | pairing: the token to a Mac after **Allow** on the watch | the watch's screen |
@@ -1333,7 +1337,8 @@ components/wrist_wake/test/host/run_tests.sh
 (cd test && cc -Wall -Wextra -Werror -I../main bmp_check_test.c -o /tmp/bct && /tmp/bct)
 
 # the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
-# sign the same vectors the same way, and refuse a changed body, status, signature or key
+# sign the same vectors the same way, and refuse a changed body, status, signature or key; also the watch's
+# signed answer to a permission question (nonce, reason, body)
 (cd test && cc -Wall -Wextra -Werror -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st)
 (cd test && python3 bridge_test.py)  # the Mac bridge with a sleeping watch (written by Codex)
 ```
@@ -1411,7 +1416,8 @@ crash since it was erased or added.
 
 ## Known issues and roadmap
 
-- Tearing during the slide to the Level screen; scrolling does not follow the finger yet.
+- Tearing during the slide to the Level screen; scrolling does not follow the finger yet and wavers on long
+  question cards ([ROADMAP](ROADMAP.md) 21).
 - The Mac stops delivering queued questions while it sleeps.
 - The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
 - Battery life has been measured only for the settings in [Battery life (measured)](#battery-life-measured); a full

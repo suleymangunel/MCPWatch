@@ -143,6 +143,16 @@ watch's own Wi-Fi set-up, then voice.)
   Then display a message listing what was turned off or was already off. Pressing again safely repeats the
   same action and leaves those features off. The button has no persistent on/off state.
 
+- ⬜ **21. Smooth scrolling**
+  Long cards scroll unevenly and lag the finger: the screen is drawn in 50-line bands, not in step with the panel's
+  refresh (no tearing signal), so the top half can show the new position and the bottom the old. Since 2026-12-10 a
+  long card is drawn as 6-line labels (one long label made it crawl) and question text is kept to 1 KB. The real fix
+  is a whole-screen buffer in PSRAM sent in step with the panel; a 20-line buffer was slower (item 19).
+
+- ⬜ **22. Wrong signatures on long answers (seen once, 2026-12-10)**
+  Two long MCP answers came with a signature that did not match; not reproduced after a restart (PROGRESS.md,
+  2026-12-10, "Open"). A one-hour test runs; a fix that hashes through an internal buffer is ready if it shows again.
+
 ---
 
 **Target sentence (when 5 and 11 are done):**
