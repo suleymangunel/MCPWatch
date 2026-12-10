@@ -88,7 +88,7 @@ silent, remote live microphone that plays on the Mac.
   <tr>
     <td align="center"><img src="docs/screenshots/permission.jpg" width="205" alt="A Claude Code permission prompt (hook)"><br><sub>A Claude Code permission prompt (hook)</sub></td>
     <td align="center"><img src="docs/screenshots/buddy_push_watch.jpg" width="205" alt="Hardware Buddy folder push: saved to the SD card"><br><sub>Hardware Buddy folder push: saved to the SD card</sub></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/permission_codex.jpg" width="205" alt="A Codex permission request: the OpenAI logo blinks"><br><sub>A Codex permission request: the OpenAI logo blinks</sub></td>
   </tr>
 </table>
 
@@ -316,11 +316,11 @@ The face is not refreshed while the screen is dark.
 
 | What | On the watch |
 |---|---|
-| `ask_choice` | The screen comes on with the Claude logo, a chime and a double vibration. The message, then 1–4 buttons: one or two side by side, three or four under each other; the first is highlighted. A long message scrolls. |
+| `ask_choice` | The screen comes on with the Claude and OpenAI logos (the sender's blinks), a chime and a double vibration. The message, then 1–4 buttons: one or two side by side, three or four under each other; the first is highlighted. A long message scrolls. |
 | `ask_text` | The message, a text box with the placeholder and a keyboard: Turkish letters (ı, ş, ğ, ü, ö, ç, İ), **ABC** / **abc** for capitals, **1#** for digits and symbols, ↵ for a new line, ← → to move the cursor, ✓ to send. There is no "hide keyboard" key on purpose. |
 | Ends | with an answer, or when `timeout_seconds` runs out (`timeout`). A question that is answered somewhere else (a permission prompt answered in the terminal or in Claude Desktop) closes by itself (`cancelled`). While one question is open, a second one gets `busy`. |
 | `notify` | A card with the message and **OK**; it closes after `seconds` (default 15) or on OK. A chime and a double vibration unless `quiet`. A newer notification replaces the older one. |
-| Low-battery warning | The same card with a "Battery" heading instead of the Claude logo (see [Features](#features)). |
+| Low-battery warning | The same card with a "Battery" heading instead of the logos (see [Features](#features)). |
 | Claude Code permission prompt (hook) | The project, "Run this command?" / "Edit this file?" / …, the command or file, and **Allow / Deny / Ask in terminal**. The terminal shows its own prompt at the same time ([hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts)). |
 | Claude Desktop permission prompt (Bluetooth) | "Claude Desktop: allow *tool*?" with a short hint and **Allow / Deny** ([Hardware Buddy](#claude-desktop-over-bluetooth-hardware-buddy)). |
 
@@ -600,7 +600,7 @@ mcpwatch/
 │   ├── level_math.c          spirit level maths (shared with the host test)
 │   ├── settings.c            persistent settings (NVS namespace "mcpwatch")
 │   ├── screenshot.c          screen capture: BOOT-hold BMP on SD, MCP screenshot as JPEG
-│   ├── *_icon.c, *565.c      generated images (icons, backgrounds; *_logo.c: the MCP and Claude logos)
+│   ├── *_icon.c, *565.c      generated images (icons, backgrounds; *_logo.c: the MCP, Claude and OpenAI logos)
 │   ├── secrets.example.h     empty template (no secrets in the source: everything is set on the watch)
 │   ├── idf_component.yml     component manager dependencies (LVGL, board package, …)
 │   ├── fonts/                TeX Gyre Adventor Bold + licence
@@ -875,6 +875,10 @@ codex mcp get watch
 For sleeping-watch approvals, you can add this instruction to your user-level `~/.codex/AGENTS.md` so new sessions keep the original call alive:
 
 > While an MCPWatch approval is pending, continue waiting on the same tool call through quiet polling intervals. Stop if I cancel or the call returns a decision, terminal handoff, timeout or error.
+
+<p align="center"><img src="docs/screenshots/permission_codex.jpg" width="205" alt="A Codex permission request on the watch"></p>
+
+Every question card shows both logos, Claude and OpenAI; the sender's logo blinks while the question waits.
 
 In testing, the Mac received both **Allow** and **Ask in terminal** from the watch for real queued Codex permission requests. The full 24-hour wait has not been tested.
 
