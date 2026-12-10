@@ -592,6 +592,15 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
 
+## 2026-12-10 — The user's README findings (BenimTespitlerim-1)
+
+- The watch face showed `79% FULL`: FULL appeared as soon as the charger stopped (Normal mode), while the number
+  shown still climbs 1 point per 30 s. Now the lightning stays until the number reaches 100, then `FULL`
+  (`main/directives_face.c`).
+- Battery table: drops over 100 % per hour read as impossible. The column now says it is points of a full battery
+  per hour (over 100 % = less than an hour), and the times follow the numbers (S3 50-65 min, S5 55-65 min, was 1 h).
+- "If the watch crashes" begins with the user's introduction (translated).
+
 ## 2026-12-10 — Small security fixes (claude-collab 31 E5-E8)
 
 - E5: an upload went through `<name>.part` and moved an existing file aside as `<name>.old`, deleting the user's own

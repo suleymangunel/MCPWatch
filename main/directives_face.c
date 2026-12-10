@@ -78,13 +78,16 @@ static void make_lines(bool blink_off)
         // the PMIC says "charging" for a moment on plug-in even above the limit:
         // count it only while the battery is really below the stop voltage
         if (p.charging && p.charge_target_mv && p.battery_mv + 30 >= p.charge_target_mv) p.charging = false;
-        const char *tag = p.charging ? " " LV_SYMBOL_CHARGE
+        // the charger stopped (Normal mode) but the number shown still climbs to 100 (1 point per 30 s): keep the
+        // lightning until it gets there - "79% FULL" read as a contradiction (2026-12-10, the user's finding)
+        bool climbing = !p.charging && p.usb_present && mode == 0 && p.percent < 100;
+        const char *tag = (p.charging || climbing) ? " " LV_SYMBOL_CHARGE
                           : !p.usb_present ? ""
                           : mode == 2 ? ""        // plug sign drawn after the text (place_plug)
                           : mode == 1 ? ""        // heart (battery health) drawn after the text
                           : " FULL";
         extern const lv_image_dsc_t plug_icon, health_icon;
-        s_sign = (p.charging || !p.usb_present) ? NULL : mode == 2 ? &plug_icon : mode == 1 ? &health_icon : NULL;
+        s_sign = (p.charging || climbing || !p.usb_present) ? NULL : mode == 2 ? &plug_icon : mode == 1 ? &health_icon : NULL;
         snprintf(batt, sizeof(batt), "%d%%%s", p.percent, tag);
     } else if (p.usb_present) {
         snprintf(batt, sizeof(batt), "USB");

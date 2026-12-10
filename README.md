@@ -276,7 +276,7 @@ time. After the typing, the values refresh four times a second; states marked *b
 | Line | Values | Meaning |
 |---|---|---|
 | `1:TIME`, `2:DATE` | `14:05`, `03.12.2026` | local time (see [Time](#time) for the time zone) |
-| `3:BATTERY` | `79%`, `79% ⚡`, `79% FULL`, `USB`, `--` | the battery number ([how it is computed](#features)); ⚡ charging; on USB a heart shows the **Limit** charge mode and a plug **Off**; `FULL` when the charger stopped at 100 % |
+| `3:BATTERY` | `79%`, `79% ⚡`, `100% FULL`, `USB`, `--` | the battery number ([how it is computed](#features)); ⚡ charging, and also while the number still climbs after the charger stopped; on USB a heart shows the **Limit** charge mode and a plug **Off**; `FULL` once the charger stopped and the number reached 100 % |
 | `4:FILE SRV` | `OFF`, `ON`, `TRANSFERRING` (blinking) | the web file manager ([Files](#files-and-the-web-file-server)) |
 | `5:BT` | `OFF`, `ON`, `PAIRING`, `DESKTOP`, `WORKING` / `APPROVE` (blinking) | Bluetooth: on but not linked, pairing, Claude Desktop linked, a Desktop session at work, a Desktop permission prompt waiting |
 | `6:WALKIE` | `OFF`, `STARTING`, `ON`, `LIVE 2` | live microphone ([Walkie](#walkie-live-listening)); `LIVE n` = n listeners |
@@ -1208,21 +1208,23 @@ watch that lives on a charger, **Settings → Charge → Limit** keeps the batte
 ### Battery life (measured)
 
 Short runs on one watch (v1.2.1, December 2026), on battery, the percentage as the watch shows it. The battery was
-never run flat, so the times are straight-line estimates from the drop per hour, not measured run times.
+never run flat, so the times are straight-line estimates from the drop per hour, not measured run times. The drop is
+in points of a full battery per hour: over 100 % means a full battery lasts less than an hour (the runs were
+shorter than an hour and scaled up).
 
-| Mode | Drop per hour | About |
+| Mode | Drop per hour (of a full battery) | A full battery lasts about |
 |---|---:|---:|
 | Deep sleep, nothing on (S1) | 3.6 % | 28 h |
 | Deep sleep + **Set timer**, a check every 15 min, MCP and Bluetooth off (S2) | 2.7–4.0 % | 25–37 h |
 | Bluetooth on, Claude Desktop linked, Wi-Fi off (S4) | 48–67 % | 1.5–2 h |
-| MCP **Server** on, Bluetooth off (S3) | 90–115 % | 1 h |
-| MCP on + Bluetooth on, Desktop linked (S5) | 93–113 % | 1 h |
+| MCP **Server** on, Bluetooth off (S3) | 90–115 % | 50–65 min |
+| MCP on + Bluetooth on, Desktop linked (S5) | 93–113 % | 55–65 min |
 | The same + live listening (S6) | ~130 % | 45 min |
 
 - **Timed checks cost almost nothing:** a check every 15 minutes uses about as much as plain deep sleep (each check
   is ~5.6 s awake). To wear the watch all day and still get Claude's questions, switch the MCP server off and use
   **Set timer**.
-- **MCP or Bluetooth on keeps the watch awake** (see above): the battery lasts one to two hours. Use these modes on
+- **MCP or Bluetooth on keeps the watch awake** (see above): the battery lasts under an hour with MCP on, up to two hours with only Bluetooth. Use these modes on
   USB, or for short sessions.
 - Under load the voltage sags and the percentage falls fastest at first, so the high-drain rows run slightly
   pessimistic. Full runs and the raw readings: [`PROGRESS.md`](PROGRESS.md) (S1–S6); measure your own with
@@ -1358,6 +1360,10 @@ components/wrist_wake/test/host/run_tests.sh
 | The watch restarted by itself | Read `last_reset` in `watch://status` (`panic`, `task_watchdog`, `brownout`, …); `watch://battery-log` shows earlier restarts (`reset`). After a crash, read the crash dump (below). |
 
 ### If the watch crashes
+
+Strange but true: this watch is advanced enough to crash. It is less a "smart watch" than a computer you wear on your
+wrist, and like any computer it can crash. Don't worry: under normal conditions it is at least as robust as a Casio
+F-91W, and if it ever does crash, it will not show you a meaningless blue screen like Windows.
 
 When the firmware crashes (panic, watchdog, `abort()`), ESP-IDF writes a crash dump to the `coredump` partition before
 it restarts the watch: the crashed task, its backtrace and the stacks of all tasks. The dump stays there until the next
