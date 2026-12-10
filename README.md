@@ -610,12 +610,14 @@ mcpwatch/
 │   └── XPowersLib/           AXP2101 driver (MIT)
 ├── mac/
 │   ├── watch_queue.py        question queue server, CLI, the permission hook and pairing
-│   ├── watch_mcp_bridge.py   Claude Desktop stdio ↔ HTTP bridge
+│   ├── watch_mcp_bridge.py   stdio ↔ HTTP bridge (Claude Desktop, Claude Code, Codex); sleeping watch → queue
+│   ├── codex_permission.py   Codex PermissionRequest hook → the watch (developed by Codex)
+│   ├── mcpwatch_setup.py     the step-by-step Mac set-up behind install.sh / uninstall.sh
 │   ├── watch_event.sh        Claude Code hook: what Claude is doing → the watch
 │   ├── watch_permission.sh   Claude Code hook: permission prompts on the watch (or via the queue)
 │   ├── watch_listen.swift    live listening player
 │   ├── battery_log.py        battery-life measurement (CSV from the battery tool or the watch's own log)
-│   └── install.sh, uninstall.sh   the set-up in one command (mcpwatch_setup.py), and taking it out
+│   └── install.sh, uninstall.sh   the set-up in one command, and taking it out
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
 ├── test/                     host tests (timekeeper, level math, storage paths, BMP header, watch <-> queue signatures,
@@ -1329,7 +1331,7 @@ components/wrist_wake/test/host/run_tests.sh
 | Symptom | Cause / fix |
 |---|---|
 | Claude says the watch is not reachable | The watch is asleep, Wi-Fi is off, or **MCP → Server** is off. Wake it, or use the queue. |
-| Claude Code cannot connect after a while | With the bridge (step 3) it finds a new IP by itself. With the direct HTTP alternative the watch IP changed (DHCP): update the URL with `claude mcp add`, or reserve the IP on your router. The bridge finds the new IP by itself. |
+| Claude Code cannot connect after a while | With the bridge (step 3) it finds a new IP by itself. With the direct HTTP alternative the watch IP changed (DHCP): update the URL with `claude mcp add`, or reserve the IP on your router. |
 | The queue never delivers | The Mac is asleep, or `watch_queue.py serve` is not running. Check with `watch_queue.py status` (with the LaunchAgent: `launchctl print gui/$(id -u)/com.mcpwatch.queue`). On the watch: **Check on every wake-up**, or a timer set with **Set timer**. |
 | `401` from the watch | Wrong token (for example after **MCP → New token**): the hooks and the Desktop bridge start pairing by themselves - press **Allow** on the watch - or run `watch_queue.py pair --claude-code`. |
 | The watch shows "Queue: wrong token" | `~/.mcpwatch_token` on the Mac is not the watch's token (after **MCP → New token**): pair again (`watch_queue.py pair`, Allow on the watch). The queue checks the watch's signature with it. |
@@ -1394,8 +1396,9 @@ crash since it was erased or added.
 - Tearing during the slide to the Level screen; scrolling does not follow the finger yet.
 - The Mac stops delivering queued questions while it sleeps.
 - The double-shake wake gesture is experimental (needs the IMU FIFO and the gyroscope).
-- Battery capacity and consumption have not been measured. During a Bluetooth folder push with Wi-Fi on and the
-  screen awake the battery fell about 45–50 % per hour.
+- Battery life has been measured only for the settings in [Battery life (measured)](#battery-life-measured); a full
+  0 % discharge was not run. During a Bluetooth folder push with Wi-Fi on and the screen awake the battery fell about
+  45–50 % per hour.
 - While Bluetooth or MCP keep the watch awake with the screen dark, BOOT and a wrist raise do not light the screen
   (touch does); they only wake it from deep sleep.
 - During a Hardware Buddy folder push, Claude Desktop's permission prompts can reach the watch late (see the folder

@@ -39,8 +39,8 @@ static const char *TAG = "queue";
 
 static bool s_enabled;
 static bool s_suppress;  // this wake-up was not the user's (alarm timer): no automatic checks
-static volatile bool s_round;
-static volatile bool s_incoming;  // a question was fetched and is about to be shown (animation)  // a check is running (set before s_now is cleared)
+static volatile bool s_round;     // a check is running (set before s_now is cleared)
+static volatile bool s_incoming;  // a question was fetched and is about to be shown (animation)
 // automatic checks (wake-up + interval while awake): the option on, and the user woke the watch
 static bool auto_on(void) { return s_enabled && !s_suppress; }
 static int s_interval_min = 1;     // look again every N minutes while Wi-Fi stays on (MCP menu)
@@ -470,7 +470,7 @@ static bool check_once_inner(void)
 {
     char ip[20];
     if (!resolve(ip, sizeof(ip), false)) {
-        set_status("Mac not found (mDNS)");
+        set_status("Mac not found");
         ESP_LOGW(TAG, "Mac %s not found", s_host[0] ? s_host : "(broadcast)");
         return false;
     }
@@ -659,7 +659,7 @@ void queue_check_now(void)
     s_now = true;
 }
 // talking to the queue now (not while a question is open)
-bool queue_checking(void) { return (s_enabled || s_checking) && s_checking && !ui_ask_active() && !s_replied; }
+bool queue_checking(void) { return s_checking && !ui_ask_active() && !s_replied; }
 // answer sent, round still finishing (looking for a next question, Wi-Fi going off)
 bool queue_replied(void)
 {

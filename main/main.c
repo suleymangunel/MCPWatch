@@ -105,7 +105,7 @@ static bool event_soon(void)
 }
 
 // Bluetooth on kept the watch awake for good (screen dark) so that Claude Desktop could
-// reach it. Settings > Bluetooth > "Sleep without Desktop": after that many minutes with no
+// reach it. Settings > Bluetooth > "Sleep without Claude Desktop": after that many minutes with no
 // Claude Desktop link (no Bluetooth connection, no Hardware Buddy heartbeat) the watch may
 // deep-sleep; 0 = never (always awake while Bluetooth is on). The time counts from the
 // last link, or from the start of this wake-up.

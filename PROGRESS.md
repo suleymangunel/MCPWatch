@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-12-05 · Firmware version: `v1.2.1` (`main/version.h`, `PROJECT_VER`)
+Last updated: 2026-12-10 · Firmware version: `v1.2.1` (`PROJECT_VER` in `CMakeLists.txt`; `main/version.h` reads it)
 
 ## 1. Project goal
 
@@ -22,7 +22,8 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
    accelerometer as numbers), `battery`.
 3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
 4. **Queue (Mac)** — `mac/watch_queue.py`; holds questions while the watch is asleep.
-5. **Clients** — Claude Code (direct HTTP MCP), Claude Desktop (`mac/watch_mcp_bridge.py` stdio bridge).
+5. **Clients** — Claude Code, Claude Desktop and Codex, all through the `mac/watch_mcp_bridge.py` stdio bridge
+   (direct HTTP MCP stays possible); Codex permission prompts through `mac/codex_permission.py` (developed by Codex).
 6. **Network and security** — home Wi-Fi not exposed to the internet, Bearer token, PIN for live listening and files.
 7. **Bluetooth** — Claude Desktop's Hardware Buddy protocol (`main/ble.c`, `main/buddy.c`): permission prompts,
    session state, folder push to the SD card.
@@ -59,7 +60,7 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
 | BOOT button | 0 |
 | LCD backlight | none (AMOLED, brightness by command) |
 
-**Partitions** (`partitions.csv`): `nvs` 0x9000 (24 KB), `phy_init` 4 KB, `factory` 8 MB, `storage` (FAT) 7 MB.
+**Partitions** (`partitions.csv`): `nvs` 0x9000 (24 KB), `phy_init` 4 KB, `factory` 8 MB, `storage` (FAT) 7 MB, `coredump` 64 KB (the last crash, `watch://crash`).
 
 Original factory flash backup: a 32 MB dump in `backup/` (not in the repository, `.gitignore`).
 
@@ -155,12 +156,13 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   - `watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`, `/state`, `/notice`), UDP 8766
     discovery (`MCPWATCH-QUEUE?`), token `~/.mcpwatch_token`, store `~/.mcpwatch_queue.json`, log
     `~/.mcpwatch_queue.log`. Usage: `watch_queue.py serve | ask "msg" B1 [B2 ...] | notify "msg" | status |
-    permission` (the PermissionRequest hook) `| hook` (older, queue only).
+    permission` (the PermissionRequest hook) `| hook` (older, queue only) `| pair [ip] [--claude-code] | autopair`.
   - `watch_event.sh` (Claude Code hooks → `/hook/event`, `sh` + `curl`) and `watch_permission.sh` (the
     PermissionRequest hook; runs `watch_queue.py permission`).
-  - `watch_mcp_bridge.py` — stdio↔HTTP bridge for Claude Desktop (server name `watch`); finds the watch on the
-    network (`~/.mcpwatch_ip`), caches the tool list (`~/.mcpwatch_tools.json`), plays live sound on the Mac.
-  - `watch_listen.swift` — live listening player: `watch_listen <ip> <pin> [--gain 3] [--record f.wav]`
+  - `watch_mcp_bridge.py` — stdio↔HTTP bridge for Claude Desktop, Claude Code and Codex (server name `watch`; a
+    sleeping watch → the queue); finds the watch on the network (`~/.mcpwatch_ip`), caches the tool list
+    (`~/.mcpwatch_tools.json`), plays live sound on the Mac.
+  - `watch_listen.swift` — live listening player: `MCPWATCH_PIN=<pin> watch_listen <ip> [--gain 3] [--record f.wav]`
     (build: `swiftc -O watch_listen.swift -o watch_listen`; the binary is not in the repository).
 - **Archive** (`archive/`): the Wardenclyffe background generators (`theme_wardenclyffe_generators/`), the home guard (`home_guard/`,
   Wi-Fi CSI motion detection), the MCP spirit-level service (`mcp_level_tool/`), a ruler (`ruler/`), UI sources
@@ -530,11 +532,10 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 - **Tearing when switching to the Level screen** (partial 50-line buffer + expensive shadows).
 - **Scrolling does not follow the finger**; the page jumps once the gesture ends.
 - **Queue delivery stops while the Mac sleeps** (`sleep 1`, `womp 0`); `caffeinate` was used for tests.
-- **The queue server does not start by itself when the Mac logs in.**
-- **The watch IP can change via DHCP**; the Claude Code configuration uses a fixed IP (the Desktop bridge and the
-  hooks find it in `~/.mcpwatch_ip`).
-- Battery capacity and consumption not measured (a Bluetooth folder push with Wi-Fi on and the screen awake: ~45–50 %
-  per hour).
+- **The watch IP can change via DHCP**; the bridge and the hooks find it again (`~/.mcpwatch_ip`, then a /24 scan);
+  only the optional direct HTTP set-up keeps a fixed IP.
+- Battery measured only for the S1–S6 settings (README "Battery life (measured)"); no full 0 % discharge (a Bluetooth
+  folder push with Wi-Fi on and the screen awake: ~45–50 % per hour).
 - **BOOT and movement do not light a dark screen while the watch stays awake** (Bluetooth or MCP on): they only
   wake it from deep sleep; touch does. Not added yet (2026-11-29).
 - **Internal RAM**: ~89 KB free with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~122 KB
@@ -579,11 +580,11 @@ Ideas, not promises. Some of these will happen, some will quietly stay on this l
 and the watch has no opinion either way. Please don't set an alarm for them.
 
 - [ ] Router-less walkie-talkie over ESP-NOW
-- [ ] LaunchAgent: start the queue server at login
+- [x] LaunchAgent: start the queue server at login (`mac/install.sh`)
 - [ ] Fix the tearing on the Level transition (remove shadows, pause updates during the transition)
 - [ ] Finger-following scrolling (tileview)
 - [ ] Night / field red mode
-- [ ] Measure battery capacity and consumption
+- [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
 
 *The sections from here to "S3 — 2026-12-05" (sender logos, Codex permission routing and the S1–S6 battery
 measurements) were written by Codex (OpenAI's coding agent), which did this work with the user.*

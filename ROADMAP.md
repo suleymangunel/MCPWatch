@@ -12,7 +12,7 @@ library, Swift, launchd).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-12-05):** 1 (live with the public repository, 2026-12-07) → 16 → 9 → 2 → 11
+**Suggested order (updated 2026-12-10):** 1 (live with the public repository, 2026-12-11) → 16 → 9 → 2 → 11
 (3, 5, 13, 18 and 19 are done: next the demo video people see first, then the battery numbers they ask for, then the
 watch's own Wi-Fi set-up, then voice.)
 
@@ -101,8 +101,8 @@ watch's own Wi-Fi set-up, then voice.)
 
 - ✅ **14. Full MCP specification** — *done 2026-11-28*
   MCP 2025-06-18 over Streamable HTTP (JSON responses) with version negotiation; **resources** (`watch://status`,
-  `watch://screen`, `watch://calls`, `watch://claude-code`); **prompts** (`away`, `notify_when_done`, slash
-  commands in Claude Code); tool titles and annotations; `structuredContent`; `Origin` requests refused. Left out on
+  `watch://screen`, `watch://calls`, `watch://claude-code`, `watch://battery-log`, `watch://crash`); **prompts**
+  (`away`, `notify_when_done`, slash commands in Claude Code); tool titles and annotations; `structuredContent`; `Origin` requests refused. Left out on
   purpose: elicitation (server-to-client; the watch is where the user answers) and resource subscriptions.
 
 ## 5. Reliability and visibility
@@ -119,7 +119,8 @@ watch's own Wi-Fi set-up, then voice.)
 
 - ✅ **18. CI** — *done 2026-11-28*
   `.github/workflows/build.yml`: a clean firmware build in `espressif/idf:v6.1` (binaries kept as an artifact),
-  the host tests (wrist wake, timekeeper, level maths, storage paths, watch <-> queue signatures), a syntax check and
+  the host tests (wrist wake, timekeeper, level maths, storage paths, BMP header, watch <-> queue signatures, the Mac
+  bridge with a sleeping watch in `test/bridge_test.py`, written by Codex), a syntax check and
   `shellcheck` for the Mac helpers on every push; the status badge is in the README. A release workflow
   (`release.yml`) builds a version tag into a GitHub Release and the install page. Still to come with the public
   repository: building `mac/watch_listen.swift` on a macOS runner.
@@ -136,7 +137,7 @@ watch's own Wi-Fi set-up, then voice.)
   20-line display buffer (visibly slower, tearing); running the BLE controller from flash (+~20 KB) not needed.
 
 - ⬜ **20. Airplane mode**
-  After S4 and S1 are complete and the battery measurement results have been published, add an Airplane mode
+  The battery measurements (S1–S6) are published, so this can start: add an Airplane mode
   action button directly below Wi-Fi in Settings. On every press, turn off Wi-Fi, Bluetooth, the MCP server,
   the MCP queue timer (Sleep between checks), and other features that keep the watch awake or wake it periodically.
   Then display a message listing what was turned off or was already off. Pressing again safely repeats the
