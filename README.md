@@ -881,7 +881,7 @@ For sleeping-watch approvals, you can add this instruction to your user-level `~
 
 Every question card shows both logos, Claude and OpenAI; the sender's logo blinks while the question waits.
 
-In testing, the Mac received both **Allow** and **Ask in terminal** from the watch for real queued Codex permission requests. The full 24-hour wait has not been tested.
+In testing, the Mac received both **Allow** and **Ask in terminal** from the watch for real queued Codex permission requests, and on 2026-12-10 a Codex command approved on the watch (through the queue, with the hook set by `mac/install.sh`) ran to completion. The full 24-hour wait has not been tested.
 
 ### 5. Claude Desktop (optional)
 Claude Desktop's custom connectors require public HTTPS, so the watch is reached through a local stdio bridge

@@ -315,6 +315,9 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   2026-12-10: a Codex step (5): `codex mcp add watch` through the bridge and the `PermissionRequest` hook in
   `~/.codex/hooks.json`, run from the clone (no more copies in `~/.codex/mcpwatch-hook/`); `uninstall.sh` takes both
   out. Tested in a fake home folder (dry run, set, again = skipped, MCP add, uninstall).
+  Applied on the user's Mac the same day; end-to-end check: a real Codex `Bash` request (write a test file to the
+  Desktop) queued 06:16:25, fetched by the watch 06:16:55, **Allow** 06:17:01, the file was written at 06:17. This
+  closes the open test from Codex's notes; the 24-hour wait is still untested.
 
 - **Pairing (2026-12-05, claude-collab 08 B2, the user's choice over a QR code):** `POST /pair` on the watch (no
   token; Allow / Deny with the Mac's name, address and a 6-digit code; Origin refused; 60 s quiet after Deny / no
