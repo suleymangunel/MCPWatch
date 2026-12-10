@@ -408,9 +408,10 @@ curl -u watch:<PIN> "http://<watch-ip>/api/search?vol=sd&path=/&q=*.bmp"
 ```
 
 `vol` is `sd` or `flash`. Limits: a folder lists at most 400 entries and a search returns at most 200 hits; a path
-with `..` is refused; an upload is written to `<name>.part` first and needs the free space up front; a file of the
-same name is replaced only once the new one is complete (if that fails, the old one stays). **Log out** ends the
-session on the watch too. Five wrong PINs
+with `..` is refused; an upload is written to `<name>.mcpw-part` first and needs the free space up front; a file of the
+same name is replaced only once the new one is complete (if that fails, the old one stays; your own `.part` or
+`.old` files next to it are left alone). **Log out** ends the session on the watch too, and only a logged-in browser
+can do it. Five wrong PINs
 from one address lock it out for 30 s ([Security](#security)). Plain HTTP: use it on a network you trust.
 
 **From Claude:** there is no MCP tool for the file server. Claude Desktop can still put files on the watch over
@@ -1141,7 +1142,8 @@ watch_queue.py autopair                    # the same in the background, code as
 watch_queue.py hook                        # older queue-only PermissionRequest hook (kept for compatibility)
 ```
 Files: token `~/.mcpwatch_token`, watch address `~/.mcpwatch_ip`, questions `~/.mcpwatch_queue.json`, log
-`~/.mcpwatch_queue.log`, pairing back-off `~/.mcpwatch_pair.json`.
+`~/.mcpwatch_queue.log`, pairing back-off `~/.mcpwatch_pair.json`. The questions and the log hold commands, paths
+and what was typed on the watch: both are readable only by you (600).
 The watch **signs** its requests to the queue instead of sending the token (`Authorization: MCPW-HMAC <time> <HMAC-SHA256>`,
 valid for 2 minutes and only once; a watch clock that is off is corrected by the queue's time). A plain `Bearer`
 token from older firmware is still accepted.

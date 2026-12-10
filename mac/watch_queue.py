@@ -126,10 +126,8 @@ def token():
 
 
 def save():
-    tmp = STORE + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(queue, f, ensure_ascii=False)
-    os.replace(tmp, STORE)
+    # 600 (claude-collab 31 E8): the questions hold commands and file paths, the answers what was typed on the watch
+    write_private(STORE, json.dumps(queue, ensure_ascii=False))
 
 
 def load():
@@ -148,7 +146,10 @@ def prune():
 
 
 def log(msg):
-    with open(LOG, "a") as f:
+    fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    if os.fstat(fd).st_mode & 0o077:
+        os.fchmod(fd, 0o600)  # a log from before 2026-12-10 was readable by other users (claude-collab 31 E8)
+    with os.fdopen(fd, "a") as f:
         f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
 
 

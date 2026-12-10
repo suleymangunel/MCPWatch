@@ -592,6 +592,16 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
 
+## 2026-12-10 — Small security fixes (claude-collab 31 E5-E8)
+
+- E5: an upload went through `<name>.part` and moved an existing file aside as `<name>.old`, deleting the user's own
+  files of those names. Now `<name>.mcpw-part` / `<name>.mcpw-old` (long names are on).
+- E6: the web PIN was written to the serial log at every start; logs get shared. No longer: the PIN is on the screen.
+- E7: `POST /api/logout` needed no login, so anyone on the network could end the browser's session. Now only a
+  logged-in browser can.
+- E8: `~/.mcpwatch_queue.json` and `~/.mcpwatch_queue.log` were written with the default mode (644) although they
+  hold commands, paths and answers typed on the watch. Now 600; an older log is set to 600 at the next line.
+
 ## 2026-12-10 — The watch's permission reply is signed (claude-collab 31 E1)
 
 Claude's E1 finding: the queue was signed both ways, but the direct permission question was not - the Mac

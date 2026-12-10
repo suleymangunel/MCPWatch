@@ -317,6 +317,8 @@ static void json_str(char *out, size_t len, const char *s)
 
 static esp_err_t h_logout(httpd_req_t *req)
 {
+    // only a logged-in browser may end the session (claude-collab 31 E7: anyone on the network could log it out)
+    if (!authorized(req)) return ESP_OK;
     // a new session token: the old cookie stops working on the watch too, not only in this browser
     snprintf(s_cookie, sizeof(s_cookie), "wpin=%08lx%08lx", (unsigned long)esp_random(),
              (unsigned long)esp_random());
@@ -422,7 +424,7 @@ static esp_err_t h_download(httpd_req_t *req)
 static esp_err_t h_upload(httpd_req_t *req)
 {
     if (!authorized(req)) return ESP_OK;
-    char p[STORAGE_PATH_MAX], tmp[STORAGE_PATH_MAX + 8];
+    char p[STORAGE_PATH_MAX], tmp[STORAGE_PATH_MAX + 12];
     storage_vol_t vol;
     if (!req_path(req, "path", p, &vol)) return send_err(req, "400 Bad Request", s_path_err);
     const char *name = strrchr(p, '/') + 1;
@@ -433,8 +435,9 @@ static esp_err_t h_upload(httpd_req_t *req)
     if ((uint64_t)req->content_len > info.free_bytes) {
         return send_err(req, "507 Insufficient Storage", "not enough free space");
     }
-    // write to "<name>.part" and rename at the end: no half files after an abort
-    snprintf(tmp, sizeof(tmp), "%s.part", p);
+    // write to "<name>.mcpw-part" and rename at the end: no half files after an abort. Names of our own
+    // (claude-collab 31 E5): "<name>.part" / "<name>.old" could be the user's files and were overwritten.
+    snprintf(tmp, sizeof(tmp), "%s.mcpw-part", p);
     FILE *f = fopen(tmp, "wb");
     if (!f) return send_err(req, "500 Internal Server Error", "cannot create file (folder missing?)");
     char *buf = heap_caps_malloc(IO_BUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
@@ -466,8 +469,8 @@ static esp_err_t h_upload(httpd_req_t *req)
     }
     // replace an existing file without ever losing both: the old one steps aside first and is
     // put back if the new one cannot take its place (FAT rename does not overwrite)
-    char old[STORAGE_PATH_MAX + 8];
-    snprintf(old, sizeof(old), "%s.old", p);
+    char old[STORAGE_PATH_MAX + 12];
+    snprintf(old, sizeof(old), "%s.mcpw-old", p);
     struct stat st;
     bool had_old = stat(p, &st) == 0;
     if (had_old) {
@@ -827,7 +830,7 @@ bool file_server_start(void)
     wifi_mgr_set_performance(true);
     s_refs = 1;
     activity("Waiting for a browser");
-    ESP_LOGI(TAG, "started, PIN %s", s_pin);
+    ESP_LOGI(TAG, "started (the PIN is on the watch's screen, not in this log)");  // claude-collab 31 E6
     return true;
 }
 
