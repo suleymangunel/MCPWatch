@@ -317,13 +317,13 @@ The face is not refreshed while the screen is dark.
 
 | What | On the watch |
 |---|---|
-| `ask_choice` | The screen comes on with the Claude and OpenAI logos (the sender's blinks), a chime and a double vibration. The message, then 1–4 buttons: one or two side by side, three or four under each other; the first is highlighted. A long message scrolls. |
+| `ask_choice` | The screen comes on with the Claude and OpenAI logos (the sender's blinks), a chime and a double vibration. The message, then 1–4 buttons: one or two side by side, three or four under each other; the first is highlighted. A long message scrolls; one over 1 KB shows its first and last ~0.5 KB with `...` between. |
 | `ask_text` | The message, a text box with the placeholder and a keyboard: Turkish letters (ı, ş, ğ, ü, ö, ç, İ), **ABC** / **abc** for capitals, **1#** for digits and symbols, ↵ for a new line, ← → to move the cursor, ✓ to send. There is no "hide keyboard" key on purpose. |
 | Ends | with an answer, or when `timeout_seconds` runs out (`timeout`). A question that is answered somewhere else (a permission prompt answered in the terminal or in Claude Desktop) closes by itself (`cancelled`). While one question is open, a second one gets `busy`. |
 | `notify` | A card with the message and **OK**; it closes after `seconds` (default 15; 60 when it came through the queue) or on OK. A chime and a double vibration unless `quiet`. A newer notification replaces the older one. |
 | Low-battery warning | The same card with a "Battery" heading instead of the logos (see [Features](#features)). |
-| Claude Code permission prompt (hook) | The project, "Run this command?" / "Edit this file?" / …, the command or file, and **Allow / Deny / Ask in terminal**. The terminal shows its own prompt at the same time ([hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts)). |
-| Claude Desktop permission prompt (Bluetooth) | "Claude Desktop: allow *tool*?" with a short hint and **Allow / Deny** ([Hardware Buddy](#claude-desktop-over-bluetooth-hardware-buddy)). |
+| Claude Code permission prompt (hook) | The project, "Run this command?" / "Edit this file?" / …, the whole command, the file's full path, the URL or the search (another tool: its input as JSON), and **Allow / Deny / Ask in terminal**. Over 1 KB: the first and last ~0.5 KB with `...` between, and **Allow** is still offered: read it, or choose **Ask in terminal** to see the middle. The terminal shows its own prompt at the same time ([hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts)). |
+| Claude Desktop permission prompt (Bluetooth) | "Claude Desktop: allow *tool*?" with Claude Desktop's hint (the same 1 KB rule) and **Allow / Deny** ([Hardware Buddy](#claude-desktop-over-bluetooth-hardware-buddy)). |
 
 <p align="center">
   <img src="docs/screenshots/ask_choice.jpg" width="205" alt="ask_choice with three buttons">
@@ -874,7 +874,7 @@ codex mcp add watch -- /usr/bin/python3 -I "$PWD/mac/watch_mcp_bridge.py"
 codex mcp get watch
 ~~~
 
-**Verify automatic approval routing.** In a fresh session, request a harmless action that normally requires approval under your current policy. No special watch prompt is needed. For a request that fits on screen, the watch offers **Allow**, **Deny** and **Ask in terminal**. An oversized request offers terminal review or denial. Codex waits for the hook first and resumes its normal approval flow when the hook returns without a decision. A queued request can wait up to 24 hours while its caller remains active. Once displayed, the watch allows 60 seconds to answer. The outer hook timeout is 86,700 seconds to allow for discovery and delivery overhead.
+**Verify automatic approval routing.** In a fresh session, request a harmless action that normally requires approval under your current policy. No special watch prompt is needed. The watch offers **Allow**, **Deny** and **Ask in terminal**; a request over 1 KB shows its first and last ~0.5 KB with `...` between (the same rule as every card; since 2026-12-10 **Allow** stays for those too). Codex waits for the hook first and resumes its normal approval flow when the hook returns without a decision. A queued request can wait up to 24 hours while its caller remains active. Once displayed, the watch allows 60 seconds to answer. The outer hook timeout is 86,700 seconds to allow for discovery and delivery overhead.
 
 For sleeping-watch approvals, you can add this instruction to your user-level `~/.codex/AGENTS.md` so new sessions keep the original call alive:
 
@@ -1250,6 +1250,11 @@ never run flat, so the times are straight-line estimates from the drop per hour,
   the body; each signature accepted once). The queue signs its answer in turn, bound to that request, and the watch
   ignores an answer without it ("Queue: answer not signed") - the "your clock is off" reply too. A device that answers the queue's discovery broadcast
   gets no token, cannot put questions on the watch, and would have to find a 130-bit key to use what it saw.
+- The watch's answer to a direct permission question is signed too: the Mac sends a new random number with each
+  question, the watch signs its reply with it and the token (HMAC-SHA256 over the number, the reason and the body),
+  and the Mac acts only on a reply whose signature holds. A device that answers in the watch's place (a changed
+  DHCP address, ARP spoofing) cannot say "Allow": the Mac ignores its reply and asks through the signed queue. The
+  Mac also writes the decision for Claude Code itself (only allow or deny) instead of passing on the watch's text.
 - The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
   `401 token required`): during the bridge's network scan, and for the address saved in `~/.mcpwatch_ip` (the
   bridge, the hooks and the queue's permission hook), in case DHCP has given it to another device.
@@ -1280,7 +1285,7 @@ never run flat, so the times are straight-line estimates from the drop per hour,
 | Endpoint | Purpose | Auth |
 |---|---|---|
 | `POST /mcp` | MCP JSON-RPC | Bearer token |
-| `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token |
+| `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token + `X-MCPWatch-Nonce`; the reply carries `X-MCPWatch-Sig` |
 | `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | Bearer token |
 | `POST /pair` | pairing: the token to a Mac after **Allow** on the watch | the watch's screen |
 | `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN (cookie, or HTTP Basic `watch:PIN`; with the lock-out) |

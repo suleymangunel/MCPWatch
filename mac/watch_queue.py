@@ -71,6 +71,49 @@ def answer_sig(tok, req_sig, code, body=b""):
     return hmac.new(tok.encode(), ("%s\n%d\n" % (req_sig, code)).encode() + body, hashlib.sha256).hexdigest()
 
 
+def nonce_ok(n):
+    return isinstance(n, str) and len(n) == 32 and all(c in "0123456789abcdefABCDEF" for c in n)
+
+
+def hook_sig(tok, nonce, reason, body=b""):
+    """The watch's signature of its permission reply (main/mcpw_sign.c: mcpw_hook_sig; claude-collab 31 E1):
+    HMAC(token, "hook\\n<nonce>\\n<reason>\\n<body>"), the nonce being the one this Mac sent with the request."""
+    return hmac.new(tok.encode(), ("hook\n%s\n%s\n" % (nonce, reason or "")).encode() + body, hashlib.sha256).hexdigest()
+
+
+def hook_reply_ok(tok, nonce, reason, body, sig):
+    return bool(sig) and hmac.compare_digest(hook_sig(tok, nonce, reason, body), (sig or "").lower())
+
+
+def hook_decision(body):
+    """The decision Claude Code gets, written here from the watch's (signed) reply: only allow or deny, our own
+    text - never the watch's bytes passed on as they are."""
+    try:
+        d = json.loads(body or b"{}")["hookSpecificOutput"]["decision"]["behavior"]
+    except (ValueError, KeyError, TypeError):
+        return {}
+    if d == "allow":
+        return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
+    if d == "deny":
+        return {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+                                       "decision": {"behavior": "deny", "message": "The user denied this on the watch."}}}
+    return {}
+
+
+MSG_MAX = 1024  # the watch's card (main/ui_ask.h UI_ASK_MSG_MAX): longer = its first and last ~0.5 KB with "..." between
+
+
+def fit_message(s, limit=MSG_MAX):
+    """The user's rule (2026-12-10), the same as the watch: a message over 1 KB keeps its first and last
+    (limit - 5) // 2 bytes with "\\n...\\n" between, cut at character boundaries, never over `limit`."""
+    s = str(s or "")
+    b = s.encode()
+    if len(b) <= limit:
+        return s
+    part = (limit - 5) // 2
+    return b[:part].decode("utf-8", "ignore") + "\n...\n" + b[len(b) - part:].decode("utf-8", "ignore")
+
+
 lock = threading.Condition()
 queue = []              # dicts: id, type, message, buttons, placeholder, created, expires, answer
 
@@ -289,7 +332,7 @@ class Handler(BaseHTTPRequestHandler):
         if req.get("type") == "notify" and not str(req.get("message", "")).strip():
             return self.reply(400, {"error": "message is empty"})
         if req.get("type") == "notify":  # queued and answered at once: nobody waits for it
-            q = {"id": uuid.uuid4().hex[:12], "type": "notify", "from_codex": req.get("from_codex") is True, "message": str(req.get("message", ""))[:600],
+            q = {"id": uuid.uuid4().hex[:12], "type": "notify", "from_codex": req.get("from_codex") is True, "message": fit_message(req.get("message", "")),
                  "seconds": max(3, min(int(req.get("seconds", 15)), 300)), "quiet": bool(req.get("quiet")),
                  "created": time.time(), "expires": time.time() + max(60, min(int(req.get("timeout_s", 3600)), 86400))}
             with lock:
@@ -305,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
         q = {
             "id": uuid.uuid4().hex[:12],
             "type": "text" if req.get("type") == "text" else "choice",
-            "message": str(req.get("message", ""))[:600],
+            "message": fit_message(req.get("message", "")),
             "buttons": [str(b)[:24] for b in (req.get("buttons") or ["Yes", "No"])][:4],
             "from_codex": req.get("from_codex") is True,
             "placeholder": str(req.get("placeholder", ""))[:60],
@@ -413,27 +456,43 @@ def post_ask(req):
         return json.load(resp)
 
 
-def short(s, n):
-    s = str(s or "")
-    return s if len(s) <= n else s[: n - 1] + "…"
+CARD_TOOLS = ("Bash", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch")
+CARD_KEYS = ("command", "description", "file_path", "notebook_path", "url", "query")
 
 
 def permission_message(inp):
+    """The card's text, as main/mcp_server.c hook_message() writes it: the whole request (the file's full path,
+    another tool's input as JSON), then fitted to 1 KB (head ... tail)."""
     tool = inp.get("tool_name", "?")
-    ti = inp.get("tool_input") or {}
+    ti = inp.get("tool_input") if isinstance(inp.get("tool_input"), dict) else {}
     proj = os.path.basename(inp.get("cwd") or "")
+    s = lambda k: str(ti.get(k) or "")
     if tool == "Bash":
-        what, a, b = "Run this command?", short(ti.get("command"), 160), short(ti.get("description"), 100)
+        what, a, b = "Run this command?", s("command"), s("description")
     elif tool in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
         what = "Write this file?" if tool == "Write" else "Edit this file?"
-        a, b = os.path.basename(ti.get("file_path") or ti.get("notebook_path") or ""), ""
+        a, b = s("file_path") or s("notebook_path"), ""
     elif tool == "WebFetch":
-        what, a, b = "Open this web page?", short(ti.get("url"), 120), ""
+        what, a, b = "Open this web page?", s("url"), ""
     elif tool == "WebSearch":
-        what, a, b = "Search the web?", short(ti.get("query"), 120), ""
+        what, a, b = "Search the web?", s("query"), ""
     else:
-        what, a, b = "Use this tool?", tool, ""
-    return "\n".join(x for x in (proj, what, "", a, "", b) if x is not None).strip()
+        what, a, b = "Use this tool?", tool, json.dumps(ti, ensure_ascii=False, separators=(",", ":")) if ti else ""
+    return fit_message("\n".join(x for x in (proj, what, "", a, "", b) if x is not None).strip())
+
+
+def watch_request(inp):
+    """What goes to the watch's /hook/permission: only what its card shows, each text fitted to 1 KB already
+    (a Write's whole file has no business crossing the home network in plain HTTP; claude-collab 31 E4)."""
+    tool = inp.get("tool_name", "?")
+    ti = inp.get("tool_input") if isinstance(inp.get("tool_input"), dict) else {}
+    if tool in CARD_TOOLS:
+        small = {k: fit_message(ti[k]) for k in CARD_KEYS if isinstance(ti.get(k), str)}
+    else:
+        j = json.dumps(ti, ensure_ascii=False, separators=(",", ":"))
+        small = ti if len(j.encode()) <= MSG_MAX else {"input": fit_message(j)}
+    return json.dumps({"hook_event_name": inp.get("hook_event_name", "PermissionRequest"), "tool_name": tool,
+                       "cwd": inp.get("cwd") or "", "tool_input": small}, ensure_ascii=False).encode()
 
 
 def hook():
@@ -561,18 +620,23 @@ def permission():
             c = http.client.HTTPConnection(host, 80, timeout=3)
             c.connect()
             c.sock.settimeout(None)  # connected: wait as long as the watch shows the question
-            c.request("POST", "/hook/permission", raw, {
-                "Authorization": "Bearer " + tok, "Content-Type": "application/json",
+            nonce = os.urandom(16).hex()  # the watch signs its reply with it: a reply made up by another device fails
+            c.request("POST", "/hook/permission", watch_request(inp), {
+                "Authorization": "Bearer " + tok, "Content-Type": "application/json", "X-MCPWatch-Nonce": nonce,
                 "X-Claude-Entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT", "unknown")})
             r = c.getresponse()
-            body = r.read()
+            body = r.read(65536)
             reason = r.getheader("X-MCPWatch-Reason") or ""
+            signed = hook_reply_ok(tok, nonce, reason, body, r.getheader("X-MCPWatch-Sig"))
             # the watch's web server was held for this long (one request at a time): to match other waits
             log("permission: watch held %s-%s (%.0f s), HTTP %s %s" % (
                 time.strftime("%H:%M:%S", time.localtime(t0)), time.strftime("%H:%M:%S"), time.time() - t0,
                 r.status, reason))
-            if r.status == 200 and reason != "timeout":
-                sys.stdout.write(body.decode() or "{}")  # a decision, or {} (Ask in terminal / Buddy)
+            if r.status == 200 and not signed:
+                # not the watch's reply (or firmware before 2026-12-10): no decision from it; ask through the signed queue
+                log("permission: the watch's reply is not signed - ignored, to the queue")
+            elif r.status == 200 and reason != "timeout":
+                print(json.dumps(hook_decision(body)))  # allow / deny, or {} (Ask in terminal / Buddy)
                 return
             if r.status == 401:
                 spawn_autopair()  # the watch has another token (New token): pair again in the background

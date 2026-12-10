@@ -1,6 +1,7 @@
 #include "psram_task.h"
 #include "esp_attr.h"
 #include "mcp_server.h"
+#include "mcpw_sign.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -202,7 +203,6 @@ static cJSON *json_result(cJSON *o)
     return r;
 }
 
-#define MSG_MAX 600
 #define BTN_MAX_CHARS 24
 
 // Copies at most len-1 bytes of src, cut at a UTF-8 character boundary (snprintf could split a
@@ -250,11 +250,10 @@ static cJSON *tool_ask_choice(const cJSON *args)
         utf8_cut(caps[i], sizeof(caps[i]), b->valuestring);
         ptrs[i] = caps[i];
     }
-    char msg[MSG_MAX * 2 + 1];
-    utf8_cut(msg, sizeof(msg), m->valuestring);
     int timeout = timeout_arg(args, 120);
     int idx = -1;
-    ui_ask_result_t r = ui_ask_choice(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), msg, ptrs, n, timeout, &idx);
+    // the card fits a long message itself (UI_ASK_MSG_MAX: head ... tail)
+    ui_ask_result_t r = ui_ask_choice(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), m->valuestring, ptrs, n, timeout, &idx);
     cJSON *o = cJSON_CreateObject();
     if (r == UI_ASK_OK) {
         cJSON_AddStringToObject(o, "status", "answered");
@@ -273,11 +272,9 @@ static cJSON *tool_ask_text(const cJSON *args)
     const cJSON *m = cJSON_GetObjectItem(args, "message");
     const cJSON *ph = cJSON_GetObjectItem(args, "placeholder");
     if (!cJSON_IsString(m)) return NULL;
-    char msg[MSG_MAX * 2 + 1];
-    utf8_cut(msg, sizeof(msg), m->valuestring);
     int timeout = timeout_arg(args, 300);
     static EXT_RAM_BSS_ATTR char text[512];
-    ui_ask_result_t r = ui_ask_text(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), msg, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
+    ui_ask_result_t r = ui_ask_text(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), m->valuestring, cJSON_IsString(ph) ? ph->valuestring : "", timeout, text, sizeof(text));
     cJSON *o = cJSON_CreateObject();
     if (r == UI_ASK_OK) {
         cJSON_AddStringToObject(o, "status", "answered");
@@ -400,10 +397,8 @@ static cJSON *tool_notify(const cJSON *args)
     int s = cJSON_IsNumber(sec) ? sec->valueint : 15;
     s = s < 3 ? 3 : s > 300 ? 300 : s;
     bool quiet = cJSON_IsTrue(cJSON_GetObjectItem(args, "quiet"));
-    char msg[MSG_MAX * 2 + 1];
-    utf8_cut(msg, sizeof(msg), m->valuestring);
     cJSON *o = cJSON_CreateObject();
-    cJSON_AddStringToObject(o, "status", ui_ask_notify(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), msg, s, quiet) ? "shown" : "error");
+    cJSON_AddStringToObject(o, "status", ui_ask_notify(cJSON_IsTrue(cJSON_GetObjectItem(args, "from_codex")), m->valuestring, s, quiet) ? "shown" : "error");
     cJSON_AddNumberToObject(o, "seconds", s);
     return json_result(o);
 }
@@ -1033,24 +1028,6 @@ esp_err_t mcp_handle(httpd_req_t *req)
 
 #define HOOK_ASK_S 150
 
-// copy at most max bytes of UTF-8 without cutting a character; adds "..." when cut
-static void utf8_copy(char *dst, size_t dst_len, const char *src, size_t max)
-{
-    size_t n = strlen(src);
-    bool cut = false;
-    if (n > max) {
-        n = max;
-        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;
-        cut = true;
-    }
-    if (n > dst_len - 4) {
-        n = dst_len - 4;
-        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;  // not inside a character either
-    }
-    memcpy(dst, src, n);
-    strcpy(dst + n, cut ? "..." : "");
-}
-
 static const char *base_name(const char *p)
 {
     const char *b = strrchr(p, '/');
@@ -1063,38 +1040,53 @@ static const char *str_of(const cJSON *o, const char *k)
     return cJSON_IsString(v) ? v->valuestring : NULL;
 }
 
-static void hook_message(const cJSON *in, char *msg, size_t len)
+// The whole request, not cut here: the card keeps a long one to its first and last ~0.5 KB (UI_ASK_MSG_MAX,
+// 2026-12-10). The file's full path (was only its name), and for other tools their input as JSON.
+// Freed by the caller; NULL without memory.
+static char *hook_message(const cJSON *in)
 {
     const char *tool = str_of(in, "tool_name");
     const cJSON *ti = cJSON_GetObjectItem(in, "tool_input");
     const char *cwd = str_of(in, "cwd");
-    char a[200] = "", b[120] = "";
+    const char *a = "", *b = "";
+    char *json = NULL;
     if (!tool) tool = "?";
     const char *what;
     if (!strcmp(tool, "Bash")) {
         what = "Run this command?";
-        if (str_of(ti, "command")) utf8_copy(a, sizeof(a), str_of(ti, "command"), 160);
-        if (str_of(ti, "description")) utf8_copy(b, sizeof(b), str_of(ti, "description"), 100);
+        if (str_of(ti, "command")) a = str_of(ti, "command");
+        if (str_of(ti, "description")) b = str_of(ti, "description");
     } else if (!strcmp(tool, "Edit") || !strcmp(tool, "MultiEdit") || !strcmp(tool, "Write") ||
                !strcmp(tool, "NotebookEdit")) {
         what = !strcmp(tool, "Write") ? "Write this file?" : "Edit this file?";
         const char *f = str_of(ti, "file_path") ? str_of(ti, "file_path") : str_of(ti, "notebook_path");
-        if (f) utf8_copy(a, sizeof(a), base_name(f), 80);
+        if (f) a = f;
     } else if (!strcmp(tool, "WebFetch")) {
         what = "Open this web page?";
-        if (str_of(ti, "url")) utf8_copy(a, sizeof(a), str_of(ti, "url"), 120);
+        if (str_of(ti, "url")) a = str_of(ti, "url");
     } else if (!strcmp(tool, "WebSearch")) {
         what = "Search the web?";
-        if (str_of(ti, "query")) utf8_copy(a, sizeof(a), str_of(ti, "query"), 120);
+        if (str_of(ti, "query")) a = str_of(ti, "query");
     } else {
         what = "Use this tool?";
-        utf8_copy(a, sizeof(a), tool, 80);
+        a = tool;
+        if (cJSON_IsObject(ti) && cJSON_GetArraySize(ti) > 0) json = cJSON_PrintUnformatted(ti);
+        if (json) b = json;
     }
-    snprintf(msg, len, "%s%s%s\n\n%s%s%s", cwd ? base_name(cwd) : "", cwd ? "\n" : "", what, a, b[0] ? "\n\n" : "", b);
+    char *msg = NULL;
+    if (asprintf(&msg, "%s%s%s\n\n%s%s%s", cwd ? base_name(cwd) : "", cwd ? "\n" : "", what, a, b[0] ? "\n\n" : "",
+                 b) < 0)
+        msg = NULL;
+    if (json) cJSON_free(json);
+    return msg;
 }
 
 // reason for "no decision" (header X-MCPWatch-Reason): "timeout" lets the Mac hook pass
 // the question on to the queue; "terminal" / "buddy" leave it to the terminal / Desktop
+// The reply is signed (2026-12-10, claude-collab 31 E1): X-MCPWatch-Sig = HMAC(token, "hook\n<the Mac's
+// nonce>\n<reason>\n<body>") (mcpw_sign.h), so the Mac acts only on a reply this watch made for this request.
+static char s_hook_nonce[33];  // the request's X-MCPWatch-Nonce (one hook at a time: single-request server)
+
 static esp_err_t hook_reply_why(httpd_req_t *req, const char *behavior, const char *message, const char *why)
 {
     if (why) httpd_resp_set_hdr(req, "X-MCPWatch-Reason", why);
@@ -1106,8 +1098,19 @@ static esp_err_t hook_reply_why(httpd_req_t *req, const char *behavior, const ch
         cJSON_AddStringToObject(d, "behavior", behavior);
         if (message) cJSON_AddStringToObject(d, "message", message);
     }
-    esp_err_t e = send_json(req, o);
+    char *s = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
+    if (!s) return ESP_ERR_NO_MEM;
+    static char sig[65];  // the header must live until the reply is sent
+    if (!mcpw_hook_sig(mcp_token(), s_hook_nonce, why, s, sig)) {
+        free(s);
+        httpd_resp_set_status(req, "400 Bad Request");  // no nonce from the Mac: nothing it could check
+        return httpd_resp_sendstr(req, "X-MCPWatch-Nonce required");
+    }
+    httpd_resp_set_hdr(req, "X-MCPWatch-Sig", sig);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t e = httpd_resp_sendstr(req, s);
+    free(s);
     return e;
 }
 
@@ -1265,6 +1268,14 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
         httpd_resp_set_status(req, "503 Service Unavailable");  // curl -f fails: terminal prompt
         return httpd_resp_sendstr(req, "MCP is switched off on the watch");
     }
+    if (httpd_req_get_hdr_value_str(req, "X-MCPWatch-Nonce", s_hook_nonce, sizeof(s_hook_nonce)) != ESP_OK ||
+        !mcpw_nonce_ok(s_hook_nonce)) {
+        // a Mac script from before 2026-12-10 (it would not check the signature): it goes to the queue
+        s_hook_nonce[0] = 0;
+        drain_body(req);
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, "X-MCPWatch-Nonce required");
+    }
     if (req->content_len <= 0 || req->content_len > 512 * 1024) {
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_sendstr(req, "");
@@ -1286,8 +1297,11 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     cJSON *in = cJSON_Parse(body);
     free(body);
     if (!in) return hook_reply(req, NULL, NULL);
-    char msg[420];
-    hook_message(in, msg, sizeof(msg));
+    char *msg = hook_message(in);
+    if (!msg) {
+        cJSON_Delete(in);
+        return ESP_ERR_NO_MEM;
+    }
     const char *tool = str_of(in, "tool_name");
     char toolname[24];
     snprintf(toolname, sizeof(toolname), "hook:%s", tool ? tool : "?");
@@ -1299,6 +1313,7 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     s_hook_watch = true;
     if (psram_task_start(&s_hook_watch_t, hook_watch_task, "hook_watch", 3072, 3, NULL) != ESP_OK) s_hook_watch = false;
     ui_ask_result_t r = ui_ask_choice(false, msg, btns, 3, HOOK_ASK_S, &idx);
+    free(msg);
     s_hook_fd = -1;
     for (int i = 0; i < 20 && s_hook_watch; i++) vTaskDelay(pdMS_TO_TICKS(50));  // let the watcher end
     log_call(toolname, r == UI_ASK_OK);

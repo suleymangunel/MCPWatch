@@ -7,6 +7,11 @@
 typedef enum { UI_ASK_OK = 0, UI_ASK_TIMEOUT, UI_ASK_CANCELLED, UI_ASK_BUSY, UI_ASK_ERROR } ui_ask_result_t;
 
 #define UI_ASK_MAX_BUTTONS 4
+// A message longer than this is shown as its first and last UI_ASK_MSG_PART bytes with "\n...\n" between
+// (2026-12-10, the user's rule, first 2 KB, then 1 KB after a try on the watch: every path - MCP, hooks, the queue, Bluetooth, Codex; the buttons stay the same).
+// The result is never longer than UI_ASK_MSG_MAX, so fitting an already fitted text changes nothing.
+#define UI_ASK_MSG_MAX  1024
+#define UI_ASK_MSG_PART ((UI_ASK_MSG_MAX - 5) / 2)
 // Shows the message and 1..4 buttons; *index = the button pressed.
 ui_ask_result_t ui_ask_choice(bool codex, const char *message, const char *const *buttons, int n, int timeout_s, int *index);
 // Shows the message and a keyboard (Turkish letters); the typed text goes to out.

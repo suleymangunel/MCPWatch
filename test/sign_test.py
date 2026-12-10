@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The watch and the Mac queue must sign the same way: this runs the watch's own C code
 (test/sign_test.c + main/mcpw_sign.c) and mac/watch_queue.py's request_sig / answer_sig on the
-same vectors and compares. Also checks that a changed body, status, signature or key is refused.
+same vectors and compares. Also checks that a changed body, status, signature or key is refused, and the
+watch's signed permission reply (hook_sig, claude-collab 31 E1).
 Python standard library only.
 
     cc -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st
@@ -35,6 +36,16 @@ ANSWERS = [  # status, body
 ]
 
 
+HOOKS = [  # nonce, reason, body: the watch's permission replies
+    ("0123456789abcdef0123456789abcdef", "", b'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'),
+    ("FEDCBA9876543210fedcba9876543210", "", b'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"The user denied this on the watch."}}}'),
+    ("00000000000000000000000000000000", "timeout", b"{}"),
+    ("ffffffffffffffffffffffffffffffff", "terminal", b"{}"),
+    ("abcdabcdabcdabcdabcdabcdabcdabc", "", b"{}"),      # 31 digits: refused
+    ("abcdabcdabcdabcdabcdabcdabcdabcg", "", b"{}"),     # not hex: refused
+]
+
+
 def hx(b):
     return b.hex() if b else "-"
 
@@ -42,7 +53,7 @@ def hx(b):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    lines, expect = [], []
+    lines, expect, fails_py = [], [], []
     for key in KEYS:
         for ts, method, path, body in REQUESTS:
             lines.append("R %s %d %s %s %s" % (key, ts, method, path, hx(body)))
@@ -63,6 +74,20 @@ def main():
             for name, b, c, sig, k, want in cases:
                 lines.append("A %s %s %d %s %s" % (k, auth.encode().hex(), c, hx(b), sig))
                 expect.append((name + " (%d-character key)" % len(key), want))
+        # the watch's permission reply (claude-collab 31 E1): signed by the watch, checked by the Mac
+        for nonce, why, body in HOOKS:
+            want = wq.hook_sig(key, nonce, why, body) if wq.nonce_ok(nonce) else "refused"
+            lines.append("H %s %s %s %s" % (key, nonce, hx(why.encode()), hx(body)))
+            expect.append(("permission reply %r %r (%d-character key)" % (nonce[:8], why, len(key)), want))
+        n0 = "0123456789abcdef0123456789abcdef"
+        good = wq.hook_sig(key, n0, "", b'{"x":1}')
+        for name, args, ok in [("as signed", (n0, "", b'{"x":1}', good), True),
+                               ("other body", (n0, "", b'{"x":2}', good), False),
+                               ("other reason", (n0, "timeout", b'{"x":1}', good), False),
+                               ("other nonce", (n0[::-1], "", b'{"x":1}', good), False),
+                               ("no signature", (n0, "", b'{"x":1}', ""), False)]:
+            if wq.hook_reply_ok(key, *args) != ok:
+                fails_py.append("Mac check of a permission reply, %s (%d-character key)" % (name, len(key)))
     out = subprocess.run([sys.argv[1]], input="\n".join(lines) + "\n", capture_output=True, text=True)
     if out.returncode != 0:
         sys.exit("C side failed (exit %d): %s" % (out.returncode, out.stderr.strip()))
@@ -72,6 +97,9 @@ def main():
         fails.append(("number of answers", str(len(expect)), str(len(got))))
     for n, w, g in fails:
         print("FAIL %s\n  Python: %s\n  C:      %s" % (n, w, g))
+    for n in fails_py:
+        fails.append((n, "", ""))
+        print("FAIL " + n)
     print("signatures: %d checks, %d failed - %s" % (len(expect), len(fails), "ALL PASSED" if not fails else "FAILED"))
     sys.exit(1 if fails else 0)
 

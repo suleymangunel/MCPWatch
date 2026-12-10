@@ -1,6 +1,8 @@
 """Route one Codex PermissionRequest to MCPWatch. Empty output decision defers to Codex.
 
-Written by Codex (OpenAI's coding agent)."""
+Written by Codex (OpenAI's coding agent). 2026-12-10, the user's rule (changed by Claude Code): a request over
+1 KB is shown as its first and last ~0.5 KB with "..." between, and Allow is always offered (it used to be taken away
+from a request that did not fit)."""
 import json
 import os
 import sys
@@ -18,11 +20,8 @@ def permission(event):
     args = event.get("tool_input")
     if not isinstance(tool, str) or not isinstance(args, dict) or not args:
         return {}
-    message = "Codex: %s\n%s\n%s" % (tool, event.get("cwd", ""), json.dumps(args, ensure_ascii=True))
-    complete = len(message.encode()) <= 580
-    buttons = ["Allow", "Deny", "Ask in terminal"] if complete else ["Ask in terminal", "Deny"]
-    if not complete:
-        message = message[:495] + "\nFull request in Codex."
+    message = bridge.wq.fit_message("Codex: %s\n%s\n%s" % (tool, event.get("cwd", ""), json.dumps(args, ensure_ascii=True)))
+    buttons = ["Allow", "Deny", "Ask in terminal"]
     params = {"name": "ask_choice", "arguments": {"from_codex": True, "message": message, "buttons": buttons, "timeout_seconds": SCREEN_WAIT_S}}
     why = {}
     reply = bridge.forward({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}, SCREEN_WAIT_S + 5, why)

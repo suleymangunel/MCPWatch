@@ -165,3 +165,22 @@ bool mcpw_answer_ok(const char *key, const char *auth, int code, const char *bod
     for (int i = 0; i < 64; i++) diff |= (uint8_t)(hex[i] ^ tolower((unsigned char)sig_hex[i]));
     return diff == 0;
 }
+
+bool mcpw_nonce_ok(const char *nonce)
+{
+    if (!nonce || strlen(nonce) != 32) return false;
+    for (int i = 0; i < 32; i++)
+        if (!isxdigit((unsigned char)nonce[i])) return false;
+    return true;
+}
+
+bool mcpw_hook_sig(const char *key, const char *nonce, const char *reason, const char *body, char hex[65])
+{
+    if (!mcpw_nonce_ok(nonce)) return false;
+    char head[160];
+    int hl = snprintf(head, sizeof(head), "hook\n%s\n%s\n", nonce, reason ? reason : "");
+    uint8_t mac[32];
+    if (hl <= 0 || hl >= (int)sizeof(head) || !mcpw_hmac(key, head, hl, body, mac)) return false;
+    to_hex(mac, hex);
+    return true;
+}

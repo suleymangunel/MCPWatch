@@ -62,6 +62,11 @@ int main(void)
         } else if (nf == 6 && !strcmp(f[0], "A")) {
             if (unhex(f[2], auth, sizeof(auth)) < 0 || unhex(f[4], body, sizeof(body)) < 0) return 3;
             puts(mcpw_answer_ok(f[1], auth, atoi(f[3]), body, f[5]) ? "ok" : "bad");
+        } else if (nf == 5 && !strcmp(f[0], "H")) {  // H key nonce reason-hex body-hex
+            static char why[64];
+            if (unhex(f[3], why, sizeof(why)) < 0 || unhex(f[4], body, sizeof(body)) < 0) return 3;
+            char hex[65];
+            puts(mcpw_hook_sig(f[1], f[2], why, body, hex) ? hex : "refused");
         } else {
             fprintf(stderr, "bad vector line\n");
             return 3;

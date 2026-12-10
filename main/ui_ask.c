@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "lvgl.h"
+#include "lvgl_private.h"  // lv_text_get_next_line: the label's own line breaking
 #include "ui.h"
 #include "glass_theme.h"
 #include "ui_common.h"
@@ -23,6 +24,68 @@ static volatile bool s_active;
 static volatile int s_choice;          // button index, -2 = cancelled
 static EXT_RAM_BSS_ATTR char s_text[512];
 static lv_obj_t *s_ov, *s_ta;
+static EXT_RAM_BSS_ATTR char s_fit[UI_ASK_MSG_MAX + 1];  // the fitted message (the label copies it at once)
+
+static bool utf8_cont(char c) { return ((unsigned char)c & 0xC0) == 0x80; }
+
+// UI_ASK_MSG_MAX: a longer message keeps its head and its tail, cut at character boundaries
+static const char *fit_message(const char *m)
+{
+    size_t n = strlen(m);
+    if (n <= UI_ASK_MSG_MAX) return m;
+    size_t h = UI_ASK_MSG_PART, t = n - UI_ASK_MSG_PART;
+    while (h > 0 && utf8_cont(m[h])) h--;  // the head ends before a character starts
+    while (t < n && utf8_cont(m[t])) t++;  // the tail starts at one
+    memcpy(s_fit, m, h);
+    memcpy(s_fit + h, "\n...\n", 5);
+    memcpy(s_fit + h + 5, m + t, n - t);
+    s_fit[h + 5 + n - t] = 0;
+    return s_fit;
+}
+
+// The message as labels of MSG_CHUNK_LINES lines each, broken exactly where one label would break them.
+// LVGL lays a label's whole text out again for every band of the screen it redraws (tiny TTF: every letter's
+// width read again), so a single 2 KB label made scrolling crawl (2026-12-10); a part off the screen is
+// not drawn at all. Returned: the column holding them (ui_ask_text makes it a small scrolling box).
+#define MSG_CHUNK_LINES 6
+static EXT_RAM_BSS_ATTR char s_chunk[UI_ASK_MSG_MAX + 1];
+
+static lv_obj_t *message_box(lv_obj_t *parent, const char *text)
+{
+    lv_obj_t *box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);  // a drag on the text scrolls the card, like on a label
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_update_layout(parent);
+    lv_text_attributes_t at = {0};
+    at.max_width = lv_obj_get_content_width(parent);  // 370 px: the same in ui_ask_text (other pads, same width)
+    at.text_flags = LV_TEXT_FLAG_NONE;
+    size_t start = 0, n = strlen(text);
+    do {
+        size_t end = start;
+        for (int i = 0; i < MSG_CHUNK_LINES && end < n; i++) {
+            uint32_t step = lv_text_get_next_line(text + end, LV_TEXT_LEN_MAX, s_f26, NULL, &at);
+            if (!step) break;
+            end += step;
+        }
+        if (end == start) end = n;  // nothing measurable left: the rest in one piece
+        size_t len = end - start;
+        if (len && text[end - 1] == '\n' && end < n) len--;  // the next label starts a new line anyway
+        memcpy(s_chunk, text + start, len);
+        s_chunk[len] = 0;
+        lv_obj_t *l = lv_label_create(box);
+        lv_obj_set_width(l, LV_PCT(100));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(l, s_f26, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(GL_TEXT), 0);
+        lv_label_set_text(l, s_chunk);
+        if (start == 0) lv_obj_set_style_pad_row(box, lv_obj_get_style_text_line_space(l, 0), 0);
+        start = end;
+    } while (start < n);
+    return box;
+}
 
 
 static bool init_once(void)
@@ -95,12 +158,7 @@ static lv_obj_t *overlay_titled(bool codex, const char *title, uint32_t title_co
         lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&an);
     }
-    lv_obj_t *m = lv_label_create(o);
-    lv_obj_set_width(m, LV_PCT(100));
-    lv_label_set_long_mode(m, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(m, s_f26, 0);
-    lv_obj_set_style_text_color(m, lv_color_hex(GL_TEXT), 0);
-    lv_label_set_text(m, message);
+    message_box(o, fit_message(message));
     return o;
 }
 

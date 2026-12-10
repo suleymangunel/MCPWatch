@@ -49,7 +49,8 @@ static SemaphoreHandle_t s_mux;  // guards the prompt state below
 static TaskHandle_t s_ask_task;
 
 static bool s_prompt;                // the last snapshot carried a permission prompt
-static char s_prompt_id[64], s_prompt_tool[48], s_prompt_hint[200];
+static char s_prompt_id[64], s_prompt_tool[48];
+static EXT_RAM_BSS_ATTR char s_prompt_hint[4096];  // whole: the card keeps a long one to its head and tail (ui_ask.h)
 static char s_handled_id[64];        // last prompt we answered or gave up on: not asked again
 static bool s_asking;                // our question is on the screen
 static char s_asking_id[64];
@@ -541,7 +542,8 @@ static void ask_task(void *arg)
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         for (;;) {
-            char id[64], msg[320];
+            char id[64];
+            static EXT_RAM_BSS_ATTR char msg[4096 + 160];  // only this task uses it
             xSemaphoreTake(s_mux, portMAX_DELAY);
             bool go = s_prompt && strcmp(s_prompt_id, s_handled_id) && ble_encrypted();
             if (go) {

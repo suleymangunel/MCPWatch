@@ -592,6 +592,41 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
 
+## 2026-12-10 — The watch's permission reply is signed (claude-collab 31 E1)
+
+Claude's E1 finding: the queue was signed both ways, but the direct permission question was not - the Mac
+wrote whatever came back from the watch's address to Claude Code. A device that took that address (DHCP, ARP
+spoofing) could answer "allow". The user chose the lasting fix: the Mac sends `X-MCPWatch-Nonce` (16 random bytes,
+hex, new for every question), the watch answers with `X-MCPWatch-Sig` = HMAC-SHA256(token, "hook\n<nonce>\n<reason>
+\n<body>") (`main/mcpw_sign.c` mcpw_hook_sig, `mac/watch_queue.py` hook_sig). The Mac acts only on a reply that
+carries it; an unsigned one is logged ("not signed - ignored") and the question goes to the signed queue. The Mac
+writes the decision itself (allow / deny, its own deny text) instead of passing on the watch's body. A request
+without a nonce (a Mac script from before this) gets 400 from the watch and goes to the queue as well.
+Tested: `test/sign_test.py` (the watch's C code and the Python side give the same signature; a changed body,
+reason, nonce or a missing signature is refused; a nonce that is not 32 hex digits is refused) - 141 checks
+passed. On the watch: a direct question answered with the signed reply; then a fake "watch" on the Mac answered
+an unsigned allow - ignored, the question went to the queue and the watch's own answer decided.
+
+## 2026-12-10 — The 1 KB rule for question and permission cards (claude-collab 31 E2, E4)
+
+The user's decision after Claude's E2 finding (cards cut a command at 160 bytes, a URL at 120, a file to its name,
+and still offered Allow): every card is limited to **1 KB**; a longer message shows its first and last ~0.5 KB
+(`(1024 - 5) / 2` = 509 bytes, cut at character boundaries) with `\n...\n` between, and **Allow is always offered** -
+also for Codex, whose adapter used to take Allow away from a request that did not fit (Codex's rule, changed at the
+user's request). The limit was 2 KB first; on the watch 2 KB was a long way to scroll and the scrolling wavered
+(the display's known tearing, below), so the user settled on 1 KB after trying it. One function on the watch
+(`main/ui_ask.c` fit_message, `UI_ASK_MSG_MAX` in `ui_ask.h`) serves every path: MCP tools, the Claude Code hook,
+the queue, Bluetooth (the Desktop hint is now kept whole, was cut at 199 bytes without "..."). The card's text is
+built from labels of 6 lines each, broken where one label would break them: LVGL lays a label's whole text out again
+for every band it redraws, so one long label made scrolling crawl. The Mac does the same (`watch_queue.py`
+fit_message: the queue's 600-character cut is gone, permission_message, codex_permission.py), so the queue never
+sends the watch more than its 8 KB read limit. The card now shows the whole command, the file's full path (was only
+its name) and other tools' input as JSON. E4: the permission hook sends the watch only the fields its card shows
+(`watch_request`), each already fitted - no longer a Write's whole file in plain HTTP. Tested: on the Mac, Python
+and C give the same text for short, exactly-at-the-limit, limit + 1, Turkish, emoji and mixed input, never over the
+limit, and fitting twice changes nothing; on the watch, a 3 KB Bash request through the queue and directly, Allow
+answered both times.
+
 *The sections from here to "S3 — 2026-12-05" (sender logos, Codex permission routing and the S1–S6 battery
 measurements) were written by Codex (OpenAI's coding agent), which did this work with the user.*
 
