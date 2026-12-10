@@ -116,13 +116,24 @@ def post_once(ip, payload, timeout, signed=False):
     """signed: the watch must sign its answer (X-MCPWatch-Nonce / X-MCPWatch-Sig, as the permission hook;
     claude-collab 31 E1) - for Codex's permission questions. An answer without it raises Unsigned."""
     tok = token()
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-               "Authorization": "Bearer " + tok}
+    data = json.dumps(payload).encode()
     nonce = os.urandom(16).hex() if signed else None
-    if nonce:
-        headers["X-MCPWatch-Nonce"] = nonce
-    req = urllib.request.Request("http://%s/mcp" % ip, data=json.dumps(payload).encode(), headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    for attempt in (0, 1):
+        # the request is signed (2026-12-11, claude-collab 33): the token itself never crosses the network
+        qpath, auth = wq.watch_auth(tok, "/mcp", data)
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                   "Authorization": auth}
+        if nonce:
+            headers["X-MCPWatch-Nonce"] = nonce
+        req = urllib.request.Request("http://%s%s" % (ip, qpath), data=data, headers=headers)
+        try:
+            r = urllib.request.urlopen(req, timeout=timeout)
+            break
+        except urllib.error.HTTPError as e:  # 401 "your clock is off", signed by the watch: sign again with its time
+            if attempt or not wq.watch_clock(tok, auth, e.code, e.read(), e.headers.get("X-MCPWatch-Sig")):
+                raise
+            log("watch at %s: its clock differs from this Mac's by %.0f s - signing with its time" % (ip, wq.clock_offset))
+    with r:
         raw = r.read()
         if nonce and not wq.hook_reply_ok(tok, nonce, "mcp", raw, r.headers.get("X-MCPWatch-Sig")):
             raise Unsigned()

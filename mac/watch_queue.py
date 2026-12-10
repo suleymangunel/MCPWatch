@@ -100,6 +100,57 @@ def hook_decision(body):
     return {}
 
 
+clock_offset = 0.0  # the watch's clock minus ours, from its signed "clock" answer (watch_clock)
+
+
+def watch_auth(tok, path, body):
+    """(path to send, Authorization) for a request to the watch (2026-12-11, claude-collab 33): signed like the
+    watch's requests to the queue (main/mcpw_sign.c mcpw_request_ok), so the token itself never crosses the
+    network. The path gets "?r=<random>": the watch takes each signature once, and two equal requests in the same
+    second (two clients asking tools/list) would otherwise carry the same one."""
+    ts = int(time.time() + clock_offset)
+    path = "%s?r=%s" % (path, os.urandom(8).hex())
+    return path, "MCPW-HMAC %d %s" % (ts, request_sig(tok, ts, "POST", path, body))
+
+
+def watch_clock(tok, auth, status, body, sig):
+    """True when a 401 is the watch's "your clock is off" for the request signed with auth - signed by the watch
+    for that very request (as the queue's clock answer): then the next watch_auth uses the watch's time."""
+    global clock_offset
+    if status != 401 or not sig:
+        return False
+    if not hmac.compare_digest(answer_sig(tok, auth.split(" ")[2], 401, body), sig.lower()):
+        return False
+    try:
+        t = int(json.loads(body)["time"])
+    except (ValueError, KeyError, TypeError):
+        return False
+    clock_offset = t - time.time()
+    return True
+
+
+def watch_post(host, path, body, headers=None, timeout=5):
+    """POST to the watch, signed; once more with the watch's time if it says the clocks differ.
+    Returns (response, body bytes). Raises OSError when the watch cannot be reached."""
+    import http.client
+    tok = token()
+    for attempt in (0, 1):
+        qpath, auth = watch_auth(tok, path, body)
+        h = {"Content-Type": "application/json"}
+        h.update(headers or {})
+        h["Authorization"] = auth
+        c = http.client.HTTPConnection(host, 80, timeout=timeout)
+        try:
+            c.request("POST", qpath, body, h)
+            r = c.getresponse()
+            data = r.read()
+        finally:
+            c.close()
+        if attempt == 0 and watch_clock(tok, auth, r.status, data, r.getheader("X-MCPWatch-Sig")):
+            continue
+        return r, data
+
+
 MSG_MAX = 1024  # the watch's card (main/ui_ask.h UI_ASK_MSG_MAX): longer = its first and last ~0.5 KB with "..." between
 
 
@@ -617,15 +668,20 @@ def permission():
         import http.client
         t0 = time.time()
         try:
-            c = http.client.HTTPConnection(host, 80, timeout=3)
-            c.connect()
-            c.sock.settimeout(None)  # connected: wait as long as the watch shows the question
-            nonce = os.urandom(16).hex()  # the watch signs its reply with it: a reply made up by another device fails
-            c.request("POST", "/hook/permission", watch_request(inp), {
-                "Authorization": "Bearer " + tok, "Content-Type": "application/json", "X-MCPWatch-Nonce": nonce,
-                "X-Claude-Entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT", "unknown")})
-            r = c.getresponse()
-            body = r.read(65536)
+            wbody = watch_request(inp)
+            for attempt in (0, 1):
+                c = http.client.HTTPConnection(host, 80, timeout=3)
+                c.connect()
+                c.sock.settimeout(None)  # connected: wait as long as the watch shows the question
+                nonce = os.urandom(16).hex()  # the watch signs its reply with it: a reply made up by another device fails
+                qpath, auth = watch_auth(tok, "/hook/permission", wbody)  # signed: the token stays on this Mac
+                c.request("POST", qpath, wbody, {
+                    "Authorization": auth, "Content-Type": "application/json", "X-MCPWatch-Nonce": nonce,
+                    "X-Claude-Entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT", "unknown")})
+                r = c.getresponse()
+                body = r.read(65536)
+                if attempt or not watch_clock(tok, auth, r.status, body, r.getheader("X-MCPWatch-Sig")):
+                    break
             reason = r.getheader("X-MCPWatch-Reason") or ""
             signed = hook_reply_ok(tok, nonce, reason, body, r.getheader("X-MCPWatch-Sig"))
             # the watch's web server was held for this long (one request at a time): to match other waits
@@ -658,6 +714,34 @@ def permission():
         "behavior": "deny", "message": "The user denied this on the watch."}
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}},
                      ensure_ascii=False))
+
+
+EVENT_KEYS = ("description", "command", "file_path", "notebook_path", "url", "query", "pattern", "prompt")
+
+
+def event():
+    """watch_event.sh's sender (Claude Code's status hooks): only the fields the watch shows (main/cli_status.c),
+    long texts cut, signed (the token stays on this Mac). Prints nothing; the hook does not wait for it."""
+    try:
+        e = json.load(sys.stdin)
+    except ValueError:
+        return
+    if not isinstance(e, dict):
+        return
+    ti = e.get("tool_input") if isinstance(e.get("tool_input"), dict) else {}
+    o = {k: e[k][:400] for k in ("hook_event_name", "tool_name", "prompt", "message") if isinstance(e.get(k), str)}
+    if ti:
+        o["tool_input"] = {k: ti[k][:400] for k in EVENT_KEYS if isinstance(ti.get(k), str)}
+    host = watch_host()
+    if not host or not token() or not looks_like_watch(host):
+        return
+    try:
+        r, _ = watch_post(host, "/hook/event", json.dumps(o).encode(), {
+            "X-Claude-Entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT", "unknown")}, timeout=3)
+    except OSError:
+        return
+    if r.status == 401:
+        autopair()  # the watch refused the token (New token on the watch): pair again
 
 
 def find_watch_host(given=None):
@@ -806,10 +890,8 @@ def token_works(host):
     if not tok:
         return False
     try:
-        c = http.client.HTTPConnection(host, 80, timeout=5)
-        c.request("POST", "/mcp", b'{"jsonrpc":"2.0","id":1,"method":"ping"}',
-                  {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
-        return c.getresponse().status == 200
+        r, _ = watch_post(host, "/mcp", b'{"jsonrpc":"2.0","id":1,"method":"ping"}')
+        return r.status == 200
     except OSError:
         return False
 
@@ -941,6 +1023,8 @@ def main():
         pair(sys.argv[2:])
     elif cmd == "autopair":
         autopair()
+    elif cmd == "event":
+        event()
     elif cmd == "ask":
         msg, buttons = sys.argv[2], sys.argv[3:] or ["Yes", "No"]
         print(json.dumps(post_ask({"type": "choice", "message": msg, "buttons": buttons, "timeout_s": 600}),

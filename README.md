@@ -163,7 +163,7 @@ The seven building blocks of the system:
 | 3 | **User interface** — question screen, buttons, Turkish keyboard, vibration, chime, Morse sound, tower animation | `main/ui_ask.c`, `main/tower_anim.c` |
 | 4 | **Queue** — holds questions and Claude Code permission prompts while the watch sleeps, passes the watch's battery notices to the Mac; the watch signs its requests | `mac/watch_queue.py`, `main/queue_client.c` |
 | 5 | **Clients** — Claude Code (bridge, plus its hooks: what it is doing, permission prompts), Claude Desktop (bridge), Codex (bridge, plus its permission hook) | `mac/watch_mcp_bridge.py`, `mac/watch_event.sh`, `mac/watch_permission.sh`, `mac/codex_permission.py` |
-| 6 | **Network and security** — home Wi-Fi, Bearer token handed over by pairing (Allow on the watch), signed queue requests and answers, PIN with a lock-out for listening and files | `main/file_server.c`, `main/queue_client.c` |
+| 6 | **Network and security** — home Wi-Fi, a token handed over by pairing (Allow on the watch) and then only used to sign: signed requests from the Mac to the watch, signed queue requests and answers, PIN with a lock-out for listening and files | `main/file_server.c`, `main/queue_client.c` |
 | 7 | **Bluetooth** — Claude Desktop's Hardware Buddy protocol: permission prompts on the watch, session state on the face, folder push to the SD card | `main/ble.c`, `main/buddy.c` |
 
 ---
@@ -761,14 +761,15 @@ the watch itself (no token in Claude Code's settings), and while the watch sleep
 check (`notify` returns at once with `status: queued`; a question waits for the answer).
 
 Without the bridge (for example on a computer without this repository), Claude Code can talk to the watch
-directly; then it reaches only an awake watch, and keeps the token in plain text in `~/.claude.json`:
+directly; then it reaches only an awake watch, keeps the token in plain text in `~/.claude.json` and sends it with
+every request (the bridge signs instead, [Security](#security)):
 ```bash
 claude mcp add --scope user --transport http watch http://<watch-ip>/mcp --header "Authorization: Bearer <token>"
 ```
 
 ### 4. Claude Code hooks: what Claude is doing, and permission prompts
 Two small scripts connect Claude Code's [hooks](https://code.claude.com/docs/en/hooks) to the watch
-(`watch_event.sh`: built-in `sh` and `curl`; `watch_permission.sh` hands over to `watch_queue.py permission`, Python
+(`watch_event.sh` hands over to `watch_queue.py event`, `watch_permission.sh` to `watch_queue.py permission`, Python
 standard library):
 
 - `mac/watch_event.sh` posts every prompt, tool call, "waiting for you" and "done" to the watch, in the background
@@ -1165,8 +1166,8 @@ are not looking), a question waits for the answer and is withdrawn if the bridge
 have received (the answer was lost) is never queued again. The other tools need the watch awake.
 
 ### `mac/watch_event.sh`, `mac/watch_permission.sh` — Claude Code hooks
-See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `watch_event.sh` is `sh`
-and `curl` only; `watch_permission.sh` hands over to `watch_queue.py permission` (Python standard library: the watch
+See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `watch_event.sh` hands
+over to `watch_queue.py event` (in the background, signed); `watch_permission.sh` hands over to `watch_queue.py permission` (Python standard library: the watch
 directly, else the queue, withdrawn when answered in the terminal). The watch address from `$MCPWATCH_HOST` or
 `~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`.
 
@@ -1244,7 +1245,13 @@ shorter than an hour and scaled up).
   browsers, one at a time; after Deny or no answer the watch stays quiet for 60 s, then 10 min, then 1 h, so a device
   on the network cannot keep asking. The name is whatever the asking device says: compare the code and the address.
   While the question is open the watch's web server waits for it (one request at a time), so MCP calls wait too.
-- Every MCP call needs the **Bearer token** generated on the watch; a wrong token gets `401`. The token is 26
+- Every MCP call needs the **token** generated on the watch; a wrong token gets `401`. The Mac scripts (the bridge
+  for Claude Code, Claude Desktop and Codex, both hooks, `battery_log.py`) never send it: they **sign** each request
+  like the watch signs its requests to the queue (`Authorization: MCPW-HMAC <time> <HMAC-SHA256(token, "<time>\n
+  POST\n<path>\n<body>")>`, a random `?r=` in the path), and the watch takes each signature once, within 2 minutes
+  of its clock. When the clocks differ, the watch tells its time in a 401 signed for that request and the Mac signs
+  again with it. `Authorization: Bearer <token>` is still accepted for the direct HTTP set-up below
+  ([Claude Code without the bridge](#3-claude-code)); that set-up sends the token itself. The token is 26
   characters (130 random bits; lower case, no `0`/`o`/`1`/`l`). A watch set up before 2026-12-05 keeps its old
   12-character (48-bit) token until **MCP → New token** is pressed; **MCP → Connection** says so.
 - The web file server and live listening need a 6-digit **PIN** shown on the watch (new each time the server
@@ -1261,11 +1268,10 @@ shorter than an hour and scaled up).
 - The watch's answer to a direct permission question is signed too: the Mac sends a new random number with each
   question, the watch signs its reply with it and the token (HMAC-SHA256 over the number, the reason and the body),
   and the Mac acts only on a reply whose signature holds; an unsigned one is ignored and the question goes to the
-  signed queue. This stops a device that answers in the watch's place **without the token**. It does **not** stop
-  one that captures the traffic (ARP spoofing): the same request carries the token as `Bearer`, so such a device
-  can sign an "Allow" ([Limits](#security) below). Either way the Mac writes the decision for Claude Code itself
-  (only allow or deny) instead of passing on the watch's text, so a device in the watch's place can approve a
-  command but cannot change it.
+  signed queue. Since 2026-12-11 the request is signed instead of carrying the token, so a device in the watch's
+  place - a changed DHCP address, or one that captures the traffic (ARP spoofing) - never sees the token and cannot
+  sign an "Allow" (until 2026-12-11 the request carried it as `Bearer`, claude-collab 33). The Mac also writes the
+  decision for Claude Code itself (only allow or deny) instead of passing on the watch's text.
   Codex's permission questions go to the watch as an MCP `ask_choice`; the hook asks for a signed answer the same
   way (`X-MCPWatch-Nonce` on `/mcp`) and sends the question to the queue when the answer is not signed.
 - The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
@@ -1273,13 +1279,15 @@ shorter than an hour and scaled up).
   bridge, the hooks and the queue's permission hook), in case DHCP has given it to another device.
 - The queue's `/ask` accepts only local, non-browser requests (no `Origin` header, `Content-Type: application/json`),
   so a web page open on the Mac cannot put questions on the watch.
-- `watch_event.sh` hands the token to `curl` through a file descriptor, so it does not show in `ps`.
-- **Limits (plain HTTP on the home network):** the MCP and hook requests from the Mac to the watch carry the Bearer
-  token unencrypted. A device on the same network that captures traffic (for example by ARP spoofing) can read it
-  and then use the watch's tools, including the silent microphone. **It can also answer the permission questions on
-  your Mac:** sign an "Allow" to a direct question, or sign requests to the queue to read the waiting questions
-  (commands, file paths) and answer them - for Claude Code and Codex. Keep the watch on a network you trust, and
-  make a **New token** on the watch if you suspect it leaked (then pair the Mac again).
+- **Limits (plain HTTP on the home network):** the token crosses the network unencrypted **once**, when the Mac is
+  paired (the watch's answer to `POST /pair`, after Allow on the watch), and on every request when Claude Code is set
+  up without the bridge (the direct HTTP set-up). The traffic itself is not encrypted: a device that captures it
+  (for example by ARP spoofing) can read the questions, answers and screenshots going by, but cannot make requests
+  of its own or answer for the watch. A device that has the token (captured at pairing, or from the direct HTTP
+  set-up) can use the watch's tools, including the silent microphone, **and answer the permission questions on your
+  Mac** for Claude Code and Codex (sign an "Allow" to a direct question; read and answer the queue's questions).
+  Keep the watch on a network you trust, pair where nobody is listening, and make a **New token** on the watch if
+  you suspect it leaked (then pair the Mac again).
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
 - **On the watch itself nothing is encrypted:** flash encryption, NVS encryption and Secure Boot are off. Anyone who
   can plug the watch into a computer can read the Wi-Fi passwords, the MCP token and the Bluetooth bond keys from
@@ -1299,9 +1307,9 @@ shorter than an hour and scaled up).
 
 | Endpoint | Purpose | Auth |
 |---|---|---|
-| `POST /mcp` | MCP JSON-RPC | Bearer token; with `X-MCPWatch-Nonce` the answer carries `X-MCPWatch-Sig` (Codex's permission hook asks for it) |
-| `POST /hook/permission` | Claude Code permission prompt on the watch | Bearer token + `X-MCPWatch-Nonce`; the reply carries `X-MCPWatch-Sig` |
-| `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | Bearer token |
+| `POST /mcp` | MCP JSON-RPC | signed request (`MCPW-HMAC`, the Mac scripts) or Bearer token (direct HTTP); with `X-MCPWatch-Nonce` the answer carries `X-MCPWatch-Sig` (Codex's permission hook asks for it) |
+| `POST /hook/permission` | Claude Code permission prompt on the watch | signed request (or Bearer) + `X-MCPWatch-Nonce`; the reply carries `X-MCPWatch-Sig` |
+| `POST /hook/event` | Claude Code hook events (status on the watch, no answer) | signed request (or Bearer) |
 | `POST /pair` | pairing: the token to a Mac after **Allow** on the watch | the watch's screen |
 | `GET /` and `/api/*` | web file manager (list, upload, download, rename, delete, search, format) | PIN (cookie, or HTTP Basic `watch:PIN`; with the lock-out) |
 | `GET /walkie`, `GET /ws/audio` | Walkie page and microphone WebSocket | PIN (with the lock-out) |
@@ -1343,7 +1351,7 @@ components/wrist_wake/test/host/run_tests.sh
 
 # the watch <-> queue signatures: the watch's own C code (main/mcpw_sign.c) and mac/watch_queue.py
 # sign the same vectors the same way, and refuse a changed body, status, signature or key; also the watch's
-# signed answer to a permission question (nonce, reason, body)
+# signed answer to a permission question (nonce, reason, body), and the Mac's signed requests to the watch
 (cd test && cc -Wall -Wextra -Werror -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st)
 (cd test && python3 bridge_test.py)  # the Mac bridge with a sleeping watch (written by Codex)
 ```

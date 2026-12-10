@@ -74,6 +74,23 @@ def main():
             for name, b, c, sig, k, want in cases:
                 lines.append("A %s %s %d %s %s" % (k, auth.encode().hex(), c, hx(b), sig))
                 expect.append((name + " (%d-character key)" % len(key), want))
+        # the Mac's requests to the watch (claude-collab 33): signed by the Mac, checked by the watch
+        body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+        a = "MCPW-HMAC 1796420100 " + wq.request_sig(key, 1796420100, "POST", "/mcp", body)
+        for name, auth, path, b, want in [
+                ("as signed", a, "/mcp", body, "ok 1796420100"),
+                ("other path", a, "/hook/event", body, "bad"),
+                ("other body", a, "/mcp", body + b" ", "bad"),
+                ("other time", a.replace("1796420100", "1796420101"), "/mcp", body, "bad"),
+                ("upper-case hex", a[:21] + a[21:].upper(), "/mcp", body, "bad"),
+                ("Bearer", "Bearer " + key, "/mcp", body, "bad"),
+                ("cut signature", a[:-1], "/mcp", body, "bad")]:
+            lines.append("V %s %s POST %s %s" % (key, auth.encode().hex(), path, hx(b)))
+            expect.append(("watch checks a Mac request, %s (%d-character key)" % (name, len(key)), want))
+        # the watch's signed "your clock is off" answer, checked by the Mac like the queue's
+        cb = b'{"error":"clock","time":1796420700}'
+        lines.append("S %s %s 401 %s" % (key, a.encode().hex(), hx(cb)))
+        expect.append(("watch signs its clock answer (%d-character key)" % len(key), wq.answer_sig(key, a.split(" ")[2], 401, cb)))
         # the watch's permission reply (claude-collab 31 E1): signed by the watch, checked by the Mac
         for nonce, why, body in HOOKS:
             want = wq.hook_sig(key, nonce, why, body) if wq.nonce_ok(nonce) else "refused"

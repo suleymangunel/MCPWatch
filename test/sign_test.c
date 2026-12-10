@@ -62,6 +62,15 @@ int main(void)
         } else if (nf == 6 && !strcmp(f[0], "A")) {
             if (unhex(f[2], auth, sizeof(auth)) < 0 || unhex(f[4], body, sizeof(body)) < 0) return 3;
             puts(mcpw_answer_ok(f[1], auth, atoi(f[3]), body, f[5]) ? "ok" : "bad");
+        } else if (nf == 6 && !strcmp(f[0], "V")) {  // V key auth-hex method path body-hex: the watch checks the Mac
+            if (unhex(f[2], auth, sizeof(auth)) < 0 || unhex(f[5], body, sizeof(body)) < 0) return 3;
+            long long ts = 0;
+            bool ok = mcpw_request_ok(f[1], auth, f[3], f[4], body, &ts);
+            if (ok) printf("ok %lld\n", ts); else puts("bad");
+        } else if (nf == 5 && !strcmp(f[0], "S")) {  // S key auth-hex code body-hex: the watch signs its answer
+            if (unhex(f[2], auth, sizeof(auth)) < 0 || unhex(f[4], body, sizeof(body)) < 0) return 3;
+            char hex[65];
+            puts(mcpw_answer_sig(f[1], auth, atoi(f[3]), body, hex) ? hex : "refused");
         } else if (nf == 5 && !strcmp(f[0], "H")) {  // H key nonce reason-hex body-hex
             static char why[64];
             if (unhex(f[3], why, sizeof(why)) < 0 || unhex(f[4], body, sizeof(body)) < 0) return 3;

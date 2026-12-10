@@ -151,19 +151,45 @@ void mcpw_request_auth(char *out, size_t len, const char *key, long long ts, con
     snprintf(out, len, "MCPW-HMAC %lld %s", ts, hex);
 }
 
-bool mcpw_answer_ok(const char *key, const char *auth, int code, const char *body, const char *sig_hex)
+bool mcpw_answer_sig(const char *key, const char *auth, int code, const char *body, char hex[65])
 {
-    const char *req_sig = strrchr(auth, ' ');  // "MCPW-HMAC <ts> <hex>": our signature is the last part
-    if (!req_sig || !sig_hex || strlen(sig_hex) != 64) return false;
+    const char *req_sig = strrchr(auth, ' ');  // "MCPW-HMAC <ts> <hex>": the request's signature is the last part
+    if (!req_sig) return false;
     char head[96];
     int hl = snprintf(head, sizeof(head), "%s\n%d\n", req_sig + 1, code);
     uint8_t mac[32];
     if (hl <= 0 || hl >= (int)sizeof(head) || !mcpw_hmac(key, head, hl, body, mac)) return false;
-    char hex[65];
     to_hex(mac, hex);
+    return true;
+}
+
+bool mcpw_answer_ok(const char *key, const char *auth, int code, const char *body, const char *sig_hex)
+{
+    char hex[65];
+    if (!sig_hex || strlen(sig_hex) != 64 || !mcpw_answer_sig(key, auth, code, body, hex)) return false;
     uint8_t diff = 0;  // constant time
     for (int i = 0; i < 64; i++) diff |= (uint8_t)(hex[i] ^ tolower((unsigned char)sig_hex[i]));
     return diff == 0;
+}
+
+bool mcpw_request_ok(const char *key, const char *auth, const char *method, const char *path, const char *body,
+                     long long *ts)
+{
+    if (!auth || strncmp(auth, "MCPW-HMAC ", 10)) return false;
+    const char *p = auth + 10;
+    if (!isdigit((unsigned char)*p)) return false;
+    long long t = 0;
+    for (; isdigit((unsigned char)*p) && t < 100000000000LL; p++) t = t * 10 + (*p - '0');
+    if (*p != ' ' || strlen(p + 1) != 64) return false;
+    char want[128];
+    mcpw_request_auth(want, sizeof(want), key, t, method, path, body);
+    size_t n = strlen(want);
+    if (n != strlen(auth)) return false;
+    uint8_t diff = 0;  // constant time
+    for (size_t i = 0; i < n; i++) diff |= (uint8_t)(want[i] ^ auth[i]);
+    if (diff) return false;
+    if (ts) *ts = t;
+    return true;
 }
 
 bool mcpw_nonce_ok(const char *nonce)

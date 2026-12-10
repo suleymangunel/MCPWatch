@@ -120,26 +120,13 @@ static void apply(const cJSON *in)
 
 esp_err_t cli_event_handle(httpd_req_t *req)
 {
-    char auth[64], want[48];
-    snprintf(want, sizeof(want), "Bearer %s", mcp_token());
-    if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) != ESP_OK || strcmp(auth, want)) {
-        httpd_resp_set_status(req, "401 Unauthorized");
-        return httpd_resp_sendstr(req, "token required");
-    }
+    // the token, or a signed request (mcp_server.h): checked once the body is read
+    mcp_auth_t auth = mcp_auth_start(req);
+    if (auth == MCP_AUTH_NO) return mcp_auth_refuse(req, auth);
     if (!s_mux) s_mux = xSemaphoreCreateMutex();
     if (req->content_len <= 0 || req->content_len > 512 * 1024) {  // a Write hook carries the whole file
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_sendstr(req, "");
-    }
-    if (mcp_hook_covered_by_buddy(req)) {  // that Claude Desktop session is shown over Bluetooth already
-        char buf[256];
-        for (int left = req->content_len; left > 0;) {
-            int r = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
-            if (r <= 0) break;
-            left -= r;
-        }
-        httpd_resp_set_type(req, "application/json");
-        return httpd_resp_sendstr(req, "{}");
     }
     char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!body) return ESP_ERR_NO_MEM;
@@ -153,6 +140,15 @@ esp_err_t cli_event_handle(httpd_req_t *req)
         got += r;
     }
     body[got] = 0;
+    if (auth == MCP_AUTH_SIGNED && (auth = mcp_auth_body(req, body)) != MCP_AUTH_OK) {
+        free(body);
+        return mcp_auth_refuse(req, auth);
+    }
+    if (mcp_hook_covered_by_buddy(req)) {  // that Claude Desktop session is shown over Bluetooth already
+        free(body);
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{}");
+    }
     cJSON *in = cJSON_Parse(body);
     free(body);
     if (in) {

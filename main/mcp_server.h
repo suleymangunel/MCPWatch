@@ -5,7 +5,15 @@
 #include "esp_http_server.h"
 
 // MCP (Model Context Protocol) server on the watch: POST /mcp on the web
-// server, JSON-RPC 2.0, "Authorization: Bearer <token>".
+// server, JSON-RPC 2.0, "Authorization: Bearer <token>" or, from the Mac scripts (2026-12-11), a signed
+// "MCPW-HMAC <ts> <sig>" (mcpw_sign.h) so the token itself never crosses the network.
+
+// Who may call /mcp and /hook/*: mcp_auth_start() before the body is read, mcp_auth_body() once it is
+// (a signed request covers the body), mcp_auth_refuse() for the answer when either says no.
+typedef enum { MCP_AUTH_NO, MCP_AUTH_BEARER, MCP_AUTH_SIGNED, MCP_AUTH_OK, MCP_AUTH_CLOCK } mcp_auth_t;
+mcp_auth_t mcp_auth_start(httpd_req_t *req);                     // NO, BEARER (done) or SIGNED (check the body)
+mcp_auth_t mcp_auth_body(httpd_req_t *req, const char *body);    // OK, NO or CLOCK (time stamp too far off)
+esp_err_t mcp_auth_refuse(httpd_req_t *req, mcp_auth_t why);
 esp_err_t mcp_handle(httpd_req_t *req);
 // Claude Code PermissionRequest hook endpoint: POST /hook/permission
 esp_err_t mcp_hook_handle(httpd_req_t *req);

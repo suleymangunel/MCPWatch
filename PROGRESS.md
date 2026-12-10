@@ -206,7 +206,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | Previews decoded in the background with a PSRAM reserve (2026-12-02) | The decode ran in the LVGL task with the display locked (UI frozen up to ~0.8 s), and a big file read whole into PSRAM could leave Wi-Fi, lwIP or LVGL without memory for that second. Now a `psram_task` decodes, "Loading..." shows meanwhile, a newer request makes the result stale; JPEG files at most 3 MB, and a preview runs only if the largest free PSRAM block holds file + output + 1 MB |
 | Persistent task stacks in PSRAM (2026-12-02): web server (`task_caps`), `bootbtn`, `queue`, `buddy_rx`, `buddy_ask` via `xTaskCreateWithCaps`; `hook_watch` and `q_withdraw` via `psram_task` | After the PSRAM-stack test (1500 NVS writes under load) these ~26 KB moved too: free internal RAM right after a start 66.5 → 92.5 KB, the lowest point 39.8 → 59.7 KB; the MCP screenshot 0.73-0.83 s (was ~0.9 s). Kept internal: LVGL and its draw tasks (drawing speed), the sound tasks, IDF's own tasks |
 | **Rule: no flash mmap** (`esp_partition_mmap`, `spi_flash_mmap`, `esp_mmu_map`) | With `SPIRAM_FETCH_INSTRUCTIONS` + `SPIRAM_RODATA` the flash driver keeps the cache on for reads and for writes while no mmap page is left (`spi_flash_os_func_app.c`, `MMAP_EXECUTABLES_FROM_FLASH` = 0); that is what makes PSRAM stacks safe. An mmap page left open makes flash writes disable the cache and a PSRAM-stack task asserts (`esp_task_stack_is_sane_cache_disabled`). If mmap is ever needed: move those stacks back to internal RAM, or add `esp_flash_dispatcher` |
-| Watch → queue requests signed with HMAC-SHA256 instead of the Bearer token (2026-12-03) | The watch finds the queue by a UDP broadcast and sent its token to whoever answered: a device on the network could pose as the queue and get the token (and with it the microphone). Now `Authorization: MCPW-HMAC <time> <hex>` over time, method, path and body; the Mac accepts 2 minutes either way and each signature once, and sends `X-MCPWatch-Time` with a 401 so a watch with a wrong clock retries once with the Mac's time. Built on plain SHA-256 (mbedTLS 4 keeps its HMAC functions private). Old `Bearer` still accepted by the Mac. Not encryption: the Mac → watch MCP requests still carry the token in plain HTTP (README, Security) |
+| Watch → queue requests signed with HMAC-SHA256 instead of the Bearer token (2026-12-03) | The watch finds the queue by a UDP broadcast and sent its token to whoever answered: a device on the network could pose as the queue and get the token (and with it the microphone). Now `Authorization: MCPW-HMAC <time> <hex>` over time, method, path and body; the Mac accepts 2 minutes either way and each signature once, and sends `X-MCPWatch-Time` with a 401 so a watch with a wrong clock retries once with the Mac's time. Built on plain SHA-256 (mbedTLS 4 keeps its HMAC functions private). Old `Bearer` still accepted by the Mac (2026-12-11: no longer). Not encryption: the Mac → watch MCP requests still carry the token in plain HTTP (README, Security) |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
@@ -591,6 +591,32 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Finger-following scrolling (tileview)
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
+
+## 2026-12-11 — The Mac signs its requests to the watch: the token stays on the Mac (claude-collab 33)
+
+Claude's 33/F1: the signed permission reply (2026-12-10) did not stop a device that captures the traffic, because
+the same request carried the token as `Bearer` - it could sign an "Allow" itself. F2: a leaked token also opens the
+queue's questions. First (af216a4) the queue stopped taking a plain Bearer and the README said what the signature
+does not stop. Then, at the user's request, the lasting fix the same night:
+- The Mac scripts sign every request to the watch like the watch signs its requests to the queue:
+  `Authorization: MCPW-HMAC <ts> <HMAC(token, "<ts>\nPOST\n<path>\n<body>")>` (`watch_queue.py` watch_auth /
+  watch_post, the bridge's `post_once` - Claude Code, Claude Desktop and Codex -, the permission hook, the status
+  hook through the new `watch_queue.py event`, token_works, `battery_log.py`). The path carries a random `?r=`: the
+  watch takes each signature once, and two equal requests in the same second (seen in the first test) had the same
+  one.
+- The watch (`/mcp`, `/hook/permission`, `/hook/event`; `mcp_auth_start` / `mcp_auth_body` / `mcp_auth_refuse`)
+  checks the signature over the body, a 2-minute window around its clock and a list of the last 64 signatures. When
+  the clocks differ it answers 401 `{"error":"clock","time":N}` signed for that request (as the queue does for the
+  watch); the Mac checks it and signs again with the watch's time. A permission reply ("buddy" too) is signed only
+  after the request was checked. `Bearer <token>` still works for the direct HTTP set-up.
+- The token now crosses the network only at pairing (and with the direct HTTP set-up). Captured traffic shows the
+  questions and answers but gives nothing to sign with.
+Tested: `test/sign_test.py` 165 checks (the watch's C code checks the Mac's Python signatures; changed path, body,
+time, upper-case hex, Bearer and a cut signature refused; the clock answer signed the same on both sides). On the
+watch: a signed request; five equal requests in one second; a replay, a wrong signature, a changed body, path or
+query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min behind and 1 h ahead recovered through
+the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
+dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
 
 ## 2026-12-10 — The user's README findings (BenimTespitlerim-1)
 

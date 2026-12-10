@@ -942,14 +942,68 @@ static cJSON *dispatch(const cJSON *req)
     return r;
 }
 
+/* ---------- who may call (2026-12-11, claude-collab 33) ----------
+ * The Mac scripts sign their requests like the watch signs its requests to the queue, so the token never
+ * crosses the network: Authorization: MCPW-HMAC <unix time> <hex HMAC(token, "<time>\n<METHOD>\n<path>\n<body>")>.
+ * Accepted within AUTH_WINDOW_S of the watch's clock and once (a signature seen in the last 2 windows is refused).
+ * When the clocks differ, the 401 says the watch's time ({"error":"clock","time":N}), signed for that request
+ * like a queue answer (X-MCPWatch-Sig), and the Mac signs again with it. "Bearer <token>" still works (the README's
+ * direct HTTP set-up). The web server handles one request at a time, so the state below needs no lock. */
+#define AUTH_WINDOW_S 120
+#define AUTH_SEEN     64
+static char s_auth[112];  // this request's Authorization header
+static EXT_RAM_BSS_ATTR char s_seen_sig[AUTH_SEEN][65];
+static int64_t s_seen_at[AUTH_SEEN];
+static int s_seen_next;
+
+mcp_auth_t mcp_auth_start(httpd_req_t *req)
+{
+    if (httpd_req_get_hdr_value_str(req, "Authorization", s_auth, sizeof(s_auth)) != ESP_OK) return MCP_AUTH_NO;
+    if (!strncmp(s_auth, "MCPW-HMAC ", 10)) return MCP_AUTH_SIGNED;
+    if (strncmp(s_auth, "Bearer ", 7)) return MCP_AUTH_NO;
+    const char *tok = mcp_token(), *got = s_auth + 7;
+    size_t n = strlen(tok);
+    if (strlen(got) != n) return MCP_AUTH_NO;
+    uint8_t diff = 0;  // constant time
+    for (size_t i = 0; i < n; i++) diff |= (uint8_t)(tok[i] ^ got[i]);
+    return diff ? MCP_AUTH_NO : MCP_AUTH_BEARER;
+}
+
+mcp_auth_t mcp_auth_body(httpd_req_t *req, const char *body)
+{
+    long long ts = 0;
+    if (!mcpw_request_ok(mcp_token(), s_auth, "POST", req->uri, body ? body : "", &ts)) return MCP_AUTH_NO;
+    long long now = (long long)time(NULL);
+    if (ts < now - AUTH_WINDOW_S || ts > now + AUTH_WINDOW_S) return MCP_AUTH_CLOCK;
+    const char *sig = strrchr(s_auth, ' ') + 1;
+    int64_t t = esp_timer_get_time();
+    for (int i = 0; i < AUTH_SEEN; i++)
+        if (s_seen_at[i] && t - s_seen_at[i] < 2LL * AUTH_WINDOW_S * 1000000 && !strcmp(s_seen_sig[i], sig)) {
+            ESP_LOGW(TAG, "%s: a signature seen before - refused", req->uri);
+            return MCP_AUTH_NO;
+        }
+    strcpy(s_seen_sig[s_seen_next], sig);
+    s_seen_at[s_seen_next] = t;
+    s_seen_next = (s_seen_next + 1) % AUTH_SEEN;
+    return MCP_AUTH_OK;
+}
+
+esp_err_t mcp_auth_refuse(httpd_req_t *req, mcp_auth_t why)
+{
+    httpd_resp_set_status(req, "401 Unauthorized");
+    if (why != MCP_AUTH_CLOCK) return httpd_resp_sendstr(req, "token required");
+    static char body[64], sig[65];  // the header must live until the answer is sent
+    snprintf(body, sizeof(body), "{\"error\":\"clock\",\"time\":%lld}", (long long)time(NULL));
+    if (mcpw_answer_sig(mcp_token(), s_auth, 401, body, sig)) httpd_resp_set_hdr(req, "X-MCPWatch-Sig", sig);
+    ESP_LOGW(TAG, "%s: the Mac's clock differs from the watch's - told it our time", req->uri);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, body);
+}
+
 esp_err_t mcp_handle(httpd_req_t *req)
 {
-    char auth[64], want[48];
-    snprintf(want, sizeof(want), "Bearer %s", mcp_token());
-    if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) != ESP_OK || strcmp(auth, want)) {
-        httpd_resp_set_status(req, "401 Unauthorized");
-        return httpd_resp_sendstr(req, "token required");
-    }
+    mcp_auth_t auth = mcp_auth_start(req);
+    if (auth == MCP_AUTH_NO) return mcp_auth_refuse(req, auth);
     char origin[8];
     if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_ERR_NOT_FOUND) {
         // a web page in a browser (DNS rebinding): MCP clients send no Origin (spec: validate it)
@@ -977,6 +1031,10 @@ esp_err_t mcp_handle(httpd_req_t *req)
         got += r;
     }
     body[got] = 0;
+    if (auth == MCP_AUTH_SIGNED && (auth = mcp_auth_body(req, body)) != MCP_AUTH_OK) {
+        free(body);
+        return mcp_auth_refuse(req, auth);
+    }
     cJSON *in = cJSON_Parse(body);
     free(body);
     if (!in) {
@@ -1270,12 +1328,8 @@ static void drain_body(httpd_req_t *req)
 
 esp_err_t mcp_hook_handle(httpd_req_t *req)
 {
-    char auth[64], want[48];
-    snprintf(want, sizeof(want), "Bearer %s", mcp_token());
-    if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) != ESP_OK || strcmp(auth, want)) {
-        httpd_resp_set_status(req, "401 Unauthorized");
-        return httpd_resp_sendstr(req, "token required");
-    }
+    mcp_auth_t auth = mcp_auth_start(req);
+    if (auth == MCP_AUTH_NO) return mcp_auth_refuse(req, auth);
     if (!s_enabled) {
         httpd_resp_set_status(req, "503 Service Unavailable");  // curl -f fails: terminal prompt
         return httpd_resp_sendstr(req, "MCP is switched off on the watch");
@@ -1292,11 +1346,6 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_sendstr(req, "");
     }
-    if (mcp_hook_covered_by_buddy(req)) {  // Claude Desktop asks over Bluetooth instead
-        drain_body(req);
-        ESP_LOGI(TAG, "permission hook from Claude Desktop: left to Hardware Buddy");
-        return hook_reply_why(req, NULL, NULL, "buddy");
-    }
     char *body = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!body) return ESP_ERR_NO_MEM;
     int got = 0;
@@ -1306,6 +1355,16 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
         got += r;
     }
     body[got] = 0;
+    // checked before any signed reply below: an unchecked request must not get one
+    if (auth == MCP_AUTH_SIGNED && (auth = mcp_auth_body(req, body)) != MCP_AUTH_OK) {
+        free(body);
+        return mcp_auth_refuse(req, auth);
+    }
+    if (mcp_hook_covered_by_buddy(req)) {  // Claude Desktop asks over Bluetooth instead
+        free(body);
+        ESP_LOGI(TAG, "permission hook from Claude Desktop: left to Hardware Buddy");
+        return hook_reply_why(req, NULL, NULL, "buddy");
+    }
     cJSON *in = cJSON_Parse(body);
     free(body);
     if (!in) return hook_reply(req, NULL, NULL);

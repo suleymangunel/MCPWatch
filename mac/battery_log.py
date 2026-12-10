@@ -30,12 +30,12 @@ def arg(name, default):
 
 def rpc(method, params, timeout=15):
     host = open(os.path.expanduser("~/.mcpwatch_ip")).read().strip()
-    req = urllib.request.Request(
-        "http://%s/mcp" % host, data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
-        headers={"Authorization": "Bearer " + wq.token(), "Content-Type": "application/json",
-                 "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        out = json.loads(r.read())
+    # signed (wq.watch_post): the token stays on this Mac
+    r, raw = wq.watch_post(host, "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
+                           {"Accept": "application/json"}, timeout=timeout)
+    if r.status != 200:
+        raise RuntimeError("HTTP %d from the watch" % r.status)
+    out = json.loads(raw)
     if "error" in out:
         raise RuntimeError(out["error"].get("message", "error"))
     return out["result"]
