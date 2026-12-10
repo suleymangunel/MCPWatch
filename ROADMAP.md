@@ -73,9 +73,10 @@ watch's own Wi-Fi set-up, then voice.)
   Done: 80-240 MHz and automatic light sleep while the screen is dark (Bluetooth / MCP keep the watch out of deep
   sleep), Animations Full / Reduced / Off, no face refresh while dark, one shared PMIC reading, a steady battery
   number and phone-like warnings. Tried and dropped: Wi-Fi modem sleep with the MCP server on (48 of 60 requests
-  lost with Bluetooth on). Still to do: real numbers in the README for standby, timed checks, MCP on and
-  Bluetooth on - the first question people ask; they also decide whether MCP over Bluetooth (Wi-Fi off) is worth
-  building.
+  lost with Bluetooth on). Measured 2026-12-05..10 (S1-S6, README "Battery life"): deep sleep ~28 h, timed
+  checks every 15 min ~25-37 h, Bluetooth + Claude Desktop ~2 h, MCP on ~1 h. Still to do: a full discharge to
+  confirm the estimates. Bluetooth with Desktop linked (Wi-Fi off) drew about half of MCP over Wi-Fi: MCP over
+  Bluetooth might double the time awake, still hours, not days.
 
 - ⬜ **10. Quick replies**
   Ready answers for common kinds of questions: typing on a wrist is slow.

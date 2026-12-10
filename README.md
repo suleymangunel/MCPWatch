@@ -465,7 +465,7 @@ and lock-out as the file manager.
 | Sleep now | deep sleep at once | | |
 | Restart | a full restart after a Yes / No question; settings are kept | | |
 
-Battery life in each mode has not been measured yet (planned, ROADMAP 9).
+Measured battery life in each mode: [Battery life](#battery-life-measured).
 
 ### Developer mode
 
@@ -1187,6 +1187,29 @@ linked, and deep-sleeps after **Settings → Bluetooth → Sleep without Claude 
 While the screen is dark and the watch stays awake, the CPU slows to 80 MHz and light-sleeps between events.
 **Sleep between checks** stops its timed wake-ups when the battery is below 20 % and the watch is not on USB. For a
 watch that lives on a charger, **Settings → Charge → Limit** keeps the battery at about 80 % (see Features).
+
+### Battery life (measured)
+
+Short runs on one watch (v1.2.1, December 2026), on battery, the percentage as the watch shows it. The battery was
+never run flat, so the times are straight-line estimates from the drop per hour, not measured run times.
+
+| Mode | Drop per hour | About |
+|---|---:|---:|
+| Deep sleep, nothing on (S1) | 3.6 % | 28 h |
+| Deep sleep + **Set timer**, a check every 15 min, MCP and Bluetooth off (S2) | 2.7–4.0 % | 25–37 h |
+| Bluetooth on, Claude Desktop linked, Wi-Fi off (S4) | 48–67 % | 1.5–2 h |
+| MCP **Server** on, Bluetooth off (S3) | 90–115 % | 1 h |
+| MCP on + Bluetooth on, Desktop linked (S5) | 93–113 % | 1 h |
+| The same + live listening (S6) | ~130 % | 45 min |
+
+- **Timed checks cost almost nothing:** a check every 15 minutes uses about as much as plain deep sleep (each check
+  is ~5.6 s awake). To wear the watch all day and still get Claude's questions, switch the MCP server off and use
+  **Set timer**.
+- **MCP or Bluetooth on keeps the watch awake** (see above): the battery lasts one to two hours. Use these modes on
+  USB, or for short sessions.
+- Under load the voltage sags and the percentage falls fastest at first, so the high-drain rows run slightly
+  pessimistic. Full runs and the raw readings: [`PROGRESS.md`](PROGRESS.md) (S1–S6); measure your own with
+  [`mac/battery_log.py`](#macbattery_logpy--battery-life-measurement).
 
 ---
 
