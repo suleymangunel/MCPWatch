@@ -434,6 +434,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def alive(pid):
+    """Is process pid still running? Only asks. On Windows os.kill(pid, 0) would END the process (it calls
+    TerminateProcess for any signal but the console ones), so there the question goes through the Win32 API
+    (2026-12-11, ROADMAP 4; not yet tried on a Windows PC)."""
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.get_last_error() == 5  # access denied: it exists, it is someone else's
+        code = ctypes.c_ulong()
+        try:
+            ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
+        finally:
+            k32.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
     try:
         os.kill(pid, 0)
         return True
@@ -641,7 +656,8 @@ def permission():
 
     def resolved_watch():
         pos = start
-        while os.getppid() == ppid:
+        # on Windows a process keeps its parent's id after the parent ends: ask whether it still runs
+        while os.getppid() == ppid and (os.name != "nt" or alive(ppid)):
             time.sleep(1)
             try:
                 with open(tpath, "rb") as f:

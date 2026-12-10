@@ -1446,7 +1446,8 @@ crash since it was erased or added.
   and then returns an error (try again), and MCP requests over 3 s are logged on the serial port; on the Mac the
   bridge logs its requests over 3 s, and the permission hook logs how long it held the watch
   (`~/.mcpwatch_queue.log`), so a wait can be told apart: queued behind another request, or waiting inside.
-- The Mac helpers are macOS-only for now (Windows / Linux: see `ROADMAP.md`).
+- The Mac helpers are macOS-only for now. The watch and its web pages work with any computer; Windows support for
+  the helpers is planned ([ROADMAP](ROADMAP.md) 4). Do not run the helpers on Windows yet.
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,

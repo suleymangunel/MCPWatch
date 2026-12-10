@@ -39,8 +39,27 @@ watch's own Wi-Fi set-up, then voice.)
   user's other settings, safe to run again (`--dry-run` shows it all first). `mac/uninstall.sh` takes it out. No
   packages (no Homebrew, no pip).
 
-- ⬜ **4. Windows and Linux**
-  The Python helpers are nearly portable; only the `watch_listen` player is macOS-only and needs an alternative.
+- ⬜ **4. Windows (next to macOS)** — *planned 2026-12-11, after the launch*
+  The watch and its web pages already work with any computer; only the helpers in `mac/` are macOS-only. They are
+  Python standard library, so this is porting, not rewriting. Linux is not planned for now.
+  1. ✅ *2026-12-11:* `alive()` no longer uses `os.kill(pid, 0)` on Windows (there it ENDS the process); the
+     permission hook's "is Claude Code still there" check asks the Win32 API too. Not yet tried on a Windows PC.
+  2. Hooks call Python directly (`python watch_queue.py event` / `permission`) instead of the `.sh` scripts
+     (kept as thin wrappers on macOS); the hook command gets the right Python (`/usr/bin/python3` on macOS, the
+     installed `python.exe` on Windows).
+  3. The queue runs at log-in: LaunchAgent on macOS, a Task Scheduler task (`schtasks`) on Windows; Windows Firewall
+     must allow TCP 8765 and UDP 8766 (the set-up adds the rule or says how).
+  4. Set-up: `mcpwatch_setup.py` per platform, plus an `install.cmd` on Windows. Paths: Claude Desktop
+     `%APPDATA%\Claude\claude_desktop_config.json`, Claude Code `%USERPROFILE%\.claude\`, Codex
+     `%USERPROFILE%\.codex\`.
+  5. Notifications: `osascript` on macOS, PowerShell on Windows.
+  6. Live listening: the Swift player is macOS-only; on Windows open the watch's Walkie page in the browser.
+  7. Small: `battery_log.py` keeps the PC awake with `SetThreadExecutionState` instead of `caffeinate`;
+     `chmod 600` does nothing on Windows (the files are in the user's own profile folder - said in the README).
+  Also: Python has to be installed once on Windows (python.org or `winget install Python.Python.3`); CI runs the
+  tests on Windows too; a README section and a table of what works where; an end-to-end try on a real Windows PC
+  (set-up, bridge, hooks, queue, permission questions). Open: Hardware Buddy (Bluetooth) with Claude Desktop for
+  Windows has not been tried.
 
 ## 2. Match Buddy where it is ahead
 
