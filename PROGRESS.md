@@ -834,3 +834,20 @@ named its own bug: decoded, the backtrace ran from `resource_read` through `cras
 its stack from internal RAM) into an internal-RAM buffer. After the fix: three reads ~0.05 s each, no restart; the
 start-up lines told the old dump came from "an older firmware". Real build flashed, partition erased:
 `{"crash": false}`.
+
+## S2 overnight battery run on the fixed firmware — 2026-12-10 01:00 Istanbul
+
+User reported start at 01:00 with 100% (watch read 100%, 4151 mV, on USB just before). Firmware v1.2.1 = 630a43b (panic
+fix 6d85650 included), `watch://crash` was `{"crash": false}` before the start. Planned conditions: USB disconnected,
+MCP server and Bluetooth off, 15-minute timed checks with deep sleep between them (settings not independently verified;
+the log will show). Expected timed wakes from 01:15, then every ~15 min. In the morning: `mac/battery_log.py dump` (look for
+`reset panic`: none expected) and `watch://crash`; compare the rate with Dec 6 (~5.35 points/hour).
+
+Result from ~/mcpwatch_battery_log_20261210_0530.csv: 17 consecutive USB-free timed wakes from 01:15:02 to 05:16:03,
+every 15:02–15:05, each `wake timer, reset deep_sleep`. No second boot after any timed wake and no `reset panic`;
+`watch://crash` read `{"crash": false}` at 05:30. The panic fix 6d85650 holds on battery. Gauge 100% (4110 mV) ->
+89% (3959 mV) in 4 h 01 min: 2.74 points/hour (`battery_log.py rate`), linear estimate ~37 h. The voltage-based
+percent stays at 100% down to ~4060 mV, so that figure is flattered; from the first reading below 100% (02:45:23, 99%,
+4048 mV) to 05:16:03 (89%) it is 10 points in 2 h 31 min, ~3.98 points/hour, ~25 h. Both are below Dec 6 (~5.35) and
+the Dec 8 run with the panic reboots (~7.25). Voltage fell ~38 mV/hour. The user ended the run with a button wake at
+05:29:46 (86%, 3948 mV). Not a full-discharge measurement.
