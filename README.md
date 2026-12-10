@@ -15,6 +15,10 @@ that runs a **Model Context Protocol (MCP) server on the watch itself**. When Cl
 Desktop) needs a decision or a short answer, it asks you on your wrist: the watch vibrates, shows the question,
 and you answer with a button or the on-screen keyboard.
 
+It works with **Codex** (OpenAI's coding agent) too: Codex permission requests show on the watch with the OpenAI
+logo, answered with **Allow**, **Deny** or **Ask in terminal**, and Codex can call the same watch tools
+([set-up](#connect-codex-permission-requests-to-mcpwatch-macos); this part developed by Codex).
+
 The watch can also lend its hardware to the computer: `live_listen_start` turns the watch microphone into a
 silent, remote live microphone that plays on the Mac.
 
@@ -173,6 +177,9 @@ The seven building blocks of the system:
   prompts from Claude Desktop (Cowork, Claude Code Desktop) are approved or denied on the wrist
   (see [below](#claude-desktop-over-bluetooth-hardware-buddy)). A folder dropped on the Hardware Buddy window is
   copied to the watch's SD card (`ClaudeBuddyFolder/<name>`).
+- **Codex permission requests:** a `PermissionRequest` hook (`mac/codex_permission.py`, developed by Codex) brings
+  Codex's approvals to the watch, through the queue when the watch sleeps
+  (see [Codex set-up](#connect-codex-permission-requests-to-mcpwatch-macos)).
 - Question screen with 1–4 buttons or an on-screen keyboard with full Turkish letters.
 - Optional Mac queue with UDP discovery (`MCPWATCH-QUEUE?` on port 8766), so questions reach a sleeping watch.
 - **Check messages** on every wake or on a timer (15/30/60 min; 1/3/5/10 with Developer mode), **Check messages
