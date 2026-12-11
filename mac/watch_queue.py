@@ -777,8 +777,11 @@ def event():
 def find_watch_host(given=None):
     """The watch's address for pairing: the one given, else ~/.mcpwatch_ip, else a scan of this Mac's
     /24 network - each address asked without the token (only the watch says "token required")."""
+    # a computer that has not talked to the watch for a while may need several tries before the first answer: the
+    # watch's Wi-Fi power save misses some address (ARP) queries, and Windows then waits before asking again
+    # (measured 2026-12-11 on a Windows PC: first answer after 3 tries of 2 s, or not within 12 s)
     for h in ([given] if given else []) + [watch_host()]:
-        if h and looks_like_watch(h):
+        if h and any(looks_like_watch(h, 3) for _ in range(5)):
             return h
     if given:
         return None

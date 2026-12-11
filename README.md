@@ -716,8 +716,10 @@ macOS's own tools and Apple's Command Line Tools are used: nothing is installed.
 
 ### On Windows
 
-> Added 2026-12-11 and checked on GitHub's Windows runner (`test/platform_test.py`, the set-up's dry run); **not yet
-> tried on a real Windows PC with the watch.** Please report what does not work.
+> Added 2026-12-11, checked on GitHub's Windows runner (`test/platform_test.py`, the set-up's dry run) and tried on
+> a Windows 11 PC with the watch on 2026-12-12: set-up, pairing, the bridge in Claude Code and Claude Desktop (Microsoft
+> Store install), hooks, permission questions (Allow and Deny), live listening, and Hardware Buddy over Bluetooth with
+> folder push. Please report what does not work.
 
 Install Python once (Windows has none): `winget install Python.Python.3.12`, or python.org. Then, in your clone of
 this repository, double-click `mac\install.cmd` or run it in a terminal:
@@ -734,9 +736,9 @@ The same steps as on the Mac, with these differences:
 | Python | Apple's `/usr/bin/python3` (Command Line Tools) | the `python.exe` that ran the set-up |
 | Claude Code hooks | `mac/watch_event.sh`, `mac/watch_permission.sh` | `python.exe -I mac\watch_queue.py hook-event` / `permission`, written as exec form (no shell: the same with Git Bash or PowerShell) |
 | Claude Desktop config | `~/Library/Application Support/Claude/` | `%APPDATA%\Claude\` (the Microsoft Store install: under `%LOCALAPPDATA%\Packages\Claude_*`) |
-| The queue at login | LaunchAgent `com.mcpwatch.queue` | `MCPWatch queue.cmd` in the Startup folder (no administrator rights); Windows Firewall asks once: allow Python on **private** networks (UDP 8766, TCP 8765) |
+| The queue at login | LaunchAgent `com.mcpwatch.queue` | `MCPWatch queue.cmd` in the Startup folder (no administrator rights); Windows Firewall asks once: allow Python on **private** networks (UDP 8766, TCP 8765). The home Wi-Fi must be a **Private** network (Settings → Network & internet → Wi-Fi → the network → Network profile type): on a Public one the watch cannot reach the queue |
 | Notifications (pairing code, battery) | Notification Center | a notification from the notification area |
-| Live listening | the Swift player plays on the Mac | the watch's Walkie page opens in the browser (PIN in the result) |
+| Live listening | the Swift player `mac/watch_listen` plays on the Mac | `mac\watch_listen.py` plays on the PC (Python and Windows' own audio, winmm): no browser, no PIN to type |
 | `battery_log.py` | `caffeinate -i` keeps the Mac awake | keeps the PC awake by itself |
 | Codex permission hook | tried | written, **not tried** |
 | Token files | mode 600 | in your own profile folder (Windows keeps other users out of it) |

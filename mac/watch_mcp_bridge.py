@@ -12,8 +12,8 @@ Python standard library only: nothing to install.
 - initialize is answered here, so Claude Desktop connects even while the watch is
   asleep; tools/list then comes from the last successful list (~/.mcpwatch_tools.json)
   and tool calls answer "watch not reachable" until it is awake again.
-- Live listening plays on the Mac itself: live_listen_start also starts watch_listen
-  (the Swift player next to this file) with the watch's address and PIN, and
+- Live listening plays on this computer itself: live_listen_start also starts watch_listen
+  (the Swift player next to this file; on Windows watch_listen.py) with the watch's address and PIN, and
   live_listen_stop ends it. The tool descriptions and results are rewritten so
   Claude Desktop does not send the user to a browser.
 - Logs go to stderr (Claude Desktop keeps them in ~/Library/Logs/Claude/mcp-server-watch.log).
@@ -39,24 +39,22 @@ TOOLS_FILE = os.path.join(HOME, ".mcpwatch_tools.json")
 CALL_TIMEOUT = 700     # ask_choice / ask_text wait up to 600 s for the user
 PROBE_TIMEOUT = 1.2
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen")
-# the Swift player is macOS only. Windows (2026-12-11, ROADMAP 4): live_listen_start opens the watch's Walkie page in
-# the default browser instead (it plays the sound there, after the PIN), and the tool texts stay the watch's own
-MAC_PLAYER = not wq.IS_WIN
+# the Swift player is macOS only; on Windows watch_listen.py plays the stream through winmm (2026-12-12, ROADMAP 4)
+PLAYER_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen.py")
 PLAYER_LOG = os.path.join(HOME, ".mcpwatch_listen.log")
 player = None  # the running watch_listen process
 
-LIVE_START_DESC = ("Switch the watch microphone on and play it live on this Mac's speaker (the Mac player "
+LIVE_START_DESC = ("Switch the watch microphone on and play it live on this computer's speaker (the player "
                    "starts by itself - no browser needed, do not suggest one). Silent on the watch: no "
                    "question, no sound, no vibration, the screen stays off (field use, e.g. wildlife). "
                    "Stops by itself after 'minutes' (default 30, 0 = until live_listen_stop). The watch "
                    "stays awake while listening: battery drains faster.")
-LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this Mac."
+LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this computer."
 
 INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). ask_choice / ask_text ask "
                 "the user something on the watch and wait for the answer; live_listen_start / live_listen_stop "
-                "switch the watch microphone on/off; " + ("the sound plays on this Mac's speaker by itself (no "
-                "browser)" if MAC_PLAYER else "the watch's Walkie page opens in the browser here and plays it "
-                "(the PIN is in the result)") + "; screenshot returns a picture of the watch screen, silently; notify tells the user "
+                "switch the watch microphone on/off; the sound plays on this computer's speaker by itself (no "
+                "browser); screenshot returns a picture of the watch screen, silently; notify tells the user "
                 "something without waiting for an answer; motion reads the accelerometer; battery reads the "
                 "battery. When the watch is asleep (or its MCP server is off), notify, ask_choice and ask_text "
                 "still work: they wait in a queue on this computer for up to 24 hours and the watch shows them at "
@@ -280,9 +278,9 @@ def describe(tools):
     the queue while the watch sleeps"""
     for t in tools:
         if t.get("name") == "live_listen_start":
-            t["description"] = LIVE_START_DESC if MAC_PLAYER else t.get("description", "")
+            t["description"] = LIVE_START_DESC
         elif t.get("name") == "live_listen_stop":
-            t["description"] = LIVE_STOP_DESC if MAC_PLAYER else t.get("description", "")
+            t["description"] = LIVE_STOP_DESC
         elif t.get("name") in ("notify", "ask_choice", "ask_text") and QUEUE_NOTE not in t.get("description", ""):
             t["description"] = t.get("description", "") + QUEUE_NOTE
 
@@ -349,7 +347,7 @@ def stop_player():
             player.wait(3)
         except subprocess.TimeoutExpired:
             player.kill()
-        log("Mac player stopped")
+        log("player stopped")
     player = None
 
 
@@ -357,35 +355,28 @@ def start_player(ip, pin):
     global player
     stop_player()
     try:
-        player = subprocess.Popen([PLAYER, ip], env=dict(os.environ, MCPWATCH_PIN=pin), stdout=open(PLAYER_LOG, "a"), stderr=subprocess.STDOUT,
-                                  stdin=subprocess.DEVNULL)
-        log("Mac player started (%s)" % ip)
+        cmd = [wq.PY, "-I", PLAYER_PY, ip] if wq.IS_WIN else [PLAYER, ip]
+        flags = 0x08000000 if wq.IS_WIN else 0  # CREATE_NO_WINDOW: no console flashes up
+        player = subprocess.Popen(cmd, env=dict(os.environ, MCPWATCH_PIN=pin), stdout=open(PLAYER_LOG, "a"), stderr=subprocess.STDOUT,
+                                  stdin=subprocess.DEVNULL, creationflags=flags)
+        log("player started (%s)" % ip)
         return True
     except OSError as e:
-        log("Mac player could not start: %s" % e)
+        log("player could not start: %s" % e)
         return False
 
 
 def live_result(r, name, msg_id):
-    """live_listen_*: start/stop the Mac player and say so (no browser URL / PIN)"""
+    """live_listen_*: start/stop the player and say so (no browser URL / PIN)"""
     try:
         inner = json.loads(r["result"]["content"][0]["text"])
     except (KeyError, IndexError, TypeError, ValueError):
-        return r
-    if not MAC_PLAYER:  # Windows: the watch's answer as it is (listen URL and PIN), and the page opened here
-        if name == "live_listen_start" and inner.get("status") == "started" and inner.get("listen_url"):
-            try:
-                import webbrowser
-                webbrowser.open(inner["listen_url"])
-                log("Walkie page opened in the browser")
-            except Exception as e:  # noqa: BLE001  (a missing browser must not break the tool)
-                log("browser could not open: %s" % e)
         return r
     if name == "live_listen_start" and inner.get("status") == "started":
         url = inner.get("listen_url", "")
         ip = url.split("//", 1)[-1].split("/", 1)[0]
         ok = start_player(ip, inner.get("pin", ""))
-        out = {"status": "started", "playing": "on this Mac's speaker" if ok else "Mac player failed to start"}
+        out = {"status": "started", "playing": "on this computer's speaker" if ok else "the player failed to start"}
         for k in ("stops_after_minutes", "stops"):
             if k in inner:
                 out[k] = inner[k]
@@ -431,7 +422,7 @@ def handle(msg):
         send({"jsonrpc": "2.0", "id": msg_id, "result": {}})
         return
     if method == "tools/call" and (msg.get("params") or {}).get("name") == "live_listen_stop":
-        stop_player()  # the Mac player goes off even if the watch cannot be reached
+        stop_player()  # the player goes off even if the watch cannot be reached
     if method == "tools/call" and (msg.get("params") or {}).get("name") in ("notify", "ask_choice", "ask_text"):
         msg["params"].setdefault("arguments", {})["from_codex"] = client_is_codex
     why = {}

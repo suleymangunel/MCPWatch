@@ -382,8 +382,8 @@ def step_queue_agent():
 
 def step_player():
     if WIN:
-        say("\n7. Live listening: on Windows the bridge opens the watch's Walkie page in the browser (the Swift"
-            " player is macOS only): nothing to set up")
+        say("\n7. Live listening: on Windows the bridge plays it with mac\\watch_listen.py (Python and Windows' own"
+            " audio): nothing to build")
         return
     say("\n7. Live listening player (mac/watch_listen, Swift)")
     if os.path.exists(PLAYER) and os.path.getmtime(PLAYER) >= os.path.getmtime(PLAYER_SRC):

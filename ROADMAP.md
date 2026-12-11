@@ -39,7 +39,7 @@ watch's own Wi-Fi set-up, then voice.)
   user's other settings, safe to run again (`--dry-run` shows it all first). `mac/uninstall.sh` takes it out. No
   packages (no Homebrew, no pip).
 
-- 🟡 **4. Windows (next to macOS)** — *written 2026-12-11; checked on GitHub's Windows runner, not yet on a PC*
+- 🟡 **4. Windows (next to macOS)** — *written 2026-12-11; checked on GitHub's Windows runner; tried on a Windows 11 PC 2026-12-12*
   The watch and its web pages already work with any computer; the helpers in `mac/` now run on Windows too (same
   files, Python standard library; the folder keeps its name so existing hook paths stay valid). Linux is not planned
   for now. See README "On Windows".
@@ -55,13 +55,23 @@ watch's own Wi-Fi set-up, then voice.)
      package folder; Claude Code, Codex as on the Mac).
   5. ✅ Notifications and the "Update Claude Code?" question: PowerShell (Windows Forms), texts passed as environment
      variables.
-  6. ✅ Live listening: the bridge opens the watch's Walkie page in the browser.
+  6. ✅ Live listening: `mac/watch_listen.py` (2026-12-12), the Windows twin of the Swift player: WebSocket by
+     hand and winmm `waveOut` through ctypes, standard library only; the bridge starts and stops it as on the Mac.
   7. ✅ `battery_log.py` keeps the PC awake (`SetThreadExecutionState`); token files rely on the profile folder.
   ✅ CI: "Helpers on Windows" (windows-latest) runs `test/platform_test.py` (alive, detached start, hook entries,
   dry runs write nothing), `bridge_test.py` and `install.cmd --dry-run`.
-  Still open: an end-to-end try on a real Windows PC (set-up, pairing, bridge in Claude Code and Claude Desktop, hooks
-  and permission questions, the queue after a log-in, the firewall prompt, notifications); the Codex hook on Windows;
-  Hardware Buddy (Bluetooth) with Claude Desktop for Windows.
+  ✅ On a Windows 11 PC (2026-12-12): set-up, pairing, the bridge in Claude Code and in Claude Desktop (Microsoft
+  Store install: the config under `%LOCALAPPDATA%\Packages\Claude_*`), the status hook, permission questions (Allow
+  and Deny), live listening on the PC's speaker, Hardware Buddy over Bluetooth with folder push.
+  Found there: a PC that has not talked to the watch for a while may need a few tries before the watch answers
+  (Wi-Fi power save on the watch misses some ARP queries); pairing now tries the known address 5 times. The lasting
+  fix belongs on the watch (a gratuitous ARP when it wakes, or less power save while the MCP server is on).
+  The home Wi-Fi was a **Public** network in Windows: the firewall then keeps the watch from reaching the queue.
+  ✅ After a restart the queue started from the Startup folder; the firewall prompt (pythonw, Private) let the watch
+  in; a queued question and a permission question reached the woken watch through the PC's queue.
+  Still open: the watch uses only the queue that answers its UDP search first (with the Mac's queue running too, the
+  PC's messages wait until the PC happens to answer first): the watch should look at every queue that answers;
+  notifications on Windows; the Codex hook on Windows.
 
 ## 2. Match Buddy where it is ahead
 

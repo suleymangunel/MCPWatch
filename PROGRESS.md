@@ -625,6 +625,16 @@ start), `mcpwatch_setup.py` (exec-form hooks, Claude Desktop config path, Startu
 `uninstall.cmd`; `.gitattributes` keeps CRLF for `.cmd`. Tested on the Mac: `test/platform_test.py` 21 checks,
 `bridge_test.py`, sign tests; macOS behaviour unchanged. Windows: CI job "Helpers on Windows"; not yet tried on a PC.
 
+**Windows on a real PC (2026-12-12, ROADMAP 4):** a Windows 11 PC reached over SSH; Python 3.12, Git, Claude Code
+installed with the official installers. `install.cmd --yes`: hooks, Startup-folder queue; Claude Desktop (Store
+install) got the bridge in the package folder. Pairing first failed: the watch did not answer the PC's first tries
+(ARP missed during the watch's Wi-Fi power save; measured: an answer after 3 tries of 2 s, or none within 12 s), so
+`find_watch_host` now tries the known address 5 times. Tried by the user: permission questions Allow and Deny from
+Claude Code (in its default permission mode: in "auto" nothing is asked), live listening, Hardware Buddy and folder
+push. New `mac/watch_listen.py`: live listening on Windows without a browser (WebSocket by hand, winmm waveOut via
+ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
+fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
+
 **New watch-face background (2026-12-11, the user's choice):** `TeslaTower.jpeg` (generated with Google Gemini from
 the author's prompt and edited by the author; same 788 x 1505 size and fit as `wtower2.png`) as grey #808080 lines on
 black (`archive/theme_wardenclyffe_generators/tesla_bg.py`; lit variant #E0E0E0 for the scan band). Estimated from
