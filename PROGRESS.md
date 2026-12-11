@@ -618,6 +618,14 @@ query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min be
 the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
 dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
 
+**New watch-face background (2026-12-11, the user's choice):** `TeslaTower.jpeg` (generated with Google Gemini from
+the author's prompt and edited by the author; same 788 x 1505 size and fit as `wtower2.png`) as grey #808080 lines on
+black (`archive/theme_wardenclyffe_generators/tesla_bg.py`; lit variant #E0E0E0 for the scan band). Estimated from
+the pixels: mean light 0.72 % of the screen against 1.14 % for the navy blueprint (white lines would have been
+3.28 %); CPU and animation speed unchanged (the background was already a pre-drawn image). The animations keep their
+old dome geometry: the red "waiting for you" dome was looked at on the watch and kept as it is. The screenshots in
+`docs/screenshots/` still show the old background.
+
 **Settings → Brightness: a 50% button (2026-12-11, the user's wish):** left of the slider, on one line with it;
 a tap sets 50 % at once (slider, screen, saved). Tested on the watch: the button works, its label is centred, and
 the slider leaves room for its knob at 100 %.

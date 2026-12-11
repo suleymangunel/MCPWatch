@@ -190,7 +190,7 @@ The seven building blocks of the system:
   terminal - and what Claude is doing in the terminal on the face, the tower and the **Buddy → Claude Code** page.
 
 **Watch face "STATION LOG"**
-- Eight status lines typed in like a teleprinter, over a blueprint of Tesla's Wardenclyffe tower whose animation
+- Eight status lines typed in like a teleprinter, over a grey drawing of Tesla's Wardenclyffe tower whose animation
   shows the real state: a question arriving, waiting for you, the reply going out, a check, a connection problem.
   Every line and every animation: [The watch face](#the-watch-face-station-log).
 
@@ -1482,9 +1482,11 @@ and how.
 The logos and the character identify the services the watch talks to; this project is not affiliated with or endorsed
 by Anthropic, OpenAI or the Model Context Protocol project.
 
-The Wardenclyffe tower drawing and its caption (the watch-face and desktop background) are the project author's own
-work, released with the rest of the project under the MIT License. `archive/theme_wardenclyffe_generators/tower_bg.py`
-turns the drawing (`wtower2.png`) into the RGB565 images in `main/`.
+The Wardenclyffe tower drawing on the watch-face and desktop background (`TeslaTower.jpeg`, since 2026-12-11) was
+generated with Google Gemini from the project author's prompt and edited by the author.
+`archive/theme_wardenclyffe_generators/tesla_bg.py` turns it into the RGB565 images in `main/` (grey lines on black).
+The earlier blueprint drawing and its caption (`wtower2.png`, `tower_bg.py`) are the project author's own work,
+released with the rest of the project under the MIT License.
 
 ---
 
