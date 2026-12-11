@@ -49,7 +49,8 @@ class BridgeTest(unittest.TestCase):
             self.assertEqual(json.loads(kwargs["input"]), old)
             backup, = Path(tmp).glob(".mcpwatch-watch-before-bridge-*")
             self.assertEqual(json.loads(backup.read_text()), old)
-            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            if os.name != "nt":  # Windows has no Unix modes: the file is in the user's own profile folder
+                self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
