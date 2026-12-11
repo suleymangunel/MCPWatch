@@ -436,6 +436,7 @@ ui_ask_result_t ui_ask_text(bool codex, const char *message, const char *placeho
 }
 
 bool ui_ask_active(void) { return s_active; }
+bool ui_ask_notice_open(void) { return s_nov != NULL; }
 
 void ui_ask_dismiss(void)
 {

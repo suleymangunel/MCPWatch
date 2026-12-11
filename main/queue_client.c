@@ -167,7 +167,18 @@ static int64_t s_time_offset;  // queue time - our time, seconds (0 until the Ma
 
 static void sign(char *out, size_t len, const char *method, const char *path, const char *post)
 {
-    mcpw_request_auth(out, len, mcp_token(), (long long)time(NULL) + s_time_offset, method, path, post);
+    // The queue takes each signature once (no replay), and the time in it is in whole seconds: the same request
+    // twice within a second (GET /pending right after a notification, an /answer retry) had the same signature
+    // and got 401 (2026-12-12). Then wait for the next second and sign again.
+    static char last[72];
+    for (int i = 0; i < 2; i++) {
+        mcpw_request_auth(out, len, mcp_token(), (long long)time(NULL) + s_time_offset, method, path, post);
+        const char *sig = strrchr(out, ' ');
+        if (!sig || strcmp(sig, last)) break;
+        vTaskDelay(pdMS_TO_TICKS(1050));  // always into the next second of time()
+    }
+    const char *sig = strrchr(out, ' ');
+    strlcpy(last, sig ? sig : "", sizeof(last));
 }
 
 /* The queue's answer is signed too (2026-12-05): X-MCPWatch-Sig = hex HMAC-SHA256(token,
@@ -242,11 +253,14 @@ static int http_once(const char *ip, const char *path, const char *post, char **
             int cap = code == 204 ? 0 : len > 0 ? len : 4096;
             if (cap > 8192) cap = 8192;
             b = heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM);
-            int got = 0, r;
+            int got = 0, r = 0;
             while (b && got < cap && (r = esp_http_client_read(c, b + got, cap - got)) > 0) got += r;
             if (b) b[got] = 0;
             if (!b || !answer_signed(auth, code, b, hdr.sig)) {
-                ESP_LOGW(TAG, "%s: answer not signed by the queue - ignored", path);
+                // diagnosis (2026-12-12: now and then on a Windows PC's queue, the same answer passed a moment later):
+                // a short body (got < Content-Length) or a missing / cut signature header shows here
+                ESP_LOGW(TAG, "%s: answer not signed by the queue - ignored (HTTP %d, length %d, read %d, last read %d, "
+                         "sig header %d chars)", path, code, len, got, r, (int)strlen(hdr.sig));
                 code = HTTP_UNSIGNED;
                 free(b);
                 b = NULL;
@@ -264,6 +278,14 @@ static int http(const char *ip, const char *path, const char *post, char **body)
     bool fixed = false;
     int code = http_once(ip, path, post, body, &fixed);
     if (code == 401 && fixed) code = http_once(ip, path, post, body, NULL);  // signed with the Mac's time
+    // an answer that failed its signature check: once more for a GET (/pending, /state: asking again changes
+    // nothing; a POST such as /answer is not sent twice). Seen 2026-12-12 with a Windows PC's queue: the next try
+    // passed. The second answer is checked the same way.
+    if (code == HTTP_UNSIGNED && !post) {
+        ESP_LOGW(TAG, "%s: asking once more", path);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        code = http_once(ip, path, post, body, NULL);
+    }
     return code;
 }
 
@@ -387,6 +409,8 @@ static void withdraw_watch(const char *ip, const char *id, bool on)
     }
 }
 
+static int s_notice_wait;  // seconds the notification just shown stays up (0: not a notification)
+
 // one question from the queue; returns false when there is none / no queue
 static bool handle_one(const char *ip)
 {
@@ -428,6 +452,7 @@ static bool handle_one(const char *ip)
                                cJSON_IsTrue(quiet));
         r = shown ? UI_ASK_OK : UI_ASK_ERROR;
         if (shown) cJSON_AddBoolToObject(a, "shown", true);
+        s_notice_wait = shown ? (cJSON_IsNumber(sec) ? sec->valueint : 15) : 0;
     } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "text")) {
         static EXT_RAM_BSS_ATTR char text[512];
         withdraw_watch(ip, cJSON_IsString(id) ? id->valuestring : "", true);
@@ -459,6 +484,11 @@ static bool handle_one(const char *ip)
             s_replied = true;
             s_replied_us = esp_timer_get_time();
         }
+        // a notification: the next one waits until this card is gone (OK or its time), so several in a row are
+        // all seen; before 2026-12-12 they came within a second and each replaced the one before
+        for (int i = 0; s_notice_wait > 0 && i < (s_notice_wait + 1) * 10 && ui_ask_notice_open(); i++)
+            vTaskDelay(pdMS_TO_TICKS(100));
+        s_notice_wait = 0;
         set_status(sent ? "Answered" : "Answer not delivered (asked again next time)");
     } else {
         set_status(r == UI_ASK_TIMEOUT ? "Question timed out on the watch" : "Watch busy");

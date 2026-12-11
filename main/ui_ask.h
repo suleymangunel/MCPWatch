@@ -16,6 +16,7 @@ typedef enum { UI_ASK_OK = 0, UI_ASK_TIMEOUT, UI_ASK_CANCELLED, UI_ASK_BUSY, UI_
 ui_ask_result_t ui_ask_choice(bool codex, const char *message, const char *const *buttons, int n, int timeout_s, int *index);
 // Shows the message and a keyboard (Turkish letters); the typed text goes to out.
 ui_ask_result_t ui_ask_text(bool codex, const char *message, const char *placeholder, int timeout_s, char *out, size_t out_len);
+bool ui_ask_notice_open(void);  // a notification card is on the screen (until OK or its time)
 bool ui_ask_active(void);   // a question is on the screen: keep the watch awake
 // Notification: the message with an OK button for `seconds`; chime + vibration unless
 // quiet. Returns at once (nothing is waited for). A newer one replaces the older.

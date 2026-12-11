@@ -635,6 +635,15 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**Queue fixes from the two-computer tests (2026-12-12, `queue_client.c`):** (1) now and then the watch refused
+a Windows PC queue's answer as "not signed" (the same answer passed a moment later; the signature itself checked out
+in Python and in `mcpw_sign.c` built on the Mac): it now logs the lengths read and the signature header's length
+when that happens, and asks once more for a GET (`/pending`, `/state`; never an `/answer` twice). (2) The same request
+twice within a second had the same signature and the queue refused the replay (401): `sign()` waits into the next
+second when the signature would repeat. (3) Notifications came within a second and each replaced the one before:
+the next one waits until the card is gone (OK or its time; `ui_ask_notice_open()`). Tried: four long notices from
+the PC's queue in a row, all shown one after the other, no 401, no unsigned answer.
+
 **Codex on Windows (2026-12-12):** Codex 0.177.1 from its GitHub release (SHA-256 checked, signed by OpenAI)
 in `%LOCALAPPDATA%\Programs\Codex`; the set-up added the watch MCP server and the permission hook. With
 `--ask-for-approval on-request --sandbox read-only` (this Codex has no `untrusted`) creating and deleting
