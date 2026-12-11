@@ -9,7 +9,7 @@
 host=${MCPWATCH_HOST:-$(cat "$HOME/.mcpwatch_ip" 2>/dev/null)}
 tok=$(cat "$HOME/.mcpwatch_token" 2>/dev/null)
 body=$(cat)
-q="$(dirname "$0")/watch_queue.py"
+q="$(dirname "$0")/../common/watch_queue.py"
 if [ -z "$tok" ]; then  # no token yet: pair in the background (the code comes as a notification, Allow on the watch)
     ( /usr/bin/python3 -I "$q" autopair >/dev/null 2>&1 & )
     exit 0

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """MCPWatch set-up for macOS and Windows, one step after the other (macOS: mac/install.sh, mac/uninstall.sh;
-Windows: mac\\install.cmd, mac\\uninstall.cmd).
+Windows: windows\\install.cmd, windows\\uninstall.cmd).
 
 Nothing is installed: Python's standard library and what ships with the system - macOS: launchctl, osascript and
 Apple's Command Line Tools (python3, swiftc); Windows: PowerShell (Python itself is installed once by the user,
@@ -11,7 +11,7 @@ are touched. Running it again is safe: what is already right is skipped.
 
     mac/install.sh   [--yes] [--dry-run]     pair, Claude Code, hooks, Claude Desktop, Codex, queue at login, player
     mac/uninstall.sh [--yes] [--dry-run]     takes all of it back out (the watch keeps its settings)
-    (Windows: mac\\install.cmd and mac\\uninstall.cmd, the same options)
+    (Windows: windows\\install.cmd and windows\\uninstall.cmd, the same options)
 
 --dry-run shows every step and writes nothing; --yes answers every question with yes.
 """
@@ -24,7 +24,8 @@ import subprocess
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))           # .../mcpwatch/mac
+HERE = os.path.dirname(os.path.abspath(__file__))           # .../mcpwatch/common: shared by macOS and Windows
+MAC_DIR = os.path.join(os.path.dirname(HERE), "mac")        # .sh hooks, the Swift player
 sys.path.insert(0, HERE)
 import watch_queue as wq  # noqa: E402  (pairing, token, finding the watch)
 
@@ -59,12 +60,12 @@ STARTUP = os.path.join(os.environ.get("APPDATA", HOME), "Microsoft", "Windows", 
                        "MCPWatch queue.cmd")  # Windows: the queue at login (no administrator rights needed)
 AGENT_ID = "com.mcpwatch.queue"
 AGENT = os.path.join(HOME, "Library", "LaunchAgents", AGENT_ID + ".plist")
-EVENT_HOOK = os.path.join(HERE, "watch_event.sh")
-PERMISSION_HOOK = os.path.join(HERE, "watch_permission.sh")
+EVENT_HOOK = os.path.join(MAC_DIR, "watch_event.sh")
+PERMISSION_HOOK = os.path.join(MAC_DIR, "watch_permission.sh")
 BRIDGE = os.path.join(HERE, "watch_mcp_bridge.py")
 QUEUE = os.path.join(HERE, "watch_queue.py")
-PLAYER_SRC = os.path.join(HERE, "watch_listen.swift")
-PLAYER = os.path.join(HERE, "watch_listen")
+PLAYER_SRC = os.path.join(MAC_DIR, "watch_listen.swift")
+PLAYER = os.path.join(MAC_DIR, "watch_listen")
 CODEX_DIR = os.path.join(HOME, ".codex")
 CODEX_HOOKS = os.path.join(CODEX_DIR, "hooks.json")
 CODEX_PERMISSION = os.path.join(HERE, "codex_permission.py")  # developed by Codex
@@ -137,13 +138,13 @@ def codex_wanted_hook():
 
 def ours(h):
     """A hook entry of MCPWatch (this clone or an older one): macOS the .sh scripts; Windows python.exe with
-    watch_queue.py hook-event / permission as its arguments."""
+    watch_queue.py hook-event / permission as its arguments (common/ since 2026-12-12, mac/ before)."""
     if not isinstance(h, dict):
         return False
     cmd, args = h.get("command"), h.get("args")
     if isinstance(cmd, str) and (cmd.endswith("/mac/watch_event.sh") or cmd.endswith("/mac/watch_permission.sh")):
         return True
-    return isinstance(args, list) and any(isinstance(a, str) and a.replace("\\", "/").endswith("/mac/watch_queue.py")
+    return isinstance(args, list) and any(isinstance(a, str) and a.replace("\\", "/").endswith(("/common/watch_queue.py", "/mac/watch_queue.py"))
                                           for a in args) and ("hook-event" in args or "permission" in args)
 
 
@@ -382,7 +383,7 @@ def step_queue_agent():
 
 def step_player():
     if WIN:
-        say("\n7. Live listening: on Windows the bridge plays it with mac\\watch_listen.py (Python and Windows' own"
+        say("\n7. Live listening: on Windows the bridge plays it with windows\\watch_listen.py (Python and Windows' own"
             " audio): nothing to build")
         return
     say("\n7. Live listening player (mac/watch_listen, Swift)")
@@ -404,7 +405,7 @@ def step_check(host):
     say("\n8. Check")
     if not host or not wq.token():
         say("  not paired yet: run %s again when the watch is awake with MCP > Server on"
-            % ("mac\\install.cmd" if WIN else "mac/install.sh"))
+            % ("windows\\install.cmd" if WIN else "mac/install.sh"))
         return
     if DRY:
         say("  [dry run] would send a notification to the watch through the queue")
@@ -424,7 +425,7 @@ def install():
     step_queue_agent()
     step_player()
     step_check(host)
-    say("\nDone. Taking it all back out: %s" % ("mac\\uninstall.cmd" if WIN else "mac/uninstall.sh"))
+    say("\nDone. Taking it all back out: %s" % ("windows\\uninstall.cmd" if WIN else "mac/uninstall.sh"))
 
 
 # ---------------------------------------------------------------- uninstall

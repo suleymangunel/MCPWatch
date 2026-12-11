@@ -38,9 +38,10 @@ IP_FILE = os.path.join(HOME, ".mcpwatch_ip")
 TOOLS_FILE = os.path.join(HOME, ".mcpwatch_tools.json")
 CALL_TIMEOUT = 700     # ask_choice / ask_text wait up to 600 s for the user
 PROBE_TIMEOUT = 1.2
-PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLAYER = os.path.join(ROOT, "mac", "watch_listen")
 # the Swift player is macOS only; on Windows watch_listen.py plays the stream through winmm (2026-12-12, ROADMAP 4)
-PLAYER_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen.py")
+PLAYER_PY = os.path.join(ROOT, "windows", "watch_listen.py")
 PLAYER_LOG = os.path.join(HOME, ".mcpwatch_listen.log")
 player = None  # the running watch_listen process
 

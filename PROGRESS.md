@@ -21,9 +21,9 @@ use only macOS built-in tools (the Python standard library, Swift, caffeinate).
    `screenshot` (JPEG of the screen, silent, nothing saved), `notify` (a message, no answer), `motion` (the
    accelerometer as numbers), `battery`.
 3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
-4. **Queue (Mac)** — `mac/watch_queue.py`; holds questions while the watch is asleep.
-5. **Clients** — Claude Code, Claude Desktop and Codex, all through the `mac/watch_mcp_bridge.py` stdio bridge
-   (direct HTTP MCP stays possible); Codex permission prompts through `mac/codex_permission.py` (developed by Codex).
+4. **Queue (Mac)** — `common/watch_queue.py`; holds questions while the watch is asleep.
+5. **Clients** — Claude Code, Claude Desktop and Codex, all through the `common/watch_mcp_bridge.py` stdio bridge
+   (direct HTTP MCP stays possible); Codex permission prompts through `common/codex_permission.py` (developed by Codex).
 6. **Network and security** — home Wi-Fi not exposed to the internet, Bearer token, PIN for live listening and files.
 7. **Bluetooth** — Claude Desktop's Hardware Buddy protocol (`main/ble.c`, `main/buddy.c`): permission prompts,
    session state, folder push to the SD card.

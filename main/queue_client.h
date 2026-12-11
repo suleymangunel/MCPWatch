@@ -1,7 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
-// Question queue on the Mac (mac/watch_queue.py, port 8765). When enabled the
+// Question queue on the Mac (common/watch_queue.py, port 8765). When enabled the
 // watch looks at the queue after every wake-up and every 15 s while awake,
 // shows waiting questions and posts the answers.
 void queue_init(void);              // starts the checking task

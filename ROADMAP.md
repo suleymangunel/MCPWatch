@@ -40,22 +40,24 @@ watch's own Wi-Fi set-up, then voice.)
   packages (no Homebrew, no pip).
 
 - 🟡 **4. Windows (next to macOS)** — *written 2026-12-11; checked on GitHub's Windows runner; tried on a Windows 11 PC 2026-12-12*
-  The watch and its web pages already work with any computer; the helpers in `mac/` now run on Windows too (same
-  files, Python standard library; the folder keeps its name so existing hook paths stay valid). Linux is not planned
+  The watch and its web pages already work with any computer; the helpers now run on Windows too (same
+  files, Python standard library). 2026-12-12: `common/` (shared Python), `mac/` (.sh hooks, Swift player,
+  install.sh) and `windows/` (install.cmd, watch_listen.py); the set-up recognises entries from the old `mac/`
+  paths and replaces them. Linux is not planned
   for now. See README "On Windows".
   1. ✅ `alive()` asks the Win32 API on Windows (`os.kill(pid, 0)` would END the process); the permission hook's
      "is Claude Code still there" check too.
-  2. ✅ Hooks: on Windows exec form, `python.exe -I mac\watch_queue.py hook-event` / `permission` (no shell, so Git
+  2. ✅ Hooks: on Windows exec form, `python.exe -I common\watch_queue.py hook-event` / `permission` (no shell, so Git
      Bash or PowerShell does not matter); `hook-event` hands the event to a detached process like `watch_event.sh`.
      macOS keeps the `.sh` scripts.
   3. ✅ The queue at login: `MCPWatch queue.cmd` in the Startup folder (pythonw, no window, no administrator
      rights); the set-up says that Windows Firewall asks once (allow Python on private networks).
-  4. ✅ Set-up: `mac\install.cmd` / `uninstall.cmd` find Python (`py -3`, else `python`) and run
+  4. ✅ Set-up: `windows\install.cmd` / `uninstall.cmd` find Python (`py -3`, else `python`) and run
      `mcpwatch_setup.py`, which branches per platform (Claude Desktop config in `%APPDATA%\Claude` or the Store
      package folder; Claude Code, Codex as on the Mac).
   5. ✅ Notifications and the "Update Claude Code?" question: PowerShell (Windows Forms), texts passed as environment
      variables.
-  6. ✅ Live listening: `mac/watch_listen.py` (2026-12-12), the Windows twin of the Swift player: WebSocket by
+  6. ✅ Live listening: `windows/watch_listen.py` (2026-12-12), the Windows twin of the Swift player: WebSocket by
      hand and winmm `waveOut` through ctypes, standard library only; the bridge starts and stops it as on the Mac.
   7. ✅ `battery_log.py` keeps the PC awake (`SetThreadExecutionState`); token files rely on the profile folder.
   ✅ CI: "Helpers on Windows" (windows-latest) runs `test/platform_test.py` (alive, detached start, hook entries,

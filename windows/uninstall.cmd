@@ -1,9 +1,9 @@
 @echo off
-rem Takes the MCPWatch set-up back out of this PC (asks before every change). See mac\mcpwatch_setup.py.
+rem Takes the MCPWatch set-up back out of this PC (asks before every change). See common\mcpwatch_setup.py.
 rem Windows support 2026-12-11 (ROADMAP 4), not yet tried on a Windows PC. Needs Python 3.9 or newer, installed once:
 rem   winget install Python.Python.3.12   (or python.org; the Microsoft Store "python" alias alone is not enough)
 setlocal
-set "SETUP=%~dp0mcpwatch_setup.py"
+set "SETUP=%~dp0..\common\mcpwatch_setup.py"
 py -3 -c "import sys; sys.exit(sys.version_info < (3, 9))" >nul 2>nul
 if not errorlevel 1 goto :py
 python -c "import sys; sys.exit(sys.version_info < (3, 9))" >nul 2>nul

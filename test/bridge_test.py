@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mac"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 import watch_mcp_bridge as bridge
 import watch_queue as queue
 

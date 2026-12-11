@@ -7,4 +7,4 @@
 # No time limit: give the hook a long timeout in ~/.claude/settings.json (86400 s).
 # exec: the Python process takes this PID, so Claude Code ending the hook ends it too.
 #   watch address: $MCPWATCH_HOST, else ~/.mcpwatch_ip; token: ~/.mcpwatch_token
-exec /usr/bin/python3 -I "$(dirname "$0")/watch_queue.py" permission
+exec /usr/bin/python3 -I "$(dirname "$0")/../common/watch_queue.py" permission

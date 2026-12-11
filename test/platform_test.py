@@ -18,8 +18,8 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAC = os.path.join(os.path.dirname(HERE), "mac")
-sys.path.insert(0, MAC)
+COMMON = os.path.join(os.path.dirname(HERE), "common")
+sys.path.insert(0, COMMON)
 
 failed = 0
 
@@ -75,7 +75,10 @@ for ev, g in want.items():
     check(ok and setup.ours(h), "hooks: %s is %s and recognised" % (ev, "exec form" if wq.IS_WIN else "the .sh script"))
 check(setup.ours({"type": "command", "command": "/x/mac/watch_event.sh"}), "ours(): a macOS entry")
 check(setup.ours({"type": "command", "command": "C:\\Py\\python.exe",
-                  "args": ["-I", "C:\\Users\\u\\MCPWatch\\mac\\watch_queue.py", "hook-event"]}), "ours(): a Windows entry")
+                  "args": ["-I", "C:\\Users\\u\\MCPWatch\\common\\watch_queue.py", "hook-event"]}), "ours(): a Windows entry")
+check(setup.ours({"type": "command", "command": "C:\\Py\\python.exe",
+                  "args": ["-I", "C:\\Users\\u\\MCPWatch\\mac\\watch_queue.py", "permission"]}),
+      "ours(): a Windows entry from before the move to common/")
 check(not setup.ours({"type": "command", "command": "python", "args": ["other.py", "permission"]}),
       "ours(): someone else's hook is left alone")
 check(wq.PY == (sys.executable if wq.IS_WIN else "/usr/bin/python3"), "PY: the right Python for this system")

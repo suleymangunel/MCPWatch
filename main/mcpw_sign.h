@@ -1,7 +1,7 @@
 #pragma once
 // The signatures between the watch and the Mac queue (HMAC-SHA256 with the MCP token as key).
 // Kept apart from queue_client.c so that the very same code is tested on the host against the
-// Python side (mac/watch_queue.py: request_sig / answer_sig) - test/sign_test.c, test/sign_test.py.
+// Python side (common/watch_queue.py: request_sig / answer_sig) - test/sign_test.c, test/sign_test.py.
 //   request:  Authorization: MCPW-HMAC <ts> <hex HMAC(token, "<ts>\n<METHOD>\n<path>\n<body>")>
 //   answer:   X-MCPWatch-Sig: <hex HMAC(token, "<request signature>\n<status>\n<body>")>
 //   the watch's permission reply (2026-12-10, claude-collab 31 E1), the other way round: the Mac sends

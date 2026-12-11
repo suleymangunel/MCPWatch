@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The watch and the Mac queue must sign the same way: this runs the watch's own C code
-(test/sign_test.c + main/mcpw_sign.c) and mac/watch_queue.py's request_sig / answer_sig on the
+(test/sign_test.c + main/mcpw_sign.c) and common/watch_queue.py's request_sig / answer_sig on the
 same vectors and compares. Also checks that a changed body, status, signature or key is refused, and the
 watch's signed permission reply (hook_sig, claude-collab 31 E1).
 Python standard library only.
@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mac"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 import watch_queue as wq  # noqa: E402
 
 KEYS = [
