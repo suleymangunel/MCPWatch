@@ -462,7 +462,7 @@ and lock-out as the file manager.
 | Setting | What it does | Default | Battery |
 |---|---|---|---|
 | Wi-Fi | on / off, **Connect…** (saved networks, see [Features](#features)) | off until you join a network | needed for MCP and the queue; off between checks with **Sleep between checks** |
-| Brightness | 10–100 % | 60 % | not measured |
+| Brightness | 10–100 % (the **50%** button left of the slider sets 50 % at once) | 60 % | not measured |
 | Animations | Full / Reduced / Off ([watch face](#the-watch-face-station-log)) | Full | not measured (Reduced and Off draw less) |
 | Bluetooth | on / off; **Sleep without Claude Desktop** 1 / 2 / 5 / 10 min / Never | off; 2 min | keeps the watch awake while Claude Desktop is linked |
 | Sleep timer | screen-off time: 5, 10, 15, 30, 60, 120 s | 15 s | shorter = less |

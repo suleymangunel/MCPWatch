@@ -618,6 +618,10 @@ query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min be
 the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
 dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
 
+**Settings → Brightness: a 50% button (2026-12-11, the user's wish):** left of the slider, on one line with it;
+a tap sets 50 % at once (slider, screen, saved). Tested on the watch: the button works, its label is centred, and
+the slider leaves room for its knob at 100 %.
+
 **Direct HTTP switch (same night, the user's decision after 34):** **MCP → Connection → Direct HTTP (token)**, off by
 default and remembered (NVS `mcp_direct`). Off: a correct `Bearer` gets 401 "Direct HTTP is off on the watch (MCP >
 Connection > Direct HTTP)" and the page shows the pairing hint instead of the `claude mcp add` command; on: Bearer is

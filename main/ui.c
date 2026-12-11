@@ -527,6 +527,16 @@ static void on_bt_switch(lv_event_t *e)
     ble_set_enabled(on);
 }
 
+// the "50%" button left of the brightness slider sets 50 % at once (the user's wish, 2026-12-11)
+static void on_brightness_half(lv_event_t *e)
+{
+    (void)e;
+    lv_slider_set_value(s_slider, 50, LV_ANIM_ON);
+    lv_label_set_text(s_slider_val, "50 %");
+    bsp_display_brightness_set(50);
+    settings_set_brightness(50);
+}
+
 static void on_slider(lv_event_t *e)
 {
     lv_obj_t *sl = lv_event_get_target_obj(e);
@@ -705,8 +715,25 @@ static void build_settings(void)
     r = row(col, LV_SYMBOL_IMAGE "  Brightness");
     s_slider_val = lv_label_create(r);
     lv_label_set_text_fmt(s_slider_val, "%d %%", settings_get_brightness());
-    s_slider = lv_slider_create(r);
-    lv_obj_set_width(s_slider, LV_PCT(92));
+    lv_obj_t *bl50 = lv_obj_create(r);  // one line: the 50% button, then the slider
+    lv_obj_remove_style_all(bl50);
+    lv_obj_set_size(bl50, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(bl50, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(bl50, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(bl50, 18, 0);
+    lv_obj_set_style_pad_right(bl50, 14, 0);  // room for the knob at 100 % (it reaches past the slider's end)
+    lv_obj_remove_flag(bl50, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *b50 = lv_button_create(bl50);
+    lv_obj_set_style_bg_color(b50, lv_color_hex(C_ACCENT), 0);
+    lv_obj_set_style_radius(b50, 14, 0);
+    lv_obj_set_style_pad_hor(b50, 12, 0);
+    lv_obj_set_height(b50, 46);
+    lv_obj_t *b50l = lv_label_create(b50);
+    lv_label_set_text(b50l, "50%");
+    lv_obj_center(b50l);  // like Connect...: centred both ways
+    lv_obj_add_event_cb(b50, on_brightness_half, LV_EVENT_CLICKED, NULL);
+    s_slider = lv_slider_create(bl50);
+    lv_obj_set_flex_grow(s_slider, 1);
     lv_obj_set_style_margin_top(s_slider, 10, 0);
     lv_obj_set_style_margin_bottom(s_slider, 6, 0);
     lv_slider_set_range(s_slider, 10, 100);
