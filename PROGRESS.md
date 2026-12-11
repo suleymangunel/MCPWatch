@@ -624,7 +624,8 @@ black (`archive/theme_wardenclyffe_generators/tesla_bg.py`; lit variant #E0E0E0 
 the pixels: mean light 0.72 % of the screen against 1.14 % for the navy blueprint (white lines would have been
 3.28 %); CPU and animation speed unchanged (the background was already a pre-drawn image). The animations keep their
 old dome geometry: the red "waiting for you" dome was looked at on the watch and kept as it is. The screenshots in
-`docs/screenshots/` still show the old background.
+`docs/screenshots/` were taken again the same evening: `watch_face`, `face_waiting`, `face_working`,
+`face_reply_sent` and `desktop`; `buddy_push_watch` still shows the old background.
 
 **Settings → Brightness: a 50% button (2026-12-11, the user's wish):** left of the slider, on one line with it;
 a tap sets 50 % at once (slider, screen, saved). Tested on the watch: the button works, its label is centred, and
