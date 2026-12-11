@@ -53,7 +53,13 @@ def write_rows(path, rows):
 def watch():
     every = int(arg("--every", "300"))
     out = arg("--out", os.path.expanduser("~/mcpwatch_battery_%s.csv" % time.strftime("%Y%m%d_%H%M")))
-    print("every %d s -> %s (Ctrl-C to stop; keep the Mac awake: caffeinate -i)" % (every, out), flush=True)
+    if wq.IS_WIN:  # Windows: keep the PC awake while this runs (the screen may still turn off)
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        tip = "the PC stays awake while this runs"
+    else:
+        tip = "keep the Mac awake: caffeinate -i"
+    print("every %d s -> %s (Ctrl-C to stop; %s)" % (every, out, tip), flush=True)
     while True:
         try:
             b = rpc("tools/call", {"name": "battery", "arguments": {}})["structuredContent"]

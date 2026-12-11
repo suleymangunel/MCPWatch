@@ -39,27 +39,29 @@ watch's own Wi-Fi set-up, then voice.)
   user's other settings, safe to run again (`--dry-run` shows it all first). `mac/uninstall.sh` takes it out. No
   packages (no Homebrew, no pip).
 
-- ⬜ **4. Windows (next to macOS)** — *planned 2026-12-11, after the launch*
-  The watch and its web pages already work with any computer; only the helpers in `mac/` are macOS-only. They are
-  Python standard library, so this is porting, not rewriting. Linux is not planned for now.
-  1. ✅ *2026-12-11:* `alive()` no longer uses `os.kill(pid, 0)` on Windows (there it ENDS the process); the
-     permission hook's "is Claude Code still there" check asks the Win32 API too. Not yet tried on a Windows PC.
-  2. Hooks call Python directly (`python watch_queue.py event` / `permission`) instead of the `.sh` scripts
-     (kept as thin wrappers on macOS); the hook command gets the right Python (`/usr/bin/python3` on macOS, the
-     installed `python.exe` on Windows).
-  3. The queue runs at log-in: LaunchAgent on macOS, a Task Scheduler task (`schtasks`) on Windows; Windows Firewall
-     must allow TCP 8765 and UDP 8766 (the set-up adds the rule or says how).
-  4. Set-up: `mcpwatch_setup.py` per platform, plus an `install.cmd` on Windows. Paths: Claude Desktop
-     `%APPDATA%\Claude\claude_desktop_config.json`, Claude Code `%USERPROFILE%\.claude\`, Codex
-     `%USERPROFILE%\.codex\`.
-  5. Notifications: `osascript` on macOS, PowerShell on Windows.
-  6. Live listening: the Swift player is macOS-only; on Windows open the watch's Walkie page in the browser.
-  7. Small: `battery_log.py` keeps the PC awake with `SetThreadExecutionState` instead of `caffeinate`;
-     `chmod 600` does nothing on Windows (the files are in the user's own profile folder - said in the README).
-  Also: Python has to be installed once on Windows (python.org or `winget install Python.Python.3`); CI runs the
-  tests on Windows too; a README section and a table of what works where; an end-to-end try on a real Windows PC
-  (set-up, bridge, hooks, queue, permission questions). Open: Hardware Buddy (Bluetooth) with Claude Desktop for
-  Windows has not been tried.
+- 🟡 **4. Windows (next to macOS)** — *written 2026-12-11; checked on GitHub's Windows runner, not yet on a PC*
+  The watch and its web pages already work with any computer; the helpers in `mac/` now run on Windows too (same
+  files, Python standard library; the folder keeps its name so existing hook paths stay valid). Linux is not planned
+  for now. See README "On Windows".
+  1. ✅ `alive()` asks the Win32 API on Windows (`os.kill(pid, 0)` would END the process); the permission hook's
+     "is Claude Code still there" check too.
+  2. ✅ Hooks: on Windows exec form, `python.exe -I mac\watch_queue.py hook-event` / `permission` (no shell, so Git
+     Bash or PowerShell does not matter); `hook-event` hands the event to a detached process like `watch_event.sh`.
+     macOS keeps the `.sh` scripts.
+  3. ✅ The queue at login: `MCPWatch queue.cmd` in the Startup folder (pythonw, no window, no administrator
+     rights); the set-up says that Windows Firewall asks once (allow Python on private networks).
+  4. ✅ Set-up: `mac\install.cmd` / `uninstall.cmd` find Python (`py -3`, else `python`) and run
+     `mcpwatch_setup.py`, which branches per platform (Claude Desktop config in `%APPDATA%\Claude` or the Store
+     package folder; Claude Code, Codex as on the Mac).
+  5. ✅ Notifications and the "Update Claude Code?" question: PowerShell (Windows Forms), texts passed as environment
+     variables.
+  6. ✅ Live listening: the bridge opens the watch's Walkie page in the browser.
+  7. ✅ `battery_log.py` keeps the PC awake (`SetThreadExecutionState`); token files rely on the profile folder.
+  ✅ CI: "Helpers on Windows" (windows-latest) runs `test/platform_test.py` (alive, detached start, hook entries,
+  dry runs write nothing), `bridge_test.py` and `install.cmd --dry-run`.
+  Still open: an end-to-end try on a real Windows PC (set-up, pairing, bridge in Claude Code and Claude Desktop, hooks
+  and permission questions, the queue after a log-in, the firewall prompt, notifications); the Codex hook on Windows;
+  Hardware Buddy (Bluetooth) with Claude Desktop for Windows.
 
 ## 2. Match Buddy where it is ahead
 

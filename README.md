@@ -714,6 +714,35 @@ Every settings file is backed up first (`<file>.mcpwatch-backup-<time>`). Runnin
 is skipped. `mac/uninstall.sh` takes it all back out (the watch keeps its settings). Only Python's standard library,
 macOS's own tools and Apple's Command Line Tools are used: nothing is installed.
 
+### On Windows
+
+> Added 2026-12-11 and checked on GitHub's Windows runner (`test/platform_test.py`, the set-up's dry run); **not yet
+> tried on a real Windows PC with the watch.** Please report what does not work.
+
+Install Python once (Windows has none): `winget install Python.Python.3.12`, or python.org. Then, in your clone of
+this repository, double-click `mac\install.cmd` or run it in a terminal:
+
+```bat
+mac\install.cmd
+```
+(`mac\install.cmd --dry-run` shows every step first and writes nothing.)
+
+The same steps as on the Mac, with these differences:
+
+| | macOS | Windows |
+|---|---|---|
+| Python | Apple's `/usr/bin/python3` (Command Line Tools) | the `python.exe` that ran the set-up |
+| Claude Code hooks | `mac/watch_event.sh`, `mac/watch_permission.sh` | `python.exe -I mac\watch_queue.py hook-event` / `permission`, written as exec form (no shell: the same with Git Bash or PowerShell) |
+| Claude Desktop config | `~/Library/Application Support/Claude/` | `%APPDATA%\Claude\` (the Microsoft Store install: under `%LOCALAPPDATA%\Packages\Claude_*`) |
+| The queue at login | LaunchAgent `com.mcpwatch.queue` | `MCPWatch queue.cmd` in the Startup folder (no administrator rights); Windows Firewall asks once: allow Python on **private** networks (UDP 8766, TCP 8765) |
+| Notifications (pairing code, battery) | Notification Center | a notification from the notification area |
+| Live listening | the Swift player plays on the Mac | the watch's Walkie page opens in the browser (PIN in the result) |
+| `battery_log.py` | `caffeinate -i` keeps the Mac awake | keeps the PC awake by itself |
+| Codex permission hook | tried | written, **not tried** |
+| Token files | mode 600 | in your own profile folder (Windows keeps other users out of it) |
+
+`mac\uninstall.cmd` takes it back out. Linux is not supported for now.
+
 ### Let Claude Code do it
 
 Each step below can be handed to Claude Code as a prompt. Run Claude Code in your clone of this repository, paste
@@ -1124,7 +1153,8 @@ late more often (frequent **No response**), so the slower, Wi-Fi-first start was
 
 ## The Mac helpers
 
-All of them use only what ships with macOS: no `pip install`, no Homebrew packages.
+All of them use only what ships with macOS: no `pip install`, no Homebrew packages. On Windows the same files run
+with the Python you installed ([On Windows](#on-windows)); the folder is still called `mac/`.
 
 ### `mac/install.sh`, `mac/uninstall.sh` — set-up in one command
 ```bash
@@ -1171,7 +1201,8 @@ have received (the answer was lost) is never queued again. The other tools need 
 See [Claude Code hooks](#4-claude-code-hooks-what-claude-is-doing-and-permission-prompts). `watch_event.sh` hands
 over to `watch_queue.py event` (in the background, signed); `watch_permission.sh` hands over to `watch_queue.py permission` (Python standard library: the watch
 directly, else the queue, withdrawn when answered in the terminal). The watch address from `$MCPWATCH_HOST` or
-`~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`.
+`~/.mcpwatch_ip`, the token from `~/.mcpwatch_token`. On Windows the hooks call `watch_queue.py hook-event` (the
+same as `watch_event.sh`: the event goes to `event` in a detached process) and `watch_queue.py permission` directly.
 
 ### `mac/battery_log.py` — battery-life measurement
 ```bash
@@ -1449,8 +1480,8 @@ crash since it was erased or added.
   and then returns an error (try again), and MCP requests over 3 s are logged on the serial port; on the Mac the
   bridge logs its requests over 3 s, and the permission hook logs how long it held the watch
   (`~/.mcpwatch_queue.log`), so a wait can be told apart: queued behind another request, or waiting inside.
-- The Mac helpers are macOS-only for now. The watch and its web pages work with any computer; Windows support for
-  the helpers is planned ([ROADMAP](ROADMAP.md) 4). Do not run the helpers on Windows yet.
+- The helpers in `mac/` run on macOS and, since 2026-12-11, on Windows ([On Windows](#on-windows); not yet tried on
+  a real Windows PC). Linux is not supported for now. The watch and its web pages work with any computer.
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,

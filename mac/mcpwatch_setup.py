@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""MCPWatch set-up for the Mac, one step after the other (mac/install.sh, mac/uninstall.sh).
+"""MCPWatch set-up for macOS and Windows, one step after the other (macOS: mac/install.sh, mac/uninstall.sh;
+Windows: mac\\install.cmd, mac\\uninstall.cmd).
 
-Nothing is installed: Python's standard library, the tools that ship with macOS (launchctl, osascript)
-and Apple's Command Line Tools (python3, swiftc). Every step shows what it would change and asks;
+Nothing is installed: Python's standard library and what ships with the system - macOS: launchctl, osascript and
+Apple's Command Line Tools (python3, swiftc); Windows: PowerShell (Python itself is installed once by the user,
+python.org or winget). Windows support 2026-12-11 (ROADMAP 4), not yet tried on a Windows PC. Every step shows
+what it would change and asks;
 every settings file is backed up first (<file>.mcpwatch-backup-<time>) and only MCPWatch's own entries
 are touched. Running it again is safe: what is already right is skipped.
 
     mac/install.sh   [--yes] [--dry-run]     pair, Claude Code, hooks, Claude Desktop, Codex, queue at login, player
     mac/uninstall.sh [--yes] [--dry-run]     takes all of it back out (the watch keeps its settings)
+    (Windows: mac\\install.cmd and mac\\uninstall.cmd, the same options)
 
 --dry-run shows every step and writes nothing; --yes answers every question with yes.
 """
@@ -25,9 +29,34 @@ sys.path.insert(0, HERE)
 import watch_queue as wq  # noqa: E402  (pairing, token, finding the watch)
 
 HOME = os.path.expanduser("~")
-PY = "/usr/bin/python3"
-SETTINGS = os.path.join(HOME, ".claude", "settings.json")
-DESKTOP = os.path.join(HOME, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+WIN = wq.IS_WIN
+PY = wq.PY  # macOS /usr/bin/python3; Windows the python.exe running this set-up
+SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude"), "settings.json")
+
+
+def desktop_config():
+    """Claude Desktop's config: macOS ~/Library/Application Support/Claude; Windows %APPDATA%\\Claude (the
+    Microsoft Store install keeps it under %LOCALAPPDATA%\\Packages\\Claude_*\\LocalCache\\Roaming\\Claude)."""
+    if not WIN:
+        return os.path.join(HOME, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+    plain = os.path.join(os.environ.get("APPDATA", HOME), "Claude", "claude_desktop_config.json")
+    if os.path.isdir(os.path.dirname(plain)):
+        return plain
+    pk = os.path.join(os.environ.get("LOCALAPPDATA", HOME), "Packages")
+    try:
+        for n in sorted(os.listdir(pk)):
+            if n.startswith("Claude_"):
+                p = os.path.join(pk, n, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")
+                if os.path.isdir(os.path.dirname(p)):
+                    return p
+    except OSError:
+        pass
+    return plain
+
+
+DESKTOP = desktop_config()
+STARTUP = os.path.join(os.environ.get("APPDATA", HOME), "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
+                       "MCPWatch queue.cmd")  # Windows: the queue at login (no administrator rights needed)
 AGENT_ID = "com.mcpwatch.queue"
 AGENT = os.path.join(HOME, "Library", "LaunchAgents", AGENT_ID + ".plist")
 EVENT_HOOK = os.path.join(HERE, "watch_event.sh")
@@ -98,14 +127,24 @@ def codex_ours(cmd):
 
 def codex_wanted_hook():
     # the script in this clone, not a copy: an update of the repository needs nothing more. 86700 s: the queue keeps
-    # the request up to 24 h (86400 s), plus time to find the watch and deliver
-    return {"type": "command", "command": "exec %s -I %s" % (PY, shlex.quote(CODEX_PERMISSION)),
+    # the request up to 24 h (86400 s), plus time to find the watch and deliver. Windows: a plain quoted command
+    # line (no exec; not yet tried with Codex on Windows)
+    cmd = subprocess.list2cmdline([PY, "-I", CODEX_PERMISSION]) if WIN else \
+        "exec %s -I %s" % (PY, shlex.quote(CODEX_PERMISSION))
+    return {"type": "command", "command": cmd,
             "timeout": 86700, "statusMessage": "Waiting for MCPWatch"}
 
 
-def ours(cmd):
-    """A hook command of MCPWatch (this clone or an older one)."""
-    return isinstance(cmd, str) and (cmd.endswith("/mac/watch_event.sh") or cmd.endswith("/mac/watch_permission.sh"))
+def ours(h):
+    """A hook entry of MCPWatch (this clone or an older one): macOS the .sh scripts; Windows python.exe with
+    watch_queue.py hook-event / permission as its arguments."""
+    if not isinstance(h, dict):
+        return False
+    cmd, args = h.get("command"), h.get("args")
+    if isinstance(cmd, str) and (cmd.endswith("/mac/watch_event.sh") or cmd.endswith("/mac/watch_permission.sh")):
+        return True
+    return isinstance(args, list) and any(isinstance(a, str) and a.replace("\\", "/").endswith("/mac/watch_queue.py")
+                                          for a in args) and ("hook-event" in args or "permission" in args)
 
 
 # ---------------------------------------------------------------- steps of install
@@ -148,15 +187,15 @@ def step_claude_code(host):
     if not host or not wq.token():
         say("  needs the pairing first: skipped")
         return
-    listing = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True).stdout
+    listing = subprocess.run([shutil.which("claude"), "mcp", "list"], capture_output=True, text=True).stdout
     line = next((l for l in listing.splitlines() if l.startswith("watch:")), "")
     if BRIDGE in line and "Connected" in line:
         say("  already there and connected: %s" % line.split(" - ")[0])
         return
     if "http://" in line:
         say("  now: %s - straight to the watch, with the token in ~/.claude.json" % line.split(" - ")[0])
-    say("  would run: claude mcp remove watch -s user; claude mcp add --scope user watch -- /usr/bin/python3 -I %s"
-        % BRIDGE)
+    say("  would run: claude mcp remove watch -s user; claude mcp add --scope user watch -- %s -I %s"
+        % (PY, BRIDGE))
     say("  (the bridge reads ~/.mcpwatch_token: no token in Claude Code's settings; notify / ask_choice / ask_text"
         " reach a sleeping watch through the queue)")
     if ask("Add / update it?") and not DRY:
@@ -164,10 +203,17 @@ def step_claude_code(host):
         say("  %s" % ("done" if ok else "failed: %s" % msg))
 
 
+def hook_cmd(sh, sub):
+    """macOS: the .sh script (shell form). Windows: exec form, python.exe itself with its arguments - no shell, so
+    it runs the same whether Claude Code would use Git Bash or PowerShell."""
+    return {"type": "command", "command": PY, "args": ["-I", QUEUE, sub]} if WIN else {"type": "command", "command": sh}
+
+
 def wanted_hooks():
-    want = {"PermissionRequest": {"matcher": "*", "hooks": [{"type": "command", "timeout": 86400, "command": PERMISSION_HOOK}]}}
+    want = {"PermissionRequest": {"matcher": "*", "hooks": [dict(hook_cmd(PERMISSION_HOOK, "permission"),
+                                                                 timeout=86400)]}}
     for ev in HOOK_EVENTS:
-        g = {"hooks": [{"type": "command", "command": EVENT_HOOK}]}
+        g = {"hooks": [hook_cmd(EVENT_HOOK, "hook-event")]}
         if ev == "PreToolUse":
             g = {"matcher": "*", **g}
         want[ev] = g
@@ -180,10 +226,11 @@ def step_hooks():
     hooks = s.get("hooks") or {}
     changes = []
     for ev, group in wanted_hooks().items():
-        cmd = group["hooks"][0]["command"]
+        w = group["hooks"][0]
         groups = hooks.get(ev, [])
-        found = [(g, h) for g in groups for h in g.get("hooks", []) if ours(h.get("command"))]
-        if any(h.get("command") == cmd and (ev != "PermissionRequest" or h.get("timeout") == 86400) for _, h in found):
+        found = [(g, h) for g in groups for h in g.get("hooks", []) if ours(h)]
+        if any(h.get("command") == w["command"] and h.get("args") == w.get("args") and
+               (ev != "PermissionRequest" or h.get("timeout") == 86400) for _, h in found):
             continue
         changes.append(ev)
     if not changes:
@@ -196,7 +243,7 @@ def step_hooks():
     for ev in changes:
         groups = hooks.setdefault(ev, [])
         for g in groups:  # an older MCPWatch entry (other clone, no timeout): take it out
-            g["hooks"] = [h for h in g.get("hooks", []) if not ours(h.get("command"))]
+            g["hooks"] = [h for h in g.get("hooks", []) if not ours(h)]
         hooks[ev] = [g for g in groups if g.get("hooks")] + [wanted_hooks()[ev]]
     s["hooks"] = hooks
     write_json(SETTINGS, s)
@@ -223,7 +270,7 @@ def step_desktop():
     d.setdefault("mcpServers", {})["watch"] = want
     write_json(DESKTOP, d)
     if not DRY:
-        say("  done: quit (Cmd-Q) and reopen Claude Desktop")
+        say("  done: quit Claude Desktop (%s) and open it again" % ("File > Exit, or the tray icon" if WIN else "Cmd-Q"))
 
 
 def step_codex():
@@ -272,7 +319,35 @@ def step_codex():
         say("  %s (the old copies) is no longer used: you can delete it" % CODEX_OLD_COPY)
 
 
+def step_queue_startup():
+    """Windows: a small .cmd in the user's Startup folder starts the queue (pythonw: no window) at every login."""
+    say("\n6. The queue at login (Startup folder: %s)" % os.path.basename(STARTUP))
+    line = '@start "" %s\r\n' % subprocess.list2cmdline([wq.gui_python(), "-I", QUEUE, "serve"])
+    try:
+        with open(STARTUP, newline="") as f:
+            same = f.read() == line
+    except OSError:
+        same = False
+    if same and wq.running():
+        say("  already installed and running")
+        return
+    say("  would write %s and start the queue now" % STARTUP)
+    say("  Windows Firewall may ask once whether Python may use the network: allow it on PRIVATE networks (the watch"
+        " finds the queue over UDP 8766 and fetches messages over TCP 8765)")
+    if not ask("Install it?"):
+        return
+    if DRY:
+        return
+    os.makedirs(os.path.dirname(STARTUP), exist_ok=True)
+    with open(STARTUP, "w", newline="") as f:
+        f.write(line)
+    wq.ensure_server()
+    say("  %s" % ("running" if wq.running() else "could not start: try  %s -I %s serve  in a terminal" % (PY, QUEUE)))
+
+
 def step_queue_agent():
+    if WIN:
+        return step_queue_startup()
     say("\n6. The queue at login (LaunchAgent %s)" % AGENT_ID)
     # restarted only after a failure: a queue that finds the port already served ends cleanly
     plist = {"Label": AGENT_ID, "ProgramArguments": [PY, "-I", QUEUE, "serve"], "RunAtLoad": True,
@@ -306,6 +381,10 @@ def step_queue_agent():
 
 
 def step_player():
+    if WIN:
+        say("\n7. Live listening: on Windows the bridge opens the watch's Walkie page in the browser (the Swift"
+            " player is macOS only): nothing to set up")
+        return
     say("\n7. Live listening player (mac/watch_listen, Swift)")
     if os.path.exists(PLAYER) and os.path.getmtime(PLAYER) >= os.path.getmtime(PLAYER_SRC):
         say("  already built")
@@ -324,7 +403,8 @@ def step_player():
 def step_check(host):
     say("\n8. Check")
     if not host or not wq.token():
-        say("  not paired yet: run mac/install.sh again when the watch is awake with MCP > Server on")
+        say("  not paired yet: run %s again when the watch is awake with MCP > Server on"
+            % ("mac\\install.cmd" if WIN else "mac/install.sh"))
         return
     if DRY:
         say("  [dry run] would send a notification to the watch through the queue")
@@ -334,7 +414,8 @@ def step_check(host):
 
 
 def install():
-    say("MCPWatch set-up for this Mac%s - nothing is installed, every change is asked first." % (" (dry run)" if DRY else ""))
+    say("MCPWatch set-up for this %s%s - nothing is installed, every change is asked first."
+        % ("PC" if WIN else "Mac", " (dry run)" if DRY else ""))
     host = step_pair()
     step_claude_code(host)
     step_hooks()
@@ -343,15 +424,21 @@ def install():
     step_queue_agent()
     step_player()
     step_check(host)
-    say("\nDone. Taking it all back out: mac/uninstall.sh")
+    say("\nDone. Taking it all back out: %s" % ("mac\\uninstall.cmd" if WIN else "mac/uninstall.sh"))
 
 
 # ---------------------------------------------------------------- uninstall
 
 def uninstall():
-    say("MCPWatch: taking the set-up back out of this Mac%s." % (" (dry run)" if DRY else ""))
-    say("\n1. Queue LaunchAgent")
-    if os.path.exists(AGENT) and ask("Stop and remove %s?" % AGENT_ID):
+    say("MCPWatch: taking the set-up back out of this %s%s." % ("PC" if WIN else "Mac", " (dry run)" if DRY else ""))
+    say("\n1. The queue at login")
+    if WIN and os.path.exists(STARTUP) and ask("Remove %s and stop the queue?" % STARTUP):
+        if not DRY:
+            os.remove(STARTUP)
+            wq.powershell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*watch_queue.py*serve*' }"
+                          " | Invoke-CimMethod -MethodName Terminate | Out-Null", {}, wait=True)
+        say("  removed")
+    if not WIN and os.path.exists(AGENT) and ask("Stop and remove %s?" % AGENT_ID):
         if not DRY:
             subprocess.run(["launchctl", "bootout", "gui/%d/%s" % (os.getuid(), AGENT_ID)], capture_output=True)
             os.remove(AGENT)
@@ -359,12 +446,12 @@ def uninstall():
     say("\n2. Claude Code hooks")
     s = load_json(SETTINGS)
     hooks = s.get("hooks") or {}
-    n = sum(1 for gs in hooks.values() for g in gs for h in g.get("hooks", []) if ours(h.get("command")))
+    n = sum(1 for gs in hooks.values() for g in gs for h in g.get("hooks", []) if ours(h))
     if n and ask("Remove MCPWatch's %d hook entries from ~/.claude/settings.json (others stay)?" % n):
         backup(SETTINGS)
         for ev in list(hooks):
             for g in hooks[ev]:
-                g["hooks"] = [h for h in g.get("hooks", []) if not ours(h.get("command"))]
+                g["hooks"] = [h for h in g.get("hooks", []) if not ours(h)]
             hooks[ev] = [g for g in hooks[ev] if g.get("hooks")]
             if not hooks[ev]:
                 del hooks[ev]
@@ -379,7 +466,7 @@ def uninstall():
     say("\n4. Claude Code MCP server")
     if shutil.which("claude") and ask("claude mcp remove watch -s user?"):
         if not DRY:
-            subprocess.run(["claude", "mcp", "remove", "watch", "-s", "user"], capture_output=True)
+            subprocess.run([shutil.which("claude"), "mcp", "remove", "watch", "-s", "user"], capture_output=True)
     say("\n5. Codex")
     d = load_json(CODEX_HOOKS)
     groups = (d.get("hooks") or {}).get("PermissionRequest", [])

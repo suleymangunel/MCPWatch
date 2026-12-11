@@ -85,3 +85,24 @@ jobs:
           for f in mac/*.sh docs/install/make.sh; do sh -n "$f"; done
           shellcheck --version | head -2
           shellcheck -s sh -S warning mac/*.sh docs/install/make.sh  # comes with the runner; nothing installed
+
+  helpers-windows:
+    # the helpers in mac/ on Windows (ROADMAP 4): Python that comes with the runner, nothing installed
+    name: Helpers on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Python syntax, platform code, bridge
+        shell: pwsh
+        run: |
+          python --version
+          Get-ChildItem mac\*.py | ForEach-Object { python -m py_compile $_.FullName; if ($LASTEXITCODE) { exit 1 } }
+          python test\platform_test.py; if ($LASTEXITCODE) { exit 1 }
+          Push-Location test; python bridge_test.py; $rc = $LASTEXITCODE; Pop-Location; if ($rc) { exit 1 }
+      - name: install.cmd finds Python and runs the set-up (dry run)
+        shell: cmd
+        run: |
+          set "HOME=%RUNNER_TEMP%\home" & set "USERPROFILE=%RUNNER_TEMP%\home" & set "APPDATA=%RUNNER_TEMP%\home\AppData\Roaming"
+          mkdir "%RUNNER_TEMP%\home"
+          call mac\install.cmd --dry-run < NUL
+          call mac\uninstall.cmd --dry-run < NUL

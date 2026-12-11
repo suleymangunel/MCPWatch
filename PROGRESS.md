@@ -618,6 +618,13 @@ query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min be
 the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
 dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
 
+**Windows next to macOS (2026-12-11 night, ROADMAP 4):** the helpers in `mac/` branch per platform:
+`watch_queue.py` (PY, spawn_bg, notifications and the update question through PowerShell, `hook-event`, queue
+start), `mcpwatch_setup.py` (exec-form hooks, Claude Desktop config path, Startup-folder queue, no player),
+`watch_mcp_bridge.py` (Walkie page in the browser), `battery_log.py` (keeps the PC awake); `mac\install.cmd` /
+`uninstall.cmd`; `.gitattributes` keeps CRLF for `.cmd`. Tested on the Mac: `test/platform_test.py` 21 checks,
+`bridge_test.py`, sign tests; macOS behaviour unchanged. Windows: CI job "Helpers on Windows"; not yet tried on a PC.
+
 **New watch-face background (2026-12-11, the user's choice):** `TeslaTower.jpeg` (generated with Google Gemini from
 the author's prompt and edited by the author; same 788 x 1505 size and fit as `wtower2.png`) as grey #808080 lines on
 black (`archive/theme_wardenclyffe_generators/tesla_bg.py`; lit variant #E0E0E0 for the scan band). Estimated from

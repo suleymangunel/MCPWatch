@@ -39,6 +39,9 @@ TOOLS_FILE = os.path.join(HOME, ".mcpwatch_tools.json")
 CALL_TIMEOUT = 700     # ask_choice / ask_text wait up to 600 s for the user
 PROBE_TIMEOUT = 1.2
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_listen")
+# the Swift player is macOS only. Windows (2026-12-11, ROADMAP 4): live_listen_start opens the watch's Walkie page in
+# the default browser instead (it plays the sound there, after the PIN), and the tool texts stay the watch's own
+MAC_PLAYER = not wq.IS_WIN
 PLAYER_LOG = os.path.join(HOME, ".mcpwatch_listen.log")
 player = None  # the running watch_listen process
 
@@ -51,11 +54,12 @@ LIVE_STOP_DESC = "Switch the watch microphone off and stop the playback on this 
 
 INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). ask_choice / ask_text ask "
                 "the user something on the watch and wait for the answer; live_listen_start / live_listen_stop "
-                "switch the watch microphone on/off; the sound plays on this Mac's speaker by itself (no "
-                "browser); screenshot returns a picture of the watch screen, silently; notify tells the user "
+                "switch the watch microphone on/off; " + ("the sound plays on this Mac's speaker by itself (no "
+                "browser)" if MAC_PLAYER else "the watch's Walkie page opens in the browser here and plays it "
+                "(the PIN is in the result)") + "; screenshot returns a picture of the watch screen, silently; notify tells the user "
                 "something without waiting for an answer; motion reads the accelerometer; battery reads the "
                 "battery. When the watch is asleep (or its MCP server is off), notify, ask_choice and ask_text "
-                "still work: they wait in a queue on this Mac for up to 24 hours and the watch shows them at "
+                "still work: they wait in a queue on this computer for up to 24 hours and the watch shows them at "
                 "its next check - notify returns at once with status queued, a question waits for the answer. "
                 "The other tools need the watch awake.")
 
@@ -276,9 +280,9 @@ def describe(tools):
     the queue while the watch sleeps"""
     for t in tools:
         if t.get("name") == "live_listen_start":
-            t["description"] = LIVE_START_DESC
+            t["description"] = LIVE_START_DESC if MAC_PLAYER else t.get("description", "")
         elif t.get("name") == "live_listen_stop":
-            t["description"] = LIVE_STOP_DESC
+            t["description"] = LIVE_STOP_DESC if MAC_PLAYER else t.get("description", "")
         elif t.get("name") in ("notify", "ask_choice", "ask_text") and QUEUE_NOTE not in t.get("description", ""):
             t["description"] = t.get("description", "") + QUEUE_NOTE
 
@@ -368,6 +372,15 @@ def live_result(r, name, msg_id):
         inner = json.loads(r["result"]["content"][0]["text"])
     except (KeyError, IndexError, TypeError, ValueError):
         return r
+    if not MAC_PLAYER:  # Windows: the watch's answer as it is (listen URL and PIN), and the page opened here
+        if name == "live_listen_start" and inner.get("status") == "started" and inner.get("listen_url"):
+            try:
+                import webbrowser
+                webbrowser.open(inner["listen_url"])
+                log("Walkie page opened in the browser")
+            except Exception as e:  # noqa: BLE001  (a missing browser must not break the tool)
+                log("browser could not open: %s" % e)
+        return r
     if name == "live_listen_start" and inner.get("status") == "started":
         url = inner.get("listen_url", "")
         ip = url.split("//", 1)[-1].split("/", 1)[0]
@@ -456,12 +469,7 @@ def handle(msg):
 def spawn_autopair():
     """Pairing in the background (watch_queue.py autopair: the code as a notification, Allow on the
     watch); it does nothing when a pairing runs or was refused a moment ago."""
-    try:
-        subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_queue.py"),
-                          "autopair"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-    except OSError:
-        pass
+    wq.spawn_autopair()
 
 
 def main():

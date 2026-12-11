@@ -16,6 +16,10 @@ survive a restart of this script.
   watch_queue.py pair [watch-ip] [--claude-code]   get the token from the watch (Allow on the watch)
   watch_queue.py autopair       the same in the background, code as a notification (the hooks and the
                                 Desktop bridge start it when the token is missing or refused)
+  watch_queue.py hook-event     Claude Code status hook on Windows (stdin): hands the event to `event` in the
+                                background and returns at once (macOS: watch_event.sh does the same)
+
+macOS and Windows (2026-12-11, ROADMAP 4): the platform differences are in the helpers below PY.
 
 Discovery: the watch broadcasts "MCPWATCH-QUEUE?" to UDP 8766, we answer "MCPWATCH-QUEUE 8765".
 
@@ -46,6 +50,10 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+IS_WIN = os.name == "nt"
+# the Python that hooks and MCP configs start: Apple's on macOS (always there, never moved by an update); on
+# Windows the one running the set-up (there is no system Python)
+PY = sys.executable if IS_WIN else "/usr/bin/python3"
 PORT = 8765
 DISCOVERY_PORT = 8766   # the watch broadcasts "MCPWATCH-QUEUE?", we answer: mDNS is often filtered by routers
 HOME = os.path.expanduser("~")
@@ -198,7 +206,7 @@ def prune():
 
 def log(msg):
     fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    if os.fstat(fd).st_mode & 0o077:
+    if not IS_WIN and os.fstat(fd).st_mode & 0o077:  # Windows: the file is in the user's own profile folder
         os.fchmod(fd, 0o600)  # a log from before 2026-12-10 was readable by other users (claude-collab 31 E8)
     with os.fdopen(fd, "a") as f:
         f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
@@ -332,11 +340,7 @@ class Handler(BaseHTTPRequestHandler):
             n = self.body(raw)
             title, text = str(n.get("title", "MCPWatch"))[:60], str(n.get("text", ""))[:300]
             log("notice: %s" % text)
-            # built-in macOS notification; the texts go in as arguments, so no quoting issues
-            subprocess.Popen(["osascript", "-e", "on run argv", "-e",
-                              "display notification (item 2 of argv) with title (item 1 of argv)",
-                              "-e", "end run", title, text],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            mac_notify(title, text)
             return self.reply(200, {"ok": True})
         if self.path == "/ask":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
@@ -503,11 +507,10 @@ def ensure_server():
     is only ever one), else as a background process."""
     if running():
         return
-    if os.path.exists(os.path.join(HOME, "Library", "LaunchAgents", QUEUE_AGENT + ".plist")):
+    if not IS_WIN and os.path.exists(os.path.join(HOME, "Library", "LaunchAgents", QUEUE_AGENT + ".plist")):
         subprocess.run(["launchctl", "kickstart", "gui/%d/%s" % (os.getuid(), QUEUE_AGENT)], capture_output=True)
     else:
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        spawn_bg([gui_python(), "-I", os.path.abspath(__file__), "serve"])
     for _ in range(50):
         if running():
             return
@@ -735,6 +738,17 @@ def permission():
 EVENT_KEYS = ("description", "command", "file_path", "notebook_path", "url", "query", "pattern", "prompt")
 
 
+def hook_event():
+    """Windows' Claude Code status hook (macOS: watch_event.sh): no token yet -> pairing in the background; else
+    the event goes to `event` in a detached process, so Claude Code never waits for the network."""
+    data = sys.stdin.buffer.read()
+    if not token():
+        spawn_autopair()
+        return
+    if os.environ.get("MCPWATCH_HOST") or os.path.exists(os.path.join(HOME, ".mcpwatch_ip")):
+        spawn_bg([gui_python(), "-I", os.path.abspath(__file__), "event"], data)
+
+
 def event():
     """watch_event.sh's sender (Claude Code's status hooks): only the fields the watch shows (main/cli_status.c),
     long texts cut, signed (the token stays on this Mac). Prints nothing; the hook does not wait for it."""
@@ -794,9 +808,64 @@ def write_private(path, text):
     os.replace(tmp, path)
 
 
+def gui_python():
+    """Windows: pythonw.exe next to python.exe (no console window for a background process)."""
+    if IS_WIN:
+        w = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        if os.path.exists(w):
+            return w
+    return sys.executable
+
+
+def spawn_bg(args, data=None):
+    """Starts args in the background, detached (nobody waits for it; it outlives the caller), with data on its
+    stdin when given. macOS: a new session. Windows: no console, its own process group, and out of the caller's
+    job when the job allows it (Claude Code ending a hook must not end what the hook started)."""
+    kw = {"stdin": subprocess.PIPE if data is not None else subprocess.DEVNULL,
+          "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if IS_WIN:
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        tries = [flags | 0x01000000, flags]  # CREATE_BREAKAWAY_FROM_JOB, refused when the job forbids it
+    else:
+        kw["start_new_session"] = True
+        tries = [0]
+    for f in tries:
+        try:
+            p = subprocess.Popen(args, creationflags=f, **kw) if IS_WIN else subprocess.Popen(args, **kw)
+            break
+        except OSError:
+            p = None
+    if p and data is not None:
+        try:
+            p.stdin.write(data)
+            p.stdin.close()
+        except OSError:
+            pass
+    return p
+
+
+def powershell(script, env, wait=False):
+    """Windows: a PowerShell snippet; the texts go in as environment variables, so no quoting issues."""
+    args = ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]
+    full = dict(os.environ, **env)
+    if wait:
+        return subprocess.run(args, env=full, capture_output=True, text=True,
+                              creationflags=subprocess.CREATE_NO_WINDOW)
+    subprocess.Popen(args, env=full, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 def mac_notify(title, text):
-    """A macOS notification (built in; the texts go in as arguments, so no quoting issues)."""
+    """A desktop notification, built in: macOS Notification Center (osascript; the texts go in as arguments),
+    Windows a balloon / toast from the notification area (PowerShell, Windows Forms)."""
     try:
+        if IS_WIN:
+            powershell("Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; "
+                       "$n = New-Object System.Windows.Forms.NotifyIcon; "
+                       "$n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; "
+                       "$n.ShowBalloonTip(10000, $env:MCPW_TITLE, $env:MCPW_TEXT, 'Info'); "
+                       "Start-Sleep -Seconds 11; $n.Dispose()", {"MCPW_TITLE": title, "MCPW_TEXT": text})
+            return
         subprocess.Popen(["osascript", "-e", "on run argv", "-e",
                           "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run",
                           title, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -804,9 +873,27 @@ def mac_notify(title, text):
         pass
 
 
+def ask_update(text):
+    """A two-button question on the desktop (Update / Not now, Not now the default). -> True for Update."""
+    try:
+        if IS_WIN:
+            r = powershell("Add-Type -AssemblyName System.Windows.Forms; "
+                           "[System.Windows.Forms.MessageBox]::Show($env:MCPW_TEXT, 'MCPWatch', 'YesNo', "
+                           "'Question', 'Button2')", {"MCPW_TEXT": text + "\n\nYes = Update, No = Not now"},
+                           wait=True)
+            return r.stdout.strip() == "Yes"
+        r = subprocess.run(["osascript", "-e", "on run argv", "-e", 'display dialog (item 1 of argv) buttons '
+                            '{"Update", "Not now"} default button "Not now" giving up after 120', "-e", "end run",
+                            text], capture_output=True, text=True)
+        return r.stdout.strip().startswith("button returned:Update,")
+    except OSError:
+        return False
+
+
 def mac_name():
     try:
-        n = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=5).stdout.strip()
+        n = os.environ.get("COMPUTERNAME", "") if IS_WIN else \
+            subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         n = ""
     return n or socket.gethostname()
@@ -846,7 +933,7 @@ def claude_code_add(ip=None, tok=None):
     command line, and notify / ask_* reach a sleeping watch through the queue. -> (ok, message)"""
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
     config = os.path.join(config_dir, ".claude.json") if config_dir else os.path.join(HOME, ".claude.json")
-    desired = {"type": "stdio", "command": "/usr/bin/python3", "args": ["-I", BRIDGE]}
+    desired = {"type": "stdio", "command": PY, "args": ["-I", BRIDGE]}
     try:
         with open(config) as f:
             old = json.load(f).get("mcpServers", {}).get("watch")
@@ -857,7 +944,7 @@ def claude_code_add(ip=None, tok=None):
 
     if isinstance(old, dict) and old in (desired, dict(desired, env={})):
         return True, "Already configured."
-    command = ["claude", "mcp"]
+    command = [shutil.which("claude") or "claude", "mcp"]  # Windows: claude.exe or an npm claude.cmd
     backup = None
     try:
         if old is not None:
@@ -871,7 +958,7 @@ def claude_code_add(ip=None, tok=None):
             removed = subprocess.run(command + ["remove", "watch", "-s", "user"], capture_output=True)
             if removed.returncode:
                 return False, "Could not remove the existing user registration. Backup: " + backup
-        added = subprocess.run(command + ["add", "--scope", "user", "watch", "--", "/usr/bin/python3", "-I", BRIDGE],
+        added = subprocess.run(command + ["add", "--scope", "user", "watch", "--", PY, "-I", BRIDGE],
                                capture_output=True)
         if added.returncode == 0:
             return True, "Bridge registered."
@@ -893,7 +980,8 @@ def claude_code_add(ip=None, tok=None):
 def claude_code_uses_bridge():
     """Claude Code's watch server is this bridge (then a new token needs nothing in Claude Code)"""
     try:
-        out = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run([shutil.which("claude") or "claude", "mcp", "list"], capture_output=True, text=True,
+                             timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     return any(l.startswith("watch:") and "watch_mcp_bridge.py" in l for l in out.splitlines())
@@ -939,7 +1027,7 @@ def pair(args):
         print("Claude Code: the watch MCP server (through the local bridge) was %s." % ("added" if ok else "NOT added (%s)" % msg))
     else:
         print("Claude Code: run this command again with --claude-code, or\n  claude mcp add --scope user watch -- "
-              "/usr/bin/python3 -I %s" % BRIDGE)
+              "%s -I %s" % (PY, BRIDGE))
 
 
 PAIR_STATE = os.path.join(HOME, ".mcpwatch_pair.json")
@@ -948,11 +1036,7 @@ PAIR_LOCK = os.path.join(HOME, ".mcpwatch_pair.lock")
 
 def spawn_autopair():
     """Starts `watch_queue.py autopair` in the background (nobody waits for it)."""
-    try:
-        subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "autopair"], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    except OSError:
-        pass
+    spawn_bg([gui_python(), "-I", os.path.abspath(__file__), "autopair"])
 
 
 def autopair():
@@ -1012,11 +1096,8 @@ def autopair():
         if shutil.which("claude") and not claude_code_uses_bridge():
             # through the bridge Claude Code reads the new token by itself: nothing to ask. Otherwise offer the
             # switch; "Not now" is the default (Return changes nothing), only a click on Update changes it
-            ask = subprocess.run(["osascript", "-e", 'display dialog "MCPWatch is paired. Connect Claude Code to the '
-                                  'watch through the local bridge (no token in its settings; messages reach a '
-                                  'sleeping watch)?" buttons {"Update", "Not now"} '
-                                  'default button "Not now" giving up after 120'], capture_output=True, text=True)
-            if ask.stdout.strip().startswith("button returned:Update,"):
+            if ask_update("MCPWatch is paired. Connect Claude Code to the watch through the local bridge (no token "
+                          "in its settings; messages reach a sleeping watch)?"):
                 ok, msg = claude_code_add(ip, body["token"])
                 mac_notify("MCPWatch", "Claude Code updated" if ok else "Claude Code NOT updated: %s" % msg)
                 log("autopair: Claude Code %s" % ("updated" if ok else "not updated: " + msg))
@@ -1041,6 +1122,8 @@ def main():
         autopair()
     elif cmd == "event":
         event()
+    elif cmd == "hook-event":
+        hook_event()
     elif cmd == "ask":
         msg, buttons = sys.argv[2], sys.argv[3:] or ["Yes", "No"]
         print(json.dumps(post_ask({"type": "choice", "message": msg, "buttons": buttons, "timeout_s": 600}),
