@@ -744,7 +744,7 @@ The same steps as on the Mac, with these differences:
 | Notifications (pairing code, battery) | Notification Center | a notification from the notification area |
 | Live listening | the Swift player `mac/watch_listen` plays on the Mac | `windows\watch_listen.py` plays on the PC (Python and Windows' own audio, winmm): no browser, no PIN to type |
 | `battery_log.py` | `caffeinate -i` keeps the Mac awake | keeps the PC awake by itself |
-| Codex permission hook | tried | written, **not tried** |
+| Codex permission hook | tried | tried (Codex 0.177.1: `codex --ask-for-approval on-request --sandbox read-only` asks for every write) |
 | Token files | mode 600 | in your own profile folder (Windows keeps other users out of it) |
 
 `windows\uninstall.cmd` takes it back out. Linux is not supported for now.

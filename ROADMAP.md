@@ -74,7 +74,9 @@ watch's own Wi-Fi set-up, then voice.)
   Found there: the watch used only the queue that answered its UDP search first and kept it (with the Mac's queue
   running too, the PC's messages waited). Firmware (2026-12-12, `queue_client.c`): every check asks again and looks
   at every queue that answers (up to 4); notices go to all of them. Tried: questions asked on the Mac and the PC while the watch slept both came at its next wake-up and both answers went back.
-  Still open: notifications on Windows; the Codex hook on Windows.
+  ✅ Codex 0.177.1 on the PC (the official release package): its watch MCP server and the permission hook; writing
+  and deleting a file on the desktop were asked on the watch and Allow went back to Codex.
+  Still open: notifications on Windows.
 
 ## 2. Match Buddy where it is ahead
 

@@ -635,6 +635,11 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**Codex on Windows (2026-12-12):** Codex 0.177.1 from its GitHub release (SHA-256 checked, signed by OpenAI)
+in `%LOCALAPPDATA%\Programs\Codex`; the set-up added the watch MCP server and the permission hook. With
+`--ask-for-approval on-request --sandbox read-only` (this Codex has no `untrusted`) creating and deleting
+`Desktop\codex.txt` were asked on the watch; Allow went back and Codex ran them.
+
 **The watch looks at every queue (2026-12-12, ROADMAP 4):** with the queue on the Mac and on the PC, the watch
 used only the queue that answered its UDP broadcast first and kept that address across deep sleep, so the PC's
 questions never came. `queue_client.c`: every check broadcasts again and collects every answer (two rounds of 400 ms
