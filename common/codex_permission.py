@@ -3,7 +3,11 @@
 Written by Codex (OpenAI's coding agent). 2026-12-10, the user's rule (changed by Claude Code): a request over
 1 KB is shown as its first and last ~0.5 KB with "..." between, and Allow is always offered (it used to be taken away
 from a request that did not fit). Also by Claude Code: the watch must sign its answer (claude-collab 31 E1);
-an unsigned one is not used and the question goes to the signed queue."""
+an unsigned one is not used and the question goes to the signed queue. 2026-12-12 (Claude Code): through the queue
+(watch asleep) it waits QUEUE_WAIT_S, no longer 24 h: Codex shows no prompt of its own while the hook waits, and its
+agent ended the "still running" command after about 3 minutes (seen with Codex 0.174 on macOS and 0.177 on Windows),
+so the user could answer nowhere. After QUEUE_WAIT_S the hook ends with no decision, the question leaves the queue
+and Codex asks in its terminal."""
 import json
 import os
 import sys
@@ -12,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import watch_mcp_bridge as bridge
 
 SCREEN_WAIT_S = 60
+QUEUE_WAIT_S = 90  # watch asleep: wait this long for it to look at the queue, then Codex asks in the terminal
 
 
 def permission(event):
@@ -29,7 +34,7 @@ def permission(event):
                            signed=True)
     if reply is None and why.get("reason") in ("not_delivered", "unsigned"):
         answer = bridge.wq.post_ask({"type": "choice", "from_codex": True, "message": message, "buttons": buttons,
-                                     "timeout_s": bridge.wq.PERMISSION_WAIT_S, "screen_timeout_s": SCREEN_WAIT_S, "pid": os.getpid()})
+                                     "timeout_s": QUEUE_WAIT_S, "screen_timeout_s": SCREEN_WAIT_S, "pid": os.getpid()})
     elif reply:
         result = reply.get("result", {})
         if result.get("isError"):

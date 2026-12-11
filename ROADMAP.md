@@ -76,6 +76,14 @@ watch's own Wi-Fi set-up, then voice.)
   at every queue that answers (up to 4); notices go to all of them. Tried: questions asked on the Mac and the PC while the watch slept both came at its next wake-up and both answers went back.
   ✅ Codex 0.177.1 on the PC (the official release package): its watch MCP server and the permission hook; writing
   and deleting a file on the desktop were asked on the watch and Allow went back to Codex.
+  Codex with a sleeping watch (2026-12-12): Codex's agent ends a command whose permission hook waits (after 2 to 3.3
+  minutes, looking every 30 s), so the hook now waits 90 s in the queue and then leaves the request to Codex's
+  terminal prompt. Later: (a) a bridge to `codex app-server` that answers Codex's own approval request
+  (`item/commandExecution/requestApproval`) from the watch - Codex holds the model while its own approval is pending;
+  first a 2-4 h try whether a second client can answer for a terminal session (the Windows TUI already talks to a
+  managed app-server daemon); (b) propose to openai/codex that the same hold covers the PermissionRequest hook
+  (`core/src/tools/approvals.rs`, around `run_permission_request_hooks`). `features.code_mode=false` did not help
+  (tried 2026-12-12: the session still ran commands in exec cells).
   Still open: notifications on Windows.
 
 ## 2. Match Buddy where it is ahead

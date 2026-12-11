@@ -915,11 +915,18 @@ codex mcp add watch -- /usr/bin/python3 -I "$PWD/common/watch_mcp_bridge.py"
 codex mcp get watch
 ~~~
 
-**Verify automatic approval routing.** In a fresh session, request a harmless action that normally requires approval under your current policy. No special watch prompt is needed. The watch offers **Allow**, **Deny** and **Ask in terminal**; a request over 1 KB shows its first and last ~0.5 KB with `...` between (the same rule as every card; since 2026-12-10 **Allow** stays for those too). Codex waits for the hook first and resumes its normal approval flow when the hook returns without a decision. A queued request can wait up to 24 hours while its caller remains active. Once displayed, the watch allows 60 seconds to answer. The outer hook timeout is 86,700 seconds to allow for discovery and delivery overhead.
+**Verify automatic approval routing.** In a fresh session, request a harmless action that normally requires approval under your current policy. No special watch prompt is needed. The watch offers **Allow**, **Deny** and **Ask in terminal**; a request over 1 KB shows its first and last ~0.5 KB with `...` between (the same rule as every card; since 2026-12-10 **Allow** stays for those too). Codex waits for the hook first and resumes its normal approval flow when the hook returns without a decision. Once displayed, the watch allows 60 seconds to answer.
 
-For sleeping-watch approvals, you can add this instruction to your user-level `~/.codex/AGENTS.md` so new sessions keep the original call alive:
-
-> While an MCPWatch approval is pending, continue waiting on the same tool call through quiet polling intervals. Stop if I cancel or the call returns a decision, terminal handoff, timeout or error.
+**A sleeping watch: 90 seconds, then the terminal.** When the watch cannot be reached the request goes to the queue
+and waits there for **90 seconds** (`QUEUE_WAIT_S` in `common/codex_permission.py`; since 2026-12-12, before that up
+to 24 hours). If the watch has not answered by then, the hook ends without a decision, the request leaves the queue
+and Codex asks in its terminal. The reason: while the hook waits, Codex shows no prompt of its own, and its agent
+treats the command as still running: it looks every 30 seconds (each look is a model request) and ended the command
+after 2 to 3.3 minutes in our tries (codex-cli 0.174 on macOS, 0.177.1 on Windows), so a longer wait left the
+request answered nowhere. An instruction in `~/.codex/AGENTS.md` to keep waiting did not hold. To answer Codex on a
+sleeping watch, set **Sleep between checks** to **1 minute** (MCP > Check messages): the watch then picks the
+request up within about 70 seconds. The outer hook timeout (86,700 s) stays as Codex's upper limit. Claude Code is
+not affected: it waits for its hook without asking the model, so its requests still wait up to 24 hours.
 
 <p align="center"><img src="docs/screenshots/permission_codex.jpg" width="205" alt="A Codex permission request on the watch"></p>
 

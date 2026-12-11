@@ -635,6 +635,13 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**Codex permission through the queue: 90 s (2026-12-12):** with the watch asleep, Codex's agent polled the
+waiting command every 30 s and ended it after 124-196 s (three tries on Windows, also seen on macOS); the hook kept
+waiting, so its question stayed in the queue for a Codex that had given up, and on Windows (where Codex does not end
+the hook process) blocked later questions. `common/codex_permission.py` (developed by Codex, changed by Claude Code):
+`QUEUE_WAIT_S = 90`, then no decision and Codex asks in its terminal. Codex's own review (asked by the user) pointed
+to its app-server approval flow as the lasting way; `features.code_mode=false` was tried and did not take effect.
+
 **Queue fixes from the two-computer tests (2026-12-12, `queue_client.c`):** (1) now and then the watch refused
 a Windows PC queue's answer as "not signed" (the same answer passed a moment later; the signature itself checked out
 in Python and in `mcpw_sign.c` built on the Mac): it now logs the lengths read and the signature header's length
