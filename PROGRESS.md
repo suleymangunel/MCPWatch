@@ -625,7 +625,7 @@ the pixels: mean light 0.72 % of the screen against 1.14 % for the navy blueprin
 3.28 %); CPU and animation speed unchanged (the background was already a pre-drawn image). The animations keep their
 old dome geometry: the red "waiting for you" dome was looked at on the watch and kept as it is. The screenshots in
 `docs/screenshots/` were taken again the same evening: `watch_face`, `face_waiting`, `face_working`,
-`face_reply_sent` and `desktop`; `buddy_push_watch` still shows the old background.
+`face_reply_sent`, `desktop` and `buddy_push_watch` (a real folder push from Claude Desktop over Bluetooth).
 
 **Settings → Brightness: a 50% button (2026-12-11, the user's wish):** left of the slider, on one line with it;
 a tap sets 50 % at once (slider, screen, saved). Tested on the watch: the button works, its label is centred, and
