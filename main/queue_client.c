@@ -63,74 +63,98 @@ static char s_host[64] = DEFAULT_HOST;
 static char s_status[64] = "-";
 RTC_DATA_ATTR static int64_t s_last_check;  // epoch s of the last finished check (deep-sleep wakes)
 static volatile bool s_silent;               // timed wake-up: no Morse, no blink delay, screen stays dark
-RTC_DATA_ATTR static uint32_t s_cached_ip;   // survives deep sleep: no mDNS query next time
+/* Every computer that runs the queue (2026-12-12, ROADMAP 4): with the queue on a Mac and on a PC, the watch used
+ * only the one that answered its broadcast first and kept that address, so the other computer's questions waited
+ * until it happened to answer first. Now each check asks again and looks at every queue that answers. */
+#define MAX_QUEUES 4
+RTC_DATA_ATTR static uint32_t s_queues[MAX_QUEUES];  // the queues found last time (survive deep sleep)
+RTC_DATA_ATTR static int s_nqueues;
 
 static void set_status(const char *s)
 {
     snprintf(s_status, sizeof(s_status), "%s", s);
 }
 
-// "Where is the queue?" broadcast; the Mac script answers from its address.
-static bool discover(esp_ip4_addr_t *out)
+static void add_queue(uint32_t *list, int *n, uint32_t a)
 {
-    int sk = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sk < 0) return false;
-    int yes = 1;
-    setsockopt(sk, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
-    struct timeval tv = {.tv_sec = 0, .tv_usec = 400000};
-    setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(8766), .sin_addr.s_addr = htonl(INADDR_BROADCAST)};
-    bool ok = false;
-    for (int i = 0; i < 4 && !ok; i++) {
-        sendto(sk, "MCPWATCH-QUEUE?", 15, 0, (struct sockaddr *)&to, sizeof(to));
-        char buf[32];
-        struct sockaddr_in from;
-        socklen_t fl = sizeof(from);
-        int n = recvfrom(sk, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &fl);
-        if (n > 0) {
-            buf[n] = 0;
-            if (!strncmp(buf, "MCPWATCH-QUEUE", 14)) {
-                out->addr = from.sin_addr.s_addr;
-                ok = true;
-            }
-        }
-    }
-    close(sk);
-    return ok;
+    if (!a) return;
+    for (int i = 0; i < *n; i++)
+        if (list[i] == a) return;
+    if (*n < MAX_QUEUES) list[(*n)++] = a;
 }
 
-static bool resolve(char *ip, size_t len, bool fresh)
+// "Where is the queue?" broadcast; every computer running the queue answers from its address. Collects all the
+// answers: two rounds of 400 ms once one answered (a slower computer gets a second chance), up to four otherwise.
+static void discover(uint32_t *list, int *n)
 {
-    if (s_cached_ip && !fresh) {
-        esp_ip4_addr_t a = {.addr = s_cached_ip};
-        snprintf(ip, len, IPSTR, IP2STR(&a));
-        return true;
+    int sk = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sk < 0) return;
+    int yes = 1;
+    setsockopt(sk, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
+    struct timeval tv = {.tv_sec = 0, .tv_usec = 100000};
+    setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(8766), .sin_addr.s_addr = htonl(INADDR_BROADCAST)};
+    int found_before = *n;
+    for (int i = 0; i < 4; i++) {
+        sendto(sk, "MCPWATCH-QUEUE?", 15, 0, (struct sockaddr *)&to, sizeof(to));
+        int64_t end = esp_timer_get_time() + 400000;
+        while (esp_timer_get_time() < end) {
+            char buf[32];
+            struct sockaddr_in from;
+            socklen_t fl = sizeof(from);
+            int r = recvfrom(sk, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &fl);
+            if (r <= 0) continue;
+            buf[r] = 0;
+            if (!strncmp(buf, "MCPWATCH-QUEUE", 14)) add_queue(list, n, from.sin_addr.s_addr);
+        }
+        if (*n > found_before && i >= 1) break;
     }
+    close(sk);
+}
+
+/* The queues to look at: fresh = ask the network now (mDNS for a set Mac name, and the broadcast), else the ones
+ * found last time. When nobody answers: the last found ones, then the last address kept in NVS. */
+static int resolve(uint32_t *list, bool fresh)
+{
+    if (!fresh && s_nqueues) {
+        memcpy(list, s_queues, sizeof(uint32_t) * s_nqueues);
+        return s_nqueues;
+    }
+    int n = 0;
     char name[64];
     snprintf(name, sizeof(name), "%s", s_host);
     char *dot = strstr(name, ".local");
     if (dot) *dot = 0;
     esp_ip4_addr_t addr = {0};
-    // no Mac name set (the default): skip mDNS, find the queue by broadcast only
-    esp_err_t e = name[0] ? mdns_query_a(name, 1500, &addr) : ESP_ERR_NOT_FOUND;
-    if ((e != ESP_OK || !addr.addr) && discover(&addr)) {
-        e = ESP_OK;
-        ESP_LOGI(TAG, "queue found by broadcast");
+    // no Mac name set (the default): skip mDNS, find the queues by broadcast only
+    if (name[0] && mdns_query_a(name, 1500, &addr) == ESP_OK) add_queue(list, &n, addr.addr);
+    discover(list, &n);
+    if (n) {
+        memcpy(s_queues, list, sizeof(uint32_t) * n);
+        s_nqueues = n;
+        settings_set_i32("q_ip", (int32_t)list[0]);
+        for (int i = 0; i < n; i++) {
+            esp_ip4_addr_t a = {.addr = list[i]};
+            ESP_LOGI(TAG, "queue %d of %d: " IPSTR, i + 1, n, IP2STR(&a));
+        }
+        return n;
     }
-    if (e != ESP_OK || !addr.addr) {
-        int32_t last = settings_get_i32("q_ip", 0);
-        ESP_LOGW(TAG, "queue %s: %s%s", name[0] ? name : "(broadcast)", esp_err_to_name(e),
-                 last ? ", using the last known address" : "");
-        if (!last) return false;
-        addr.addr = (uint32_t)last;
-        snprintf(ip, len, IPSTR, IP2STR(&addr));
-        return true;
+    if (s_nqueues) {
+        ESP_LOGW(TAG, "no queue answered: the ones found last time");
+        memcpy(list, s_queues, sizeof(uint32_t) * s_nqueues);
+        return s_nqueues;
     }
-    s_cached_ip = addr.addr;
-    settings_set_i32("q_ip", (int32_t)addr.addr);
-    snprintf(ip, len, IPSTR, IP2STR(&addr));
-    ESP_LOGI(TAG, "%s is %s", s_host[0] ? s_host : "queue", ip);
-    return true;
+    int32_t last = settings_get_i32("q_ip", 0);
+    ESP_LOGW(TAG, "no queue answered%s", last ? ": the last known address" : "");
+    if (!last) return 0;
+    list[0] = (uint32_t)last;
+    return 1;
+}
+
+static void ip_str(uint32_t a, char *out, size_t len)
+{
+    esp_ip4_addr_t x = {.addr = a};
+    snprintf(out, len, IPSTR, IP2STR(&x));
 }
 
 /* Requests to the queue are signed, the token itself never goes over the network: a device
@@ -250,17 +274,24 @@ bool queue_post_notice(const char *title, const char *text)
     wifi_mgr_status_t st;
     wifi_mgr_get_status(&st);
     if (st.state != WIFI_MGR_CONNECTED) return false;
-    char ip[16];
-    if (!resolve(ip, sizeof(ip), false)) return false;
+    uint32_t list[MAX_QUEUES];
+    int n = resolve(list, false);
+    if (!n) return false;
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "title", title);
     cJSON_AddStringToObject(o, "text", text);
     char *s = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
-    int code = s ? http(ip, "/notice", s, NULL) : -1;
+    bool ok = false;
+    for (int i = 0; s && i < n; i++) {  // every computer shows it
+        char ip[16];
+        ip_str(list[i], ip, sizeof(ip));
+        int code = http(ip, "/notice", s, NULL);
+        ESP_LOGI(TAG, "notice to %s: HTTP %d", ip, code);
+        ok |= code == 200;
+    }
     free(s);
-    ESP_LOGI(TAG, "notice to the Mac: HTTP %d", code);
-    return code == 200;
+    return ok;
 }
 
 // A notice waiting for Wi-Fi: sent by the queue task (no extra task, no extra RAM),
@@ -371,7 +402,6 @@ static bool handle_one(const char *ip)
                    : code == HTTP_UNSIGNED ? "Queue: answer not signed (old watch_queue.py, or not your Mac)"
                                            : "Queue not reachable");
         free(body);
-        if (code < 0) s_cached_ip = 0;  // Mac's address may have changed
         return false;
     }
     cJSON *q = cJSON_Parse(body);
@@ -468,18 +498,21 @@ static bool check_once(void)
 
 static bool check_once_inner(void)
 {
-    char ip[20];
-    if (!resolve(ip, sizeof(ip), false)) {
-        set_status("Mac not found");
-        ESP_LOGW(TAG, "Mac %s not found", s_host[0] ? s_host : "(broadcast)");
+    uint32_t list[MAX_QUEUES];
+    int n = resolve(list, true);  // asked every time: a computer that started its queue since is found too
+    if (!n) {
+        set_status("No queue found");
+        ESP_LOGW(TAG, "queue %s not found", s_host[0] ? s_host : "(broadcast)");
         return false;
     }
-    ESP_LOGI(TAG, "looking at the queue on %s", ip);
     bool any = false;
-    while (handle_one(ip)) any = true;
-    if (s_cached_ip == 0 && resolve(ip, sizeof(ip), true)) {  // address changed: one more try
+    for (int i = 0; i < n; i++) {
+        char ip[16];
+        ip_str(list[i], ip, sizeof(ip));
+        ESP_LOGI(TAG, "looking at the queue on %s", ip);
         while (handle_one(ip)) any = true;
     }
+    if (any) set_status("Answered");  // a later queue's "No waiting question" must not hide it
     return any;
 }
 

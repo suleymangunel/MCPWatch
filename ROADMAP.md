@@ -69,9 +69,10 @@ watch's own Wi-Fi set-up, then voice.)
   The home Wi-Fi was a **Public** network in Windows: the firewall then keeps the watch from reaching the queue.
   ✅ After a restart the queue started from the Startup folder; the firewall prompt (pythonw, Private) let the watch
   in; a queued question and a permission question reached the woken watch through the PC's queue.
-  Still open: the watch uses only the queue that answers its UDP search first (with the Mac's queue running too, the
-  PC's messages wait until the PC happens to answer first): the watch should look at every queue that answers;
-  notifications on Windows; the Codex hook on Windows.
+  Found there: the watch used only the queue that answered its UDP search first and kept it (with the Mac's queue
+  running too, the PC's messages waited). Firmware (2026-12-12, `queue_client.c`): every check asks again and looks
+  at every queue that answers (up to 4); notices go to all of them. Tried: questions asked on the Mac and the PC while the watch slept both came at its next wake-up and both answers went back.
+  Still open: notifications on Windows; the Codex hook on Windows.
 
 ## 2. Match Buddy where it is ahead
 

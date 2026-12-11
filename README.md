@@ -454,7 +454,7 @@ and lock-out as the file manager.
 | **Connection** | **Direct HTTP (token)**, off by default: a client that sends the token itself (`Authorization: Bearer`) is accepted only while it is on; the Mac scripts sign instead and need nothing here. Then the address, the token (26 characters in groups of four, typed as one word; an old 12-character token in two halves, with a hint to renew it) and, with Direct HTTP on, the `claude mcp add` command with a warning. Do not share a photo of this screen. |
 | **Tools** | a switch for each tool; `live_listen_stop` follows **Live listening**. A switched-off tool disappears from `tools/list`; with **Screenshot** off, the `watch://screen` resource is gone too. |
 | **Recent calls** | the last tool calls with their time and result. |
-| **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; **Set timer** needs 15 min or more, less with Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "Mac not found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
+| **Check messages** | the queue: **Check on every wake-up**, **Check every** (1–60 min; **Set timer** needs 15 min or more, less with Developer mode), **Sleep between checks**, **Set timer** / **Cancel timer**, **Check messages now**, and the last result ("No waiting question", "No queue found", "Queue: wrong token", …). See [The queue](#the-queue-questions-while-the-watch-sleeps). |
 | **New token** | asks once more, then makes a new 26-character token (shown big, in groups): the old one stops working at once. The Mac pairs again by itself at its next request (Allow on the watch), or run `watch_queue.py pair --claude-code`. |
 
 ### Settings
@@ -506,7 +506,7 @@ keeps questions until the watch looks:
 1. The bridge (`notify` / `ask_*` for a watch that cannot be reached), Claude Code's or Codex's permission hook
    (watch asleep or MCP off), or `watch_queue.py ask` / `notify` from a shell, puts a question in the queue. The queue server starts by itself if it is not running.
 2. The watch looks at the queue when it wakes: a wrist raise or BOOT (with **Check on every wake-up**), a timed
-   silent wake (**Sleep between checks**), or **Check messages now**. It finds the Mac by a UDP broadcast.
+   silent wake (**Sleep between checks**), or **Check messages now**. It finds the Mac by a UDP broadcast; with the queue on more than one computer (a Mac and a PC, up to 4) it looks at every queue that answers.
 3. The question shows on the watch; the answer goes back to the queue and from there to the hook or the shell.
 4. A permission prompt answered in the terminal first is withdrawn: never shown, or closed on the watch within a
    few seconds.

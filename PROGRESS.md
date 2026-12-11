@@ -635,6 +635,14 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**The watch looks at every queue (2026-12-12, ROADMAP 4):** with the queue on the Mac and on the PC, the watch
+used only the queue that answered its UDP broadcast first and kept that address across deep sleep, so the PC's
+questions never came. `queue_client.c`: every check broadcasts again and collects every answer (two rounds of 400 ms
+once one answered, up to 4 queues), looks at each queue in turn; notices go to all; the last found list (RTC) and
+then NVS `q_ip` when nobody answers; the status "Mac not found" is now "No queue found". Tried: the watch asleep
+with a 1-minute timer, a permission question from Claude Code on the Mac and one on the PC at the same time; on
+waking the watch found 192.168.0.154 and 192.168.0.184, showed both, and both answers (Allow) were applied.
+
 **New watch-face background (2026-12-11, the user's choice):** `TeslaTower.jpeg` (generated with Google Gemini from
 the author's prompt and edited by the author; same 788 x 1505 size and fit as `wtower2.png`) as grey #808080 lines on
 black (`archive/theme_wardenclyffe_generators/tesla_bg.py`; lit variant #E0E0E0 for the scan band). Estimated from
