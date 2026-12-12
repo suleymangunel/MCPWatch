@@ -741,7 +741,7 @@ The same steps as on the Mac, with these differences:
 | Claude Code hooks | `mac/watch_event.sh`, `mac/watch_permission.sh` | `python.exe -I common\watch_queue.py hook-event` / `permission`, written as exec form (no shell: the same with Git Bash or PowerShell) |
 | Claude Desktop config | `~/Library/Application Support/Claude/` | `%APPDATA%\Claude\` (the Microsoft Store install: under `%LOCALAPPDATA%\Packages\Claude_*`) |
 | The queue at login | LaunchAgent `com.mcpwatch.queue` | `MCPWatch queue.cmd` in the Startup folder (no administrator rights); Windows Firewall asks once: allow Python on **private** networks (UDP 8766, TCP 8765). The home Wi-Fi must be a **Private** network (Settings → Network & internet → Wi-Fi → the network → Network profile type): on a Public one the watch cannot reach the queue |
-| Notifications (pairing code, battery) | Notification Center | a notification from the notification area |
+| Notifications (pairing code, battery) | Notification Center | a notification from the notification area (tried: the watch's notice; run the set-up on the desktop, not over SSH, or the queue has no screen to show it on) |
 | Live listening | the Swift player `mac/watch_listen` plays on the Mac | `windows\watch_listen.py` plays on the PC (Python and Windows' own audio, winmm): no browser, no PIN to type |
 | `battery_log.py` | `caffeinate -i` keeps the Mac awake | keeps the PC awake by itself |
 | Codex permission hook | tried | tried (Codex 0.177.1: `codex --ask-for-approval on-request --sandbox read-only` asks for every write) |

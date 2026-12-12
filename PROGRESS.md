@@ -635,6 +635,10 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**Windows notifications (2026-12-12):** the queue started over SSH ran in session 0 (no desktop), so it was
+restarted by a log-in (Startup folder, session 1); a signed `POST /notice` from the Mac, like the watch's low
+battery notice, then showed as a Windows notification (PowerShell NotifyIcon).
+
 **Codex permission through the queue: 90 s (2026-12-12):** with the watch asleep, Codex's agent polled the
 waiting command every 30 s and ended it after 124-196 s (three tries on Windows, also seen on macOS); the hook kept
 waiting, so its question stayed in the queue for a Codex that had given up, and on Windows (where Codex does not end
