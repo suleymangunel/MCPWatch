@@ -20,8 +20,10 @@ void buddy_ui_tick(void);  // from ui_tick (display lock held): finishes a hide 
 bool buddy_linked(void);            // paired, encrypted, and a snapshot came in the last 30 s
 bool buddy_session_running(void);  // linked and a session is generating
 bool buddy_prompt_waiting(void);   // linked and the desktop waits for a permission decision
-bool buddy_sends_prompts(const char *tool);  // false: this desktop did not send this tool's prompt (Windows), hooks ask
-void buddy_left_hook(const char *tool);     // a permission hook for this tool was left to Bluetooth
+// true: leave a Desktop hook for this tool from this IPv4 address (network order) to Bluetooth; false: the hook asks
+// (the linked desktop does not send this tool's prompt - Windows - or the hook comes from another computer)
+bool buddy_sends_prompts(const char *tool, uint32_t ip);
+void buddy_left_hook(const char *tool, uint32_t ip);  // a permission hook for this tool was left to Bluetooth
 void buddy_hook_card(const char *tool, bool open);  // the hook's own question for this tool opened / closed
 
 #define BUDDY_ENTRIES 4

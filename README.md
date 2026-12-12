@@ -867,7 +867,9 @@ Bluetooth link the hooks serve Claude Desktop too. Claude Desktop for Windows se
 seen 2026-12-12): the watch notices that the first time (that question shows on the computer only) and asks for those
 tools through the hook over Wi-Fi from then on; Bash and the like still come over Bluetooth. It keeps this for each
 computer it links with (up to 4, by its Bluetooth address; Claude Desktop for macOS sends every prompt), over deep
-sleep, and shows one card when the same question comes both ways.
+sleep, and shows one card when the same question comes both ways. With Claude Desktop on two computers and
+Bluetooth linked to one, the watch learns the linked computer's IP address from its first question and asks the
+other computer's questions over Wi-Fi (before that, the other computer's first question may show on its screen only).
 
 New Claude Code sessions pick the hooks up. This is the terminal counterpart of Claude Desktop's Hardware Buddy:
 whichever Claude you use, the watch shows what it is doing and lets you approve from the wrist.

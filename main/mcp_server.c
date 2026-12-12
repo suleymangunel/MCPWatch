@@ -1388,9 +1388,16 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     // Windows its file tools' prompts do not come)
     const char *ltool = str_of(in, "tool_name");
     bool desktop_bt = mcp_hook_covered_by_buddy(req);  // Claude Desktop, linked over Bluetooth
-    if (desktop_bt && buddy_sends_prompts(ltool)) {
+    uint32_t from_ip = 0;  // which computer: the linked Desktop or another one (buddy_sends_prompts)
+    {
+        struct sockaddr_in6 a;
+        socklen_t al = sizeof(a);
+        if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &al) == 0)
+            from_ip = a.sin6_family == AF_INET ? ((struct sockaddr_in *)&a)->sin_addr.s_addr : a.sin6_addr.un.u32_addr[3];
+    }
+    if (desktop_bt && buddy_sends_prompts(ltool, from_ip)) {
         ESP_LOGI(TAG, "permission hook from Claude Desktop (%s): left to Hardware Buddy", ltool ? ltool : "?");
-        buddy_left_hook(ltool);
+        buddy_left_hook(ltool, from_ip);
         cJSON_Delete(in);
         return hook_reply_why(req, NULL, NULL, "buddy");
     }

@@ -57,7 +57,10 @@ static EXT_RAM_BSS_ATTR char s_prompt_hint[4096];  // whole: the card keeps a lo
  * NO_PROMPT_US without any prompt (by time: not every heartbeat carries "waiting", seen 32 a minute), the tool of the
  * hook last left to Bluetooth is noted for the linked computer (its Bluetooth identity address, up to NP_PEERS
  * computers), and the Code tab's hook asks on the watch over Wi-Fi for it (buddy_sends_prompts). A prompt for that
- * tool from that computer takes it off again. Kept over deep sleep and reconnects (RTC memory, 4 x 10 bytes). */
+ * tool from that computer takes it off again. Kept over deep sleep and reconnects (RTC memory, 4 x 16 bytes).
+ * The linked computer's IP address is learned too (a hook and a Bluetooth prompt for the same tool within
+ * PAIR_US, or a hook whose wait shows up in the heartbeats): a Desktop hook from another computer (two computers
+ * with Claude Desktop, Bluetooth linked to one) is not left to Bluetooth, where it would show nowhere (2026-12-12). */
 #define NO_PROMPT_US (6 * 1000000LL)
 #define WAIT_GAP_US (15 * 1000000LL)  // no waiting heartbeat this long: a new wait starts the clock again
 #define NP_PEERS 4
@@ -67,11 +70,15 @@ typedef struct {
     uint8_t addr[6];
     uint8_t used;
     uint16_t tools;  // bit i: NP_TOOLS[i]'s prompt does not come over Bluetooth from this computer
+    uint32_t ip;     // its IPv4 address as the hooks come from it, 0 = not known yet
 } np_peer_t;
 static RTC_DATA_ATTR np_peer_t s_np[NP_PEERS];
 static RTC_DATA_ATTR uint8_t s_np_next;  // full: the slot used longest ago is taken over
 static char s_left_tool[32];             // the hook last left to Bluetooth
 static int64_t s_left_us;
+static uint32_t s_left_ip;
+static int64_t s_prompt_at_us;           // when the current Bluetooth prompt came
+#define PAIR_US (3 * 1000000LL)          // a hook and a prompt for one tool this close are the same question
 static int64_t s_wait_first_us, s_wait_last_us;
 static char s_hook_tool[32];             // the hook question open on the watch (over Wi-Fi), or just answered
 static bool s_hook_open;
@@ -100,6 +107,14 @@ static np_peer_t *np_peer(bool create)
     memcpy(p->addr, a, 6);
     p->used = 1;
     return p;
+}
+
+static void np_learn_ip(np_peer_t *p, uint32_t ip)
+{
+    if (!p || !ip || p->ip == ip) return;
+    p->ip = ip;
+    const uint8_t *b = (const uint8_t *)&ip;  // network order
+    ESP_LOGI(TAG, "the linked Claude Desktop's hooks come from %u.%u.%u.%u", b[0], b[1], b[2], b[3]);
 }
 
 static bool np_has(const char *tool)
@@ -515,6 +530,13 @@ static void handle_snapshot(const cJSON *j)
             ESP_LOGI(TAG, "this Claude Desktop sends %s prompts: Bluetooth asks for it again", pt);
             peer->tools &= ~(1u << bit);
         }
+        if (strcmp(id, s_prompt_id)) {
+            s_prompt_at_us = s_last_snap_us;
+            // the hook for this tool came just before: that hook's computer is the linked one
+            if (pt && s_left_ip && !strcmp(pt, s_left_tool) && s_last_snap_us - s_left_us < PAIR_US) {
+                np_learn_ip(np_peer(true), s_left_ip);
+            }
+        }
         // the hook asks the same question on the watch right now (or answered it a moment ago): no second card
         if (pt && strcmp(id, s_prompt_id) && !strcmp(pt, s_hook_tool) &&
             (s_hook_open || s_last_snap_us - s_hook_end_us < HOOK_SAME_US)) {
@@ -528,11 +550,14 @@ static void handle_snapshot(const cJSON *j)
         if (!s_wait_first_us || now - s_wait_last_us > WAIT_GAP_US) s_wait_first_us = now;
         s_wait_last_us = now;
         int bit = np_bit(s_left_tool);
+        // the wait must have begun with that hook (+-PAIR_US): a wait from before is another question, and the hook
+        // may have come from another computer (seen 2026-12-12: a Mac's Bash counted for the linked PC)
         if (bit >= 0 && now - s_wait_first_us >= NO_PROMPT_US && now - s_left_us < 60 * 1000000LL &&
-            !np_has(s_left_tool)) {
+            s_wait_first_us > s_left_us - PAIR_US && !np_has(s_left_tool)) {
             np_peer_t *peer = np_peer(true);
             if (peer) {
                 peer->tools |= 1u << bit;
+                np_learn_ip(peer, s_left_ip);
                 ESP_LOGW(TAG, "this Claude Desktop waits for a %s permission but sends no prompt: its hooks ask over "
                          "Wi-Fi", s_left_tool);
             }
@@ -770,8 +795,16 @@ bool buddy_linked(void)
 }
 bool buddy_session_running(void) { return buddy_linked() && s_running > 0; }
 bool buddy_prompt_waiting(void) { return buddy_linked() && s_waiting > 0; }
-bool buddy_sends_prompts(const char *tool)
+bool buddy_sends_prompts(const char *tool, uint32_t ip)
 {
+    np_peer_t *peer = np_peer(false);
+    if (peer && peer->ip && ip && ip != peer->ip) return false;  // another computer's Desktop: Bluetooth is not its
+    if (ip && (!peer || !peer->ip)) {  // the prompt came first (Bash, ~0.2 s before the hook): learn the address
+        xSemaphoreTake(s_mux, portMAX_DELAY);
+        bool pair = s_prompt && tool && !strcmp(s_prompt_tool, tool) && esp_timer_get_time() - s_prompt_at_us < PAIR_US;
+        xSemaphoreGive(s_mux);
+        if (pair) np_learn_ip(np_peer(true), ip);
+    }
     if (!np_has(tool)) return true;
     // the Bluetooth prompt came first (before the hook): it is on the watch already
     xSemaphoreTake(s_mux, portMAX_DELAY);
@@ -787,10 +820,11 @@ void buddy_hook_card(const char *tool, bool open)
     s_hook_open = open;
 }
 
-void buddy_left_hook(const char *tool)
+void buddy_left_hook(const char *tool, uint32_t ip)
 {
     strlcpy(s_left_tool, tool ? tool : "", sizeof(s_left_tool));
     s_left_us = esp_timer_get_time();
+    s_left_ip = ip;
 }
 
 void buddy_view(buddy_view_t *v)

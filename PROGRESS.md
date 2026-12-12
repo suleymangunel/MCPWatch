@@ -652,6 +652,15 @@ Wi-Fi for it from then on; a prompt for that tool takes it off again. The first 
 shows on the computer only. Tried on the PC: Write and Edit learned, then asked on the watch over Wi-Fi, Bash still
 over Bluetooth, a Write after a Bash still on the watch. A per-minute log line says what the heartbeats carry.
 
+**Two computers with Claude Desktop, Bluetooth linked to one (2026-12-12, `buddy.c`, `mcp_server.c`):** a Desktop
+hook was left to Bluetooth whenever Bluetooth was linked, also when it came from the other computer, so the Mac's
+question showed nowhere on the watch while the PC was linked (seen 05:21 and 05:38), and once the wait of the PC's
+open question made the watch note the Mac's Bash for the PC. The linked computer's IP address is now learned (a
+hook and a Bluetooth prompt for the same tool within 3 s, or a hook whose wait starts in the heartbeats) and kept
+with its entry (+4 bytes, 220 bytes of RTC SLOW in all); a Desktop hook from another address is asked over Wi-Fi.
+A tool is noted only when the wait began with that hook. Tried: PC linked, its Bash over Bluetooth taught
+192.168.0.184; the Mac's Bash then came over Wi-Fi, once, and ran.
+
 **Per computer, and one card (2026-12-12, `buddy.c`):** the list of tools whose prompts do not come over Bluetooth
 was one for the watch, so a Mac after the PC first asked twice (the hook over Wi-Fi, then the Bluetooth card that
 closed at once) and the PC after the Mac had to learn again. It is now kept for each linked computer (its Bluetooth
