@@ -84,6 +84,11 @@ watch's own Wi-Fi set-up, then voice.)
   managed app-server daemon); (b) propose to openai/codex that the same hold covers the PermissionRequest hook
   (`core/src/tools/approvals.rs`, around `run_permission_request_hooks`). `features.code_mode=false` did not help
   (tried 2026-12-12: the session still ran commands in exec cells).
+  ✅ Claude Desktop for Windows, file tools (2026-12-12): its Bluetooth heartbeats carry no prompt for Write / Edit,
+  so the watch learns such tools and asks for them through the hook over Wi-Fi. To report to
+  anthropics/claude-desktop-buddy. Cowork sessions on Windows run no hooks: their file questions stay on the computer.
+  ✅ Signed requests over ~330 bytes (2026-12-12): the SHA hardware's DMA read the PSRAM body wrong; hashed in
+  64-byte pieces now.
   ✅ First message after a restart (2026-12-12): the watch sends an ARP request to each queue computer once a
   minute while MCP is on, so a restarted PC learns its address within a minute.
   ✅ Notifications on Windows (2026-12-12): a signed `POST /notice` (as the watch sends a low battery) showed as a

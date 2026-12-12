@@ -20,6 +20,8 @@ void buddy_ui_tick(void);  // from ui_tick (display lock held): finishes a hide 
 bool buddy_linked(void);            // paired, encrypted, and a snapshot came in the last 30 s
 bool buddy_session_running(void);  // linked and a session is generating
 bool buddy_prompt_waiting(void);   // linked and the desktop waits for a permission decision
+bool buddy_sends_prompts(const char *tool);  // false: this desktop did not send this tool's prompt (Windows), hooks ask
+void buddy_left_hook(const char *tool);     // a permission hook for this tool was left to Bluetooth
 
 #define BUDDY_ENTRIES 4
 typedef struct {

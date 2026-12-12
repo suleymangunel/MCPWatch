@@ -635,6 +635,23 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**Signed requests over ~330 bytes were refused (2026-12-12, `mcpw_sign.c`):** a Claude Desktop file question from
+the PC got 401 and went to the queue (so it showed on the watch after it was answered on the computer). Replayed
+from the Mac: 314 bytes passed, 364 failed, whatever the text. ESP-IDF's SHA driver sends an update longer than
+256 bytes (`SHA_DMA_MODE_THRESHOLD`) to the hardware by DMA, and with the request body in PSRAM the hash came out
+wrong. The HMAC now feeds the hash 64 bytes at a time through a buffer on the stack (block mode). Tried: 264-1014
+bytes and the PC's real request all accepted. Very likely also the cause of the "answer not signed by the queue"
+seen now and then with long notices (the same code checks the queue's answers).
+
+**Claude Desktop for Windows sends no Bluetooth prompt for its file tools (2026-12-12, `buddy.c`):** with Hardware
+Buddy linked, a Code-tab permission hook is left to Bluetooth (one question, not two). On Windows the heartbeats
+then said `waiting 1` but carried no `prompt` for Write and Edit (Bash prompts did come), so those questions showed
+only on the computer. The watch now notes the tool of the hook it left to Bluetooth; when a waiting session sends
+no prompt within 6 s, that tool goes on a list (up to 6, kept over deep sleep), and the hook asks on the watch over
+Wi-Fi for it from then on; a prompt for that tool takes it off again. The first question for such a tool still
+shows on the computer only. Tried on the PC: Write and Edit learned, then asked on the watch over Wi-Fi, Bash still
+over Bluetooth, a Write after a Bash still on the watch. A per-minute log line says what the heartbeats carry.
+
 **The first message after a computer restart (2026-12-12):** after a Windows restart the first question went to
 the queue although the watch was awake with MCP on. The PC had forgotten the watch's hardware address, and its
 broadcast ARP queries were often missed while the watch's Wi-Fi was in power save (measured: no answer within 15 s

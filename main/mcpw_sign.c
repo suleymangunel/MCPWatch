@@ -11,6 +11,22 @@
 #include "psa/crypto.h"
 
 // SHA-256 of up to three parts (mbedTLS 4 keeps its streaming HMAC functions private)
+/* In 64-byte pieces through a buffer on the stack (internal RAM), never one long update (2026-12-12): a longer
+ * update goes to the SHA hardware by DMA, and with the input in PSRAM (request bodies, queue answers) that gave a
+ * wrong hash - every signed request over ~330 bytes was refused (401), and long queue answers looked unsigned now
+ * and then. 64 bytes at a time runs in the hardware's block mode. */
+static int md_update_pieces(mbedtls_md_context_t *ctx, const void *p, size_t n)
+{
+    uint8_t piece[64];
+    for (size_t at = 0; at < n; at += sizeof(piece)) {
+        size_t k = n - at < sizeof(piece) ? n - at : sizeof(piece);
+        memcpy(piece, (const uint8_t *)p + at, k);
+        int r = mbedtls_md_update(ctx, piece, k);
+        if (r) return r;
+    }
+    return 0;
+}
+
 static bool sha256_parts(const void *a, size_t al, const void *b, size_t bl, const void *c, size_t cl,
                          uint8_t out[32])
 {
@@ -18,8 +34,8 @@ static bool sha256_parts(const void *a, size_t al, const void *b, size_t bl, con
     mbedtls_md_context_t ctx;
     mbedtls_md_init(&ctx);
     bool ok = mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) == 0 &&
-              mbedtls_md_starts(&ctx) == 0 && mbedtls_md_update(&ctx, a, al) == 0 &&
-              (!bl || mbedtls_md_update(&ctx, b, bl) == 0) && (!cl || mbedtls_md_update(&ctx, c, cl) == 0) &&
+              mbedtls_md_starts(&ctx) == 0 && md_update_pieces(&ctx, a, al) == 0 &&
+              (!bl || md_update_pieces(&ctx, b, bl) == 0) && (!cl || md_update_pieces(&ctx, c, cl) == 0) &&
               mbedtls_md_finish(&ctx, out) == 0;
     mbedtls_md_free(&ctx);
     return ok;

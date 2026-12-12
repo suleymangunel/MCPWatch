@@ -1381,14 +1381,18 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
         free(body);
         return mcp_auth_refuse(req, auth);
     }
-    if (mcp_hook_covered_by_buddy(req)) {  // Claude Desktop asks over Bluetooth instead
-        free(body);
-        ESP_LOGI(TAG, "permission hook from Claude Desktop: left to Hardware Buddy");
-        return hook_reply_why(req, NULL, NULL, "buddy");
-    }
     cJSON *in = cJSON_Parse(body);
     free(body);
     if (!in) return hook_reply(req, NULL, NULL);
+    // Claude Desktop asks over Bluetooth instead - if it sends this tool's prompt there (buddy_sends_prompts: on
+    // Windows its file tools' prompts do not come)
+    const char *ltool = str_of(in, "tool_name");
+    if (mcp_hook_covered_by_buddy(req) && buddy_sends_prompts(ltool)) {
+        ESP_LOGI(TAG, "permission hook from Claude Desktop (%s): left to Hardware Buddy", ltool ? ltool : "?");
+        buddy_left_hook(ltool);
+        cJSON_Delete(in);
+        return hook_reply_why(req, NULL, NULL, "buddy");
+    }
     char *msg = hook_message(in);
     if (!msg) {
         cJSON_Delete(in);

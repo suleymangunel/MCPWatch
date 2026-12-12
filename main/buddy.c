@@ -51,6 +51,26 @@ static TaskHandle_t s_ask_task;
 static bool s_prompt;                // the last snapshot carried a permission prompt
 static char s_prompt_id[64], s_prompt_tool[48];
 static EXT_RAM_BSS_ATTR char s_prompt_hint[4096];  // whole: the card keeps a long one to its head and tail (ui_ask.h)
+/* Claude Desktop for Windows (seen 2026-12-12) reports "waiting 1" in its heartbeats but sends no "prompt" for some
+ * tools (Write: no prompt; Bash: the prompt comes), so a permission left to Bluetooth showed only on the computer.
+ * When heartbeats have reported a waiting session for NO_PROMPT_US without any prompt (by time: not every heartbeat
+ * carries "waiting", seen 32 a minute), the tool of the hook last left to Bluetooth is counted as one this desktop
+ * does not send, and the Code tab's hook asks on the watch over Wi-Fi for it (buddy_sends_prompts). A prompt for
+ * that tool takes it off the list again. Kept over deep sleep and reconnects. */
+#define NO_PROMPT_US (6 * 1000000LL)
+#define WAIT_GAP_US (15 * 1000000LL)  // no waiting heartbeat this long: a new wait starts the clock again
+#define NO_PROMPT_TOOLS 6
+static RTC_DATA_ATTR char s_np_tools[NO_PROMPT_TOOLS][32];  // tools whose prompt this desktop did not send
+static char s_left_tool[32];                                 // the hook last left to Bluetooth
+static int64_t s_left_us;
+static int64_t s_wait_first_us, s_wait_last_us;
+
+static int np_find(const char *tool)
+{
+    for (int i = 0; i < NO_PROMPT_TOOLS; i++)
+        if (s_np_tools[i][0] && !strcmp(s_np_tools[i], tool)) return i;
+    return -1;
+}
 static char s_handled_id[64];        // last prompt we answered or gave up on: not asked again
 static bool s_asking;                // our question is on the screen
 static char s_asking_id[64];
@@ -437,8 +457,41 @@ static void handle_snapshot(const cJSON *j)
     s_waiting = cJSON_IsNumber(w) ? w->valueint : 0;
     s_total = cJSON_IsNumber(t) ? t->valueint : 0;
     s_last_snap_us = esp_timer_get_time();
+    {  // one line a minute: what the heartbeats carry (a Desktop that never sends "prompt" shows here)
+        static int64_t last_log; static int beats, with_prompt;
+        beats++;
+        if (cJSON_GetObjectItem(j, "prompt")) with_prompt++;
+        if (s_last_snap_us - last_log > 60 * 1000000LL) {
+            ESP_LOGI(TAG, "heartbeats: %d in the last minute, %d with a prompt; running %d, waiting %d", beats,
+                     with_prompt, s_running, s_waiting);
+            last_log = s_last_snap_us; beats = with_prompt = 0;
+        }
+    }
     const cJSON *pr = cJSON_GetObjectItem(j, "prompt");
     const char *id = cJSON_IsObject(pr) ? str_of(pr, "id") : NULL;
+    if (id) {
+        const char *pt = str_of(pr, "tool");
+        int k = pt ? np_find(pt) : -1;
+        if (k >= 0) {
+            ESP_LOGI(TAG, "Claude Desktop sends %s prompts: Bluetooth asks for it again", pt);
+            s_np_tools[k][0] = 0;
+        }
+        s_wait_first_us = 0;
+        s_left_tool[0] = 0;
+    } else if (s_waiting > 0) {
+        int64_t now = s_last_snap_us;
+        if (!s_wait_first_us || now - s_wait_last_us > WAIT_GAP_US) s_wait_first_us = now;
+        s_wait_last_us = now;
+        if (s_left_tool[0] && now - s_wait_first_us >= NO_PROMPT_US && now - s_left_us < 60 * 1000000LL &&
+            np_find(s_left_tool) < 0) {
+            int k = 0;
+            while (k < NO_PROMPT_TOOLS - 1 && s_np_tools[k][0]) k++;
+            strlcpy(s_np_tools[k], s_left_tool, sizeof(s_np_tools[k]));  // full: the last one is replaced
+            ESP_LOGW(TAG, "Claude Desktop waits for a %s permission but sends no prompt: its hooks ask over Wi-Fi",
+                     s_left_tool);
+            s_left_tool[0] = 0;
+        }
+    }
     bool dismiss = false, wake = false;
     xSemaphoreTake(s_mux, portMAX_DELAY);
     if (cJSON_IsNumber(tk)) s_tokens_today = tk->valuedouble;
@@ -455,6 +508,7 @@ static void handle_snapshot(const cJSON *j)
             copy_utf8(s_prompt_tool, sizeof(s_prompt_tool), t ? t : "a tool");
             copy_utf8(s_prompt_hint, sizeof(s_prompt_hint), h ? h : "");
             wake = true;
+            ESP_LOGI(TAG, "prompt from Claude Desktop: %s (%s)", s_prompt_id, s_prompt_tool);
         }
         s_prompt = true;
         dismiss = s_asking && strcmp(s_asking_id, s_prompt_id);  // another prompt replaced ours
@@ -669,6 +723,13 @@ bool buddy_linked(void)
 }
 bool buddy_session_running(void) { return buddy_linked() && s_running > 0; }
 bool buddy_prompt_waiting(void) { return buddy_linked() && s_waiting > 0; }
+bool buddy_sends_prompts(const char *tool) { return !tool || np_find(tool) < 0; }
+
+void buddy_left_hook(const char *tool)
+{
+    strlcpy(s_left_tool, tool ? tool : "", sizeof(s_left_tool));
+    s_left_us = esp_timer_get_time();
+}
 
 void buddy_view(buddy_view_t *v)
 {
