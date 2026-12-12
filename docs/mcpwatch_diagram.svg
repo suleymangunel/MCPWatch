@@ -41,25 +41,25 @@
   <text class="t h" x="130" y="235">CLIENTS</text>
   <rect class="inner" x="90" y="275" width="270" height="110" rx="12"/>
   <text class="t" x="225" y="318" text-anchor="middle" style="font-size:23px;font-weight:700">Claude Code</text>
-  <text class="t xs" x="225" y="344" text-anchor="middle">direct HTTP MCP to the watch</text>
+  <text class="t xs" x="225" y="344" text-anchor="middle">local bridge (stdio → HTTP)</text>
   <text class="t xs" x="225" y="368" text-anchor="middle" style="fill:#ffd58a">+ hooks: status, permissions</text>
   <rect class="inner" x="90" y="405" width="270" height="180" rx="12"/>
   <text class="t" x="225" y="448" text-anchor="middle" style="font-size:23px;font-weight:700">Claude Desktop</text>
   <text class="t xs" x="225" y="480" text-anchor="middle">local bridge (stdio → HTTP)</text>
   <text class="t xs" x="225" y="506" text-anchor="middle">finds the watch on the network</text>
-  <text class="t xs" x="225" y="532" text-anchor="middle">plays live sound on the Mac</text>
+  <text class="t xs" x="225" y="532" text-anchor="middle">plays live sound on the Mac or PC</text>
   <text class="t xs" x="225" y="562" text-anchor="middle" style="fill:#c9a3ff">+ Hardware Buddy over Bluetooth</text>
 
   <!-- 4. queue (Mac) -->
   <rect class="box" x="520" y="520" width="420" height="270" rx="18"/>
   <circle class="num" cx="556" cy="556" r="20"/><text class="t n" x="556" y="563" text-anchor="middle">4</text>
-  <text class="t h" x="590" y="565">QUEUE (MAC)</text>
+  <text class="t h" x="590" y="565">QUEUE (MAC OR PC)</text>
   <text class="t s" x="550" y="610">Holds questions while the watch sleeps</text>
   <text class="t xs" x="550" y="642">• the watch fetches on wake, posts the answer</text>
   <text class="t xs" x="550" y="668">• asleep: a silent check every 15–60 min</text>
   <text class="t xs" x="550" y="694">• Claude Code permission prompts too</text>
-  <text class="t xs" x="550" y="720">• low-battery notices → macOS notification</text>
-  <text class="t xs" x="550" y="746">• watch requests signed (HMAC-SHA256)</text>
+  <text class="t xs" x="550" y="720">• low-battery notices → desktop notification</text>
+  <text class="t xs" x="550" y="746">• requests and answers signed (HMAC-SHA256)</text>
   <text class="t xs" x="550" y="772">• Python standard library, nothing to install</text>
 
   <!-- watch -->
@@ -102,9 +102,9 @@
 
   <!-- arrows: direct MCP -->
   <path class="ln" d="M390 290 H1030" marker-end="url(#arr)"/>
-  <text class="t s" x="710" y="270" text-anchor="middle">Direct MCP and hooks — instant (when the watch is awake)</text>
+  <text class="t s" x="710" y="270" text-anchor="middle">MCP (bridge) and hooks — instant (when the watch is awake)</text>
   <path class="ln dash" d="M390 470 C 560 470, 820 420, 1030 400" marker-end="url(#arr)"/>
-  <text class="t xs" x="640" y="492" text-anchor="middle">Claude Desktop, through the bridge</text>
+  <text class="t xs" x="640" y="492" text-anchor="middle">Claude Desktop, through the same bridge</text>
   <!-- arrows: queue -->
   <path class="red" d="M300 620 C 300 650, 420 630, 520 630" marker-end="url(#arrRed)"/>
   <text class="t xs" x="330" y="676" style="fill:#ff9a88">leave a question or a<tspan x="330" dy="21">permission prompt</tspan><tspan x="330" dy="21">in the queue</tspan></text>
@@ -119,6 +119,6 @@
   <rect class="box" x="60" y="905" width="880" height="125" rx="16"/>
   <circle class="num" cx="96" cy="940" r="20"/><text class="t n" x="96" y="947" text-anchor="middle">6</text>
   <text class="t h" x="130" y="949">NETWORK AND SECURITY</text>
-  <text class="t xs" x="130" y="981">Home Wi-Fi (not exposed to the internet) · Bearer token · watch → queue requests signed</text>
+  <text class="t xs" x="130" y="981">Home Wi-Fi (not exposed to the internet) · requests signed with the token, never sent</text>
   <text class="t xs" x="130" y="1007">PIN with a lock-out after 5 wrong tries · Bluetooth: encrypted, bonded (passkey)</text>
 </svg>
