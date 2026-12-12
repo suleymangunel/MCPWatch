@@ -156,13 +156,13 @@ def is_watch(ip):
         return False
 
 
-def looks_like_watch(ip):
+def looks_like_watch(ip, timeout=PROBE_TIMEOUT):
     """Without the token: the watch answers /mcp with 401 "token required". The scan asks this
     first, so the token goes only to an address that answers like the watch, not to every
     device on the network."""
     try:
         urllib.request.urlopen(urllib.request.Request(
-            "http://%s/mcp" % ip, data=b"{}", headers={"Content-Type": "application/json"}), timeout=PROBE_TIMEOUT)
+            "http://%s/mcp" % ip, data=b"{}", headers={"Content-Type": "application/json"}), timeout=timeout)
     except urllib.error.HTTPError as e:
         try:
             return e.code == 401 and e.read(64).strip() == b"token required"
@@ -204,8 +204,9 @@ def find_watch(force=False):
         except OSError:
             pass
         for ip in cands:
-            # the saved address too is asked without the token first: DHCP may have given it to another device
-            if ip and looks_like_watch(ip) and is_watch(ip):
+            # the saved address too is asked without the token first: DHCP may have given it to another device;
+            # a few tries with longer waits (wq.REACH_TIMEOUTS: missed ARP queries after a restart)
+            if ip and any(looks_like_watch(ip, t) for t in wq.REACH_TIMEOUTS) and is_watch(ip):
                 watch_ip = ip
                 return ip
         prefix = local_prefix()

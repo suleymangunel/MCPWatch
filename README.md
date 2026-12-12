@@ -506,7 +506,9 @@ keeps questions until the watch looks:
 1. The bridge (`notify` / `ask_*` for a watch that cannot be reached), Claude Code's or Codex's permission hook
    (watch asleep or MCP off), or `watch_queue.py ask` / `notify` from a shell, puts a question in the queue. The queue server starts by itself if it is not running.
 2. The watch looks at the queue when it wakes: a wrist raise or BOOT (with **Check on every wake-up**), a timed
-   silent wake (**Sleep between checks**), or **Check messages now**. It finds the Mac by a UDP broadcast; with the queue on more than one computer (a Mac and a PC, up to 4) it looks at every queue that answers.
+   silent wake (**Sleep between checks**), or **Check messages now**. It finds the Mac by a UDP broadcast; with the queue on more than one computer (a Mac and a PC, up to 4) it looks at every queue that answers. While the MCP
+   server is on, the watch also sends each of those computers an ARP request once a minute, so a computer that has just
+   restarted learns the watch's address within a minute and its first message goes straight to the watch, not to the queue.
 3. The question shows on the watch; the answer goes back to the queue and from there to the hook or the shell.
 4. A permission prompt answered in the terminal first is withdrawn: never shown, or closed on the watch within a
    few seconds.

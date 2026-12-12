@@ -606,6 +606,17 @@ def looks_like_watch(host, timeout=2):
         return False
 
 
+# A computer that has not talked to the watch for a while (e.g. just restarted) may need a few tries: the watch's
+# Wi-Fi power save misses some address (ARP) queries. With one short try, an awake watch looked asleep and the first
+# message after a Windows restart went to the queue until the next check (2026-12-12). Up to ~6.5 s when it sleeps.
+REACH_TIMEOUTS = (1.5, 2, 3)
+
+
+def watch_reachable(host):
+    """looks_like_watch, tried again with longer waits before the watch counts as asleep"""
+    return any(looks_like_watch(host, t) for t in REACH_TIMEOUTS)
+
+
 def find_tool_use(tpath, name, tool_input):
     """The id of the newest tool_use in the transcript with this tool name and input."""
     if not tpath:
@@ -680,7 +691,7 @@ def permission():
     host, tok = watch_host(), token()
     if not tok:
         spawn_autopair()  # no token yet: pair in the background (Allow on the watch); the terminal asks now
-    if host and tok and not looks_like_watch(host):
+    if host and tok and not watch_reachable(host):
         log("permission: %s does not answer like the watch - to the queue" % host)
         host = ""
     if host and tok:
@@ -763,7 +774,7 @@ def event():
     if ti:
         o["tool_input"] = {k: ti[k][:400] for k in EVENT_KEYS if isinstance(ti.get(k), str)}
     host = watch_host()
-    if not host or not token() or not looks_like_watch(host):
+    if not host or not token() or not watch_reachable(host):
         return
     try:
         r, _ = watch_post(host, "/hook/event", json.dumps(o).encode(), {

@@ -22,6 +22,9 @@
 #include "freertos/task.h"
 #include "lwip/ip4_addr.h"
 #include "lwip/sockets.h"
+#include "lwip/etharp.h"
+#include "lwip/netif.h"
+#include "lwip/tcpip.h"
 #include "file_server.h"
 #include "mcp_server.h"
 #include "mdns.h"
@@ -562,6 +565,27 @@ void queue_gate_mcp(void) { s_gate_mcp = true; }
 
 static bool timed_due(void);
 
+/* While the MCP server is on: an ARP request to every queue computer once a minute (2026-12-12). A computer that has
+ * just restarted does not know the watch's hardware address, and its broadcast ARP queries are often missed while
+ * the watch's Wi-Fi is in power save (measured on a Windows PC: no answer within 15 s in 3 of 6 tries), so the first
+ * message after a restart went to the queue. A computer that gets an ARP request for its own address records the
+ * sender (RFC 826), so it can reach the watch directly from then on. One small packet per computer per minute. */
+static void arp_ask(void *arg)
+{
+    ip4_addr_t a = {.addr = (uint32_t)(uintptr_t)arg};
+    if (netif_default) etharp_request(netif_default, &a);
+}
+
+static void arp_tick(void)
+{
+    static int64_t last;
+    if (!mcp_running() || !s_nqueues) return;
+    int64_t now = esp_timer_get_time();
+    if (last && now - last < 60 * 1000000LL) return;
+    last = now;
+    for (int i = 0; i < s_nqueues && i < MAX_QUEUES; i++) tcpip_callback(arp_ask, (void *)(uintptr_t)s_queues[i]);
+}
+
 static void queue_task(void *arg)
 {
     (void)arg;
@@ -578,6 +602,7 @@ static void queue_task(void *arg)
         }
         if (!start) start = esp_timer_get_time();
         notice_tick();
+        arp_tick();
         if (timed_due() && !s_now && !s_round) {  // the timer ran out while the watch is awake
             s_now_at = esp_timer_get_time();
             s_busy = true;

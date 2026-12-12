@@ -84,6 +84,8 @@ watch's own Wi-Fi set-up, then voice.)
   managed app-server daemon); (b) propose to openai/codex that the same hold covers the PermissionRequest hook
   (`core/src/tools/approvals.rs`, around `run_permission_request_hooks`). `features.code_mode=false` did not help
   (tried 2026-12-12: the session still ran commands in exec cells).
+  ✅ First message after a restart (2026-12-12): the watch sends an ARP request to each queue computer once a
+  minute while MCP is on, so a restarted PC learns its address within a minute.
   ✅ Notifications on Windows (2026-12-12): a signed `POST /notice` (as the watch sends a low battery) showed as a
   Windows notification from the queue started by the Startup folder. A queue started over SSH runs in session 0 and
   shows nothing: the set-up is meant to run on the desktop.

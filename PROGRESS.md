@@ -635,6 +635,17 @@ push. New `mac/watch_listen.py`: live listening on Windows without a browser (We
 ctypes; checked from the Mac with `--no-play --record`: 5.8 s recorded, ends when the watch stops). The Walkie-page
 fallback in the bridge is gone. The PC's Wi-Fi was a Public network: noted in README.
 
+**The first message after a computer restart (2026-12-12):** after a Windows restart the first question went to
+the queue although the watch was awake with MCP on. The PC had forgotten the watch's hardware address, and its
+broadcast ARP queries were often missed while the watch's Wi-Fi was in power save (measured: no answer within 15 s
+in 3 of 6 tries; with the file server on, i.e. no power save, all 6 answered). Two changes: the watch sends a direct
+ARP request to every queue computer once a minute while the MCP server is on (`arp_tick()` in `queue_client.c`; a
+computer asked for its own address records the sender, RFC 826), and `common/` checks a saved address with longer
+waits (`REACH_TIMEOUTS` 1.5 / 2 / 3 s, `watch_reachable()`). Tried: the PC's entry deleted three times came back by
+itself after 31, 61 and 60 s; after a restart the first question went straight to the watch. Battery: at most about
+0.3 mAh an hour with two computers (the radio awake ~100 ms per packet), under a thousandth of the MCP-on drain; S1,
+S2 and S4 run no such code (MCP or Wi-Fi off).
+
 **Windows notifications (2026-12-12):** the queue started over SSH ran in session 0 (no desktop), so it was
 restarted by a log-in (Startup folder, session 1); a signed `POST /notice` from the Mac, like the watch's low
 battery notice, then showed as a Windows notification (PowerShell NotifyIcon).
