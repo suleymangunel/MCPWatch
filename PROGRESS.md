@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-12-10 · Firmware version: `v1.2.1` (`PROJECT_VER` in `CMakeLists.txt`; `main/version.h` reads it)
+Last updated: 2026-12-12 · Firmware version: `v1.2.1` (the first public release will be `v1.2.2`) (`PROJECT_VER` in `CMakeLists.txt`; `main/version.h` reads it)
 
 ## 1. Project goal
 
@@ -11,20 +11,24 @@ that offers tools to Claude; the user sees the question on the watch and answers
 
 The project is also being developed as an example for an article (diagram: `docs/mcpwatch_diagram.png`).
 
-Core constraint: **nothing gets installed on the Mac (apart from Apple's Command Line Tools); everything lives in the watch.** The Mac-side helpers
-use only macOS built-in tools (the Python standard library, Swift, caffeinate).
+Core constraint: **nothing gets installed on the computer (apart from Apple's Command Line Tools on a Mac, or Python
+on Windows); everything lives in the watch.** The helpers use only built-in tools (the Python standard library,
+Swift, caffeinate; on Windows the Startup folder, PowerShell, winmm).
 
 ### Core components of the system
-1. **MCP server** (on the watch) — `POST /mcp`, JSON-RPC 2.0 over HTTP, `Authorization: Bearer <token>`.
+1. **MCP server** (on the watch) — `POST /mcp`, JSON-RPC 2.0 over HTTP, signed requests (`MCPW-HMAC`; a `Bearer`
+   token only with Direct HTTP on, since 2026-12-11).
 2. **Tools** — `ask_choice` (message + 1–4 buttons), `ask_text` (message + Turkish keyboard),
    `live_listen_start(minutes)` / `live_listen_stop` (switch the microphone on/off silently),
    `screenshot` (JPEG of the screen, silent, nothing saved), `notify` (a message, no answer), `motion` (the
    accelerometer as numbers), `battery`.
 3. **User interface** — question screen, buttons, keyboard; vibration, chime, Morse sound; watch-face line and tower animation.
-4. **Queue (Mac)** — `common/watch_queue.py`; holds questions while the watch is asleep.
+4. **Queue (Mac or PC)** — `common/watch_queue.py`; holds questions while the watch is asleep (the watch looks at
+   every queue on the network, up to 4).
 5. **Clients** — Claude Code, Claude Desktop and Codex, all through the `common/watch_mcp_bridge.py` stdio bridge
    (direct HTTP MCP stays possible); Codex permission prompts through `common/codex_permission.py` (developed by Codex).
-6. **Network and security** — home Wi-Fi not exposed to the internet, Bearer token, PIN for live listening and files.
+6. **Network and security** — home Wi-Fi not exposed to the internet, a token handed over by pairing and then only
+   used to sign, PIN for live listening and files.
 7. **Bluetooth** — Claude Desktop's Hardware Buddy protocol (`main/ble.c`, `main/buddy.c`): permission prompts,
    session state, folder push to the SD card.
 
@@ -537,7 +541,9 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 - **Tearing when switching to the Level screen** (partial 50-line buffer + expensive shadows).
 - **Scrolling does not follow the finger**; the page jumps once the gesture ends.
-- **Queue delivery stops while the Mac sleeps** (`sleep 1`, `womp 0`); `caffeinate` was used for tests.
+- **Queue delivery stops while the computer sleeps** (Mac: `sleep 1`, `womp 0`; `caffeinate` was used for tests).
+- **Claude Desktop for Windows** sends no Bluetooth prompt for Write / Edit: the watch learns it and asks through
+  the hook, but the first such question (and every one from a Cowork session) shows on the computer only.
 - **The watch IP can change via DHCP**; the bridge and the hooks find it again (`~/.mcpwatch_ip`, then a /24 scan);
   only the optional direct HTTP set-up keeps a fixed IP.
 - Battery measured only for the S1–S6 settings (README "Battery life (measured)"); no full 0 % discharge (a Bluetooth
@@ -624,6 +630,8 @@ start), `mcpwatch_setup.py` (exec-form hooks, Claude Desktop config path, Startu
 `watch_mcp_bridge.py` (Walkie page in the browser), `battery_log.py` (keeps the PC awake); `mac\install.cmd` /
 `uninstall.cmd`; `.gitattributes` keeps CRLF for `.cmd`. Tested on the Mac: `test/platform_test.py` 21 checks,
 `bridge_test.py`, sign tests; macOS behaviour unchanged. Windows: CI job "Helpers on Windows"; not yet tried on a PC.
+
+## 2026-12-12 — Windows on a real PC, two computers, Claude Desktop over Bluetooth
 
 **Windows on a real PC (2026-12-12, ROADMAP 4):** a Windows 11 PC reached over SSH; Python 3.12, Git, Claude Code
 installed with the official installers. `install.cmd --yes`: hooks, Startup-folder queue; Claude Desktop (Store
@@ -712,6 +720,8 @@ once one answered, up to 4 queues), looks at each queue in turn; notices go to a
 then NVS `q_ip` when nobody answers; the status "Mac not found" is now "No queue found". Tried: the watch asleep
 with a 1-minute timer, a permission question from Claude Code on the Mac and one on the PC at the same time; on
 waking the watch found 192.168.0.154 and 192.168.0.184, showed both, and both answers (Allow) were applied.
+
+## 2026-12-11 (continued)
 
 **New watch-face background (2026-12-11, the user's choice):** `TeslaTower.jpeg` (generated with Google Gemini from
 the author's prompt and edited by the author; same 788 x 1505 size and fit as `wtower2.png`) as grey #808080 lines on

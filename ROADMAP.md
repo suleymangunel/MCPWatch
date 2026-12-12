@@ -7,12 +7,13 @@ Goal: a watch that does everything Anthropic's maker example
 > works only while Claude Desktop is in developer mode and is not an officially supported product feature, so it may
 > change. MCPWatch is built on MCP, an open standard; MCP stays the main path, Bluetooth is the extra one.
 
-Project rule for every item: **nothing gets installed on the computer** (apart from Apple's Command Line Tools). Built-in macOS tools only (Python standard
-library, Swift, launchd).
+Project rule for every item: **nothing gets installed on the computer** (apart from Apple's Command Line Tools on a
+Mac, or Python on Windows). Built-in tools only (Python standard library, Swift, launchd; on Windows the Startup
+folder, PowerShell, winmm).
 
 Status: ✅ done · 🟡 partly there · ⬜ not started
 
-**Suggested order (updated 2026-12-10):** 1 (live with the public repository, 2026-12-11) → 16 → 9 → 2 → 11
+**Suggested order (updated 2026-12-12):** 1 (live with the public repository, 2026-12-14) → 16 → 9 → 2 → 11
 (3, 5, 13, 18 and 19 are done: next the demo video people see first, then the battery numbers they ask for, then the
 watch's own Wi-Fi set-up, then voice.)
 
@@ -67,7 +68,7 @@ watch's own Wi-Fi set-up, then voice.)
   and Deny), live listening on the PC's speaker, Hardware Buddy over Bluetooth with folder push.
   Found there: a PC that has not talked to the watch for a while may need a few tries before the watch answers
   (Wi-Fi power save on the watch misses some ARP queries); pairing now tries the known address 5 times. The lasting
-  fix belongs on the watch (a gratuitous ARP when it wakes, or less power save while the MCP server is on).
+  fix on the watch is done too: an ARP request to each queue computer once a minute while MCP is on (below).
   The home Wi-Fi was a **Public** network in Windows: the firewall then keeps the watch from reaching the queue.
   ✅ After a restart the queue started from the Startup folder; the firewall prompt (pythonw, Private) let the watch
   in; a queued question and a permission question reached the woken watch through the PC's queue.
@@ -85,8 +86,11 @@ watch's own Wi-Fi set-up, then voice.)
   (`core/src/tools/approvals.rs`, around `run_permission_request_hooks`). `features.code_mode=false` did not help
   (tried 2026-12-12: the session still ran commands in exec cells).
   ✅ Claude Desktop for Windows, file tools (2026-12-12): its Bluetooth heartbeats carry no prompt for Write / Edit,
-  so the watch learns such tools and asks for them through the hook over Wi-Fi. To report to
-  anthropics/claude-desktop-buddy. Cowork sessions on Windows run no hooks: their file questions stay on the computer.
+  so the watch learns such tools (for each computer, by its Bluetooth address) and asks for them through the hook
+  over Wi-Fi, with one card when the same question comes both ways. With Desktop on two computers, the linked one's
+  IP address is learned, so the other one's hooks are not left to Bluetooth. To report to Anthropic through Claude
+  Desktop's feedback (claude-desktop-buddy is not maintained; text in the collab repository, 37). Cowork sessions on
+  Windows run no hooks: their file questions stay on the computer.
   ✅ Signed requests over ~330 bytes (2026-12-12): the SHA hardware's DMA read the PSRAM body wrong; hashed in
   64-byte pieces now.
   ✅ First message after a restart (2026-12-12): the watch sends an ARP request to each queue computer once a
@@ -174,7 +178,8 @@ watch's own Wi-Fi set-up, then voice.)
   `.github/workflows/build.yml`: a clean firmware build in `espressif/idf:v6.1` (binaries kept as an artifact),
   the host tests (wrist wake, timekeeper, level maths, storage paths, BMP header, watch <-> queue signatures, the Mac
   bridge with a sleeping watch in `test/bridge_test.py`, written by Codex), a syntax check and
-  `shellcheck` for the Mac helpers on every push; the status badge is in the README. A release workflow
+  `shellcheck` for the Mac helpers on every push, and since 2026-12-11 a Windows runner (`platform_test.py`,
+  `bridge_test.py`, `install.cmd --dry-run`); the status badge is in the README. A release workflow
   (`release.yml`) builds a version tag into a GitHub Release and the install page. Still to come with the public
   repository: building `mac/watch_listen.swift` on a macOS runner.
 
@@ -202,10 +207,12 @@ watch's own Wi-Fi set-up, then voice.)
   long card is drawn as 6-line labels (one long label made it crawl) and question text is kept to 1 KB. The real fix
   is a whole-screen buffer in PSRAM sent in step with the panel; a 20-line buffer was slower (item 19).
 
-- ⬜ **22. Wrong signatures on long answers (seen once, 2026-12-10)**
+- ✅ **22. Wrong signatures on long answers (seen once, 2026-12-10)** — *very likely fixed 2026-12-12*
   Two long MCP answers came with a signature that did not match; not reproduced after a restart (PROGRESS.md,
-  2026-12-10, "Open"). A one-hour test (348 signed long answers) found none. If it shows again: log the
-  received bytes, `Content-Length` and the nonce; a fix that hashes through an internal buffer is ready.
+  2026-12-10, "Open"). A one-hour test (348 signed long answers) found none. 2026-12-12: every signed request over
+  ~330 bytes was refused, reproducibly - the SHA hardware's DMA read a PSRAM buffer wrong. The watch now hashes in
+  64-byte pieces through a stack buffer (`mcpw_sign.c`), the fix that was kept ready here; the same code signs the
+  watch's long answers.
 
 ---
 

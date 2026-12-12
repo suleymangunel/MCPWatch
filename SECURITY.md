@@ -17,11 +17,13 @@ Only the latest release (and `main`) gets fixes. Update with the [install page](
 The full list is in the README, section [Security](README.md#security). In short:
 
 - **Designed for a home network that is not reachable from the internet.** MCP, the hooks and the web pages use
-  plain HTTP. A device on the same network that captures traffic can read the MCP token and then use the watch's
-  tools, including the silent microphone.
+  plain HTTP. The computer signs its requests instead of sending the token, so the token crosses the network only
+  once, when a computer is paired (and on every request in the optional Direct HTTP set-up). A device on the same
+  network that captures that can use the watch's tools, including the silent microphone; one that captures other
+  traffic can read the questions, answers and screenshots going by.
 - **Protected:** every MCP and hook call needs the token (130 bits); the file manager and live listening need a
-  6-digit PIN with a lock-out per address and a global limit; the watch and the Mac queue sign their requests and answers instead of
-  sending the token; the token goes only to an address that answers like the watch without it; Bluetooth needs a
+  6-digit PIN with a lock-out per address and a global limit; the computer, the watch and the queue sign their requests and
+  answers instead of sending the token; the token goes only to an address that answers like the watch without it; Bluetooth needs a
   passkey pairing and an encrypted link; browsers are refused on `/mcp` and on the queue.
 - **Not protected (known):** traffic on the home network is not encrypted (plain HTTP), and the watch's flash is not
   encrypted (USB access reveals Wi-Fi passwords, the token and Bluetooth keys). A watch set up before 2026-12-05
