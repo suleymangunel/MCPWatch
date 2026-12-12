@@ -20,6 +20,7 @@ bool ble_is_enabled(void);
 const char *ble_name(void);    // the advertised name (valid once the stack runs)
 bool ble_connected(void);
 bool ble_encrypted(void);      // the link is encrypted (paired / bonded)
+bool ble_peer_id(uint8_t out[6]);  // the linked computer's identity address
 // Sends one JSON line (a '\n' is added) as notifications on the NUS TX
 // characteristic, split at the MTU. False when not connected / not encrypted.
 bool ble_send_line(const char *json);

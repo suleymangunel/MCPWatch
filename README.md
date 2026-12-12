@@ -865,7 +865,9 @@ terminal, `claude-desktop` in the app), and while Hardware Buddy is linked over 
 Desktop sessions to it: one question per permission (Allow / Deny over Bluetooth) and no double status. Without the
 Bluetooth link the hooks serve Claude Desktop too. Claude Desktop for Windows sends no Bluetooth prompt for its file tools (Write, Edit;
 seen 2026-12-12): the watch notices that the first time (that question shows on the computer only) and asks for those
-tools through the hook over Wi-Fi from then on; Bash and the like still come over Bluetooth.
+tools through the hook over Wi-Fi from then on; Bash and the like still come over Bluetooth. It keeps this for each
+computer it links with (up to 4, by its Bluetooth address; Claude Desktop for macOS sends every prompt), over deep
+sleep, and shows one card when the same question comes both ways.
 
 New Claude Code sessions pick the hooks up. This is the terminal counterpart of Claude Desktop's Hardware Buddy:
 whichever Claude you use, the watch shows what it is doing and lets you approve from the wrist.

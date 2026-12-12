@@ -1387,7 +1387,8 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     // Claude Desktop asks over Bluetooth instead - if it sends this tool's prompt there (buddy_sends_prompts: on
     // Windows its file tools' prompts do not come)
     const char *ltool = str_of(in, "tool_name");
-    if (mcp_hook_covered_by_buddy(req) && buddy_sends_prompts(ltool)) {
+    bool desktop_bt = mcp_hook_covered_by_buddy(req);  // Claude Desktop, linked over Bluetooth
+    if (desktop_bt && buddy_sends_prompts(ltool)) {
         ESP_LOGI(TAG, "permission hook from Claude Desktop (%s): left to Hardware Buddy", ltool ? ltool : "?");
         buddy_left_hook(ltool);
         cJSON_Delete(in);
@@ -1401,6 +1402,8 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     const char *tool = str_of(in, "tool_name");
     char toolname[24];
     snprintf(toolname, sizeof(toolname), "hook:%s", tool ? tool : "?");
+    char tool_copy[32];
+    strlcpy(tool_copy, tool ? tool : "", sizeof(tool_copy));
     cJSON_Delete(in);
 
     static const char *const btns[] = {"Allow", "Deny", "Ask in terminal"};
@@ -1408,7 +1411,10 @@ esp_err_t mcp_hook_handle(httpd_req_t *req)
     s_hook_fd = httpd_req_to_sockfd(req);
     s_hook_watch = true;
     if (psram_task_start(&s_hook_watch_t, hook_watch_task, "hook_watch", 3072, 3, NULL) != ESP_OK) s_hook_watch = false;
+    // a Bluetooth prompt for the same tool from that Desktop now is the same question (not a terminal's)
+    if (desktop_bt) buddy_hook_card(tool_copy, true);
     ui_ask_result_t r = ui_ask_choice(false, msg, btns, 3, HOOK_ASK_S, &idx);
+    if (desktop_bt) buddy_hook_card(tool_copy, false);
     free(msg);
     s_hook_fd = -1;
     for (int i = 0; i < 20 && s_hook_watch; i++) vTaskDelay(pdMS_TO_TICKS(50));  // let the watcher end

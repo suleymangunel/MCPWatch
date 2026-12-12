@@ -52,25 +52,63 @@ static bool s_prompt;                // the last snapshot carried a permission p
 static char s_prompt_id[64], s_prompt_tool[48];
 static EXT_RAM_BSS_ATTR char s_prompt_hint[4096];  // whole: the card keeps a long one to its head and tail (ui_ask.h)
 /* Claude Desktop for Windows (seen 2026-12-12) reports "waiting 1" in its heartbeats but sends no "prompt" for some
- * tools (Write: no prompt; Bash: the prompt comes), so a permission left to Bluetooth showed only on the computer.
- * When heartbeats have reported a waiting session for NO_PROMPT_US without any prompt (by time: not every heartbeat
- * carries "waiting", seen 32 a minute), the tool of the hook last left to Bluetooth is counted as one this desktop
- * does not send, and the Code tab's hook asks on the watch over Wi-Fi for it (buddy_sends_prompts). A prompt for
- * that tool takes it off the list again. Kept over deep sleep and reconnects. */
+ * tools (Write, Edit: no prompt; Bash: the prompt comes); Claude Desktop for macOS sends them all. A permission
+ * left to Bluetooth then showed only on the computer. When heartbeats have reported a waiting session for
+ * NO_PROMPT_US without any prompt (by time: not every heartbeat carries "waiting", seen 32 a minute), the tool of the
+ * hook last left to Bluetooth is noted for the linked computer (its Bluetooth identity address, up to NP_PEERS
+ * computers), and the Code tab's hook asks on the watch over Wi-Fi for it (buddy_sends_prompts). A prompt for that
+ * tool from that computer takes it off again. Kept over deep sleep and reconnects (RTC memory, 4 x 10 bytes). */
 #define NO_PROMPT_US (6 * 1000000LL)
 #define WAIT_GAP_US (15 * 1000000LL)  // no waiting heartbeat this long: a new wait starts the clock again
-#define NO_PROMPT_TOOLS 6
-static RTC_DATA_ATTR char s_np_tools[NO_PROMPT_TOOLS][32];  // tools whose prompt this desktop did not send
-static char s_left_tool[32];                                 // the hook last left to Bluetooth
+#define NP_PEERS 4
+static const char *const NP_TOOLS[] = {"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "PowerShell", "WebFetch",
+                                        "WebSearch", "Read", "Glob", "Grep", "Task", "Agent", "Skill", "mcp__"};
+typedef struct {
+    uint8_t addr[6];
+    uint8_t used;
+    uint16_t tools;  // bit i: NP_TOOLS[i]'s prompt does not come over Bluetooth from this computer
+} np_peer_t;
+static RTC_DATA_ATTR np_peer_t s_np[NP_PEERS];
+static RTC_DATA_ATTR uint8_t s_np_next;  // full: the slot used longest ago is taken over
+static char s_left_tool[32];             // the hook last left to Bluetooth
 static int64_t s_left_us;
 static int64_t s_wait_first_us, s_wait_last_us;
+static char s_hook_tool[32];             // the hook question open on the watch (over Wi-Fi), or just answered
+static bool s_hook_open;
+static int64_t s_hook_end_us;
+#define HOOK_SAME_US (5 * 1000000LL)     // a Bluetooth prompt this soon after the hook's answer is the same question
 
-static int np_find(const char *tool)
+static int np_bit(const char *tool)
 {
-    for (int i = 0; i < NO_PROMPT_TOOLS; i++)
-        if (s_np_tools[i][0] && !strcmp(s_np_tools[i], tool)) return i;
+    if (!tool) return -1;
+    if (!strncmp(tool, "mcp__", 5)) return 14;
+    for (int i = 0; i < 14; i++)
+        if (!strcmp(NP_TOOLS[i], tool)) return i;
     return -1;
 }
+
+static np_peer_t *np_peer(bool create)
+{
+    uint8_t a[6];
+    if (!ble_peer_id(a)) return NULL;
+    for (int i = 0; i < NP_PEERS; i++)
+        if (s_np[i].used && !memcmp(s_np[i].addr, a, 6)) return &s_np[i];
+    if (!create) return NULL;
+    np_peer_t *p = &s_np[s_np_next % NP_PEERS];
+    s_np_next = (s_np_next + 1) % NP_PEERS;
+    memset(p, 0, sizeof(*p));
+    memcpy(p->addr, a, 6);
+    p->used = 1;
+    return p;
+}
+
+static bool np_has(const char *tool)
+{
+    int b = np_bit(tool);
+    np_peer_t *p = b >= 0 ? np_peer(false) : NULL;
+    return p && (p->tools & (1u << b));
+}
+
 static char s_handled_id[64];        // last prompt we answered or gave up on: not asked again
 static bool s_asking;                // our question is on the screen
 static char s_asking_id[64];
@@ -471,10 +509,17 @@ static void handle_snapshot(const cJSON *j)
     const char *id = cJSON_IsObject(pr) ? str_of(pr, "id") : NULL;
     if (id) {
         const char *pt = str_of(pr, "tool");
-        int k = pt ? np_find(pt) : -1;
-        if (k >= 0) {
-            ESP_LOGI(TAG, "Claude Desktop sends %s prompts: Bluetooth asks for it again", pt);
-            s_np_tools[k][0] = 0;
+        int bit = np_bit(pt);
+        np_peer_t *peer = bit >= 0 ? np_peer(false) : NULL;
+        if (peer && (peer->tools & (1u << bit))) {
+            ESP_LOGI(TAG, "this Claude Desktop sends %s prompts: Bluetooth asks for it again", pt);
+            peer->tools &= ~(1u << bit);
+        }
+        // the hook asks the same question on the watch right now (or answered it a moment ago): no second card
+        if (pt && strcmp(id, s_prompt_id) && !strcmp(pt, s_hook_tool) &&
+            (s_hook_open || s_last_snap_us - s_hook_end_us < HOOK_SAME_US)) {
+            ESP_LOGI(TAG, "prompt %s (%s): the hook asks it on the watch already - not shown twice", id, pt);
+            copy_utf8(s_handled_id, sizeof(s_handled_id), id);
         }
         s_wait_first_us = 0;
         s_left_tool[0] = 0;
@@ -482,13 +527,15 @@ static void handle_snapshot(const cJSON *j)
         int64_t now = s_last_snap_us;
         if (!s_wait_first_us || now - s_wait_last_us > WAIT_GAP_US) s_wait_first_us = now;
         s_wait_last_us = now;
-        if (s_left_tool[0] && now - s_wait_first_us >= NO_PROMPT_US && now - s_left_us < 60 * 1000000LL &&
-            np_find(s_left_tool) < 0) {
-            int k = 0;
-            while (k < NO_PROMPT_TOOLS - 1 && s_np_tools[k][0]) k++;
-            strlcpy(s_np_tools[k], s_left_tool, sizeof(s_np_tools[k]));  // full: the last one is replaced
-            ESP_LOGW(TAG, "Claude Desktop waits for a %s permission but sends no prompt: its hooks ask over Wi-Fi",
-                     s_left_tool);
+        int bit = np_bit(s_left_tool);
+        if (bit >= 0 && now - s_wait_first_us >= NO_PROMPT_US && now - s_left_us < 60 * 1000000LL &&
+            !np_has(s_left_tool)) {
+            np_peer_t *peer = np_peer(true);
+            if (peer) {
+                peer->tools |= 1u << bit;
+                ESP_LOGW(TAG, "this Claude Desktop waits for a %s permission but sends no prompt: its hooks ask over "
+                         "Wi-Fi", s_left_tool);
+            }
             s_left_tool[0] = 0;
         }
     }
@@ -723,7 +770,22 @@ bool buddy_linked(void)
 }
 bool buddy_session_running(void) { return buddy_linked() && s_running > 0; }
 bool buddy_prompt_waiting(void) { return buddy_linked() && s_waiting > 0; }
-bool buddy_sends_prompts(const char *tool) { return !tool || np_find(tool) < 0; }
+bool buddy_sends_prompts(const char *tool)
+{
+    if (!np_has(tool)) return true;
+    // the Bluetooth prompt came first (before the hook): it is on the watch already
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    bool there = s_prompt && !strcmp(s_prompt_tool, tool) && strcmp(s_prompt_id, s_handled_id);
+    xSemaphoreGive(s_mux);
+    return there;
+}
+
+void buddy_hook_card(const char *tool, bool open)
+{
+    if (open) strlcpy(s_hook_tool, tool ? tool : "", sizeof(s_hook_tool));
+    else s_hook_end_us = esp_timer_get_time();
+    s_hook_open = open;
+}
 
 void buddy_left_hook(const char *tool)
 {

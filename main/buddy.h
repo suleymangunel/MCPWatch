@@ -22,6 +22,7 @@ bool buddy_session_running(void);  // linked and a session is generating
 bool buddy_prompt_waiting(void);   // linked and the desktop waits for a permission decision
 bool buddy_sends_prompts(const char *tool);  // false: this desktop did not send this tool's prompt (Windows), hooks ask
 void buddy_left_hook(const char *tool);     // a permission hook for this tool was left to Bluetooth
+void buddy_hook_card(const char *tool, bool open);  // the hook's own question for this tool opened / closed
 
 #define BUDDY_ENTRIES 4
 typedef struct {

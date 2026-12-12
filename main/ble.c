@@ -306,6 +306,15 @@ const char *ble_name(void) { return s_name; }
 bool ble_connected(void) { return s_on && s_conn != BLE_HS_CONN_HANDLE_NONE; }
 bool ble_encrypted(void) { return ble_connected() && link_encrypted(s_conn); }
 
+bool ble_peer_id(uint8_t out[6])
+{
+    struct ble_gap_conn_desc d;
+    uint16_t conn = s_conn;
+    if (conn == BLE_HS_CONN_HANDLE_NONE || ble_gap_conn_find(conn, &d) != 0) return false;
+    memcpy(out, d.peer_id_addr.val, 6);  // the identity address: the same computer after a bond, not a random one
+    return true;
+}
+
 bool ble_send_line(const char *json)
 {
     uint16_t conn = s_conn;

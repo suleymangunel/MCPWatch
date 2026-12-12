@@ -652,6 +652,14 @@ Wi-Fi for it from then on; a prompt for that tool takes it off again. The first 
 shows on the computer only. Tried on the PC: Write and Edit learned, then asked on the watch over Wi-Fi, Bash still
 over Bluetooth, a Write after a Bash still on the watch. A per-minute log line says what the heartbeats carry.
 
+**Per computer, and one card (2026-12-12, `buddy.c`):** the list of tools whose prompts do not come over Bluetooth
+was one for the watch, so a Mac after the PC first asked twice (the hook over Wi-Fi, then the Bluetooth card that
+closed at once) and the PC after the Mac had to learn again. It is now kept for each linked computer (its Bluetooth
+identity address, up to 4, 10 bytes each in RTC memory: 196 bytes of RTC SLOW used in all), and a Bluetooth prompt
+for the tool whose hook question is open on the watch (or answered in the last 5 s) is not shown again; a prompt
+that comes before the hook keeps the hook from asking. Only Claude Desktop's hooks count, not a terminal's. Tried:
+PC learned Write, Mac asked once over Bluetooth, back on the PC the first Write was asked on the watch at once.
+
 **The first message after a computer restart (2026-12-12):** after a Windows restart the first question went to
 the queue although the watch was awake with MCP on. The PC had forgotten the watch's hardware address, and its
 broadcast ARP queries were often missed while the watch's Wi-Fi was in power save (measured: no answer within 15 s
