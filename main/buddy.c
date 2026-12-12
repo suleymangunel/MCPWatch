@@ -510,12 +510,13 @@ static void handle_snapshot(const cJSON *j)
     s_waiting = cJSON_IsNumber(w) ? w->valueint : 0;
     s_total = cJSON_IsNumber(t) ? t->valueint : 0;
     s_last_snap_us = esp_timer_get_time();
-    {  // one line a minute: what the heartbeats carry (a Desktop that never sends "prompt" shows here)
+    {  // one line a minute at DEBUG level: what the heartbeats carry (a Desktop that never sends "prompt"
+       // shows here); to see it: esp_log_level_set("buddy", ESP_LOG_DEBUG) and CONFIG_LOG_MAXIMUM_LEVEL_DEBUG
         static int64_t last_log; static int beats, with_prompt;
         beats++;
         if (cJSON_GetObjectItem(j, "prompt")) with_prompt++;
         if (s_last_snap_us - last_log > 60 * 1000000LL) {
-            ESP_LOGI(TAG, "heartbeats: %d in the last minute, %d with a prompt; running %d, waiting %d", beats,
+            ESP_LOGD(TAG, "heartbeats: %d in the last minute, %d with a prompt; running %d, waiting %d", beats,
                      with_prompt, s_running, s_waiting);
             last_log = s_last_snap_us; beats = with_prompt = 0;
         }
