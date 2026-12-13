@@ -604,17 +604,25 @@ def watch_host():
     return h
 
 
+probe_errors = []  # why the last watch_reachable() tries failed, for the log
+
+
 def looks_like_watch(host, timeout=2):
     """Without the token: the watch answers POST /mcp with 401 "token required". The token goes to
     ~/.mcpwatch_ip only after this, in case DHCP has given that address to another device."""
     import http.client
+    t0 = time.time()
     try:
         c = http.client.HTTPConnection(host, 80, timeout=timeout)
         c.request("POST", "/mcp", b"{}", {"Content-Type": "application/json"})
         r = c.getresponse()
-        return r.status == 401 and r.read(64).strip() == b"token required"
-    except (OSError, ValueError):
-        return False
+        body = r.read(64).strip()
+        if r.status == 401 and body == b"token required":
+            return True
+        probe_errors.append("HTTP %d %r" % (r.status, body[:30]))
+    except (OSError, ValueError) as e:
+        probe_errors.append("%s %s after %.1f s" % (type(e).__name__, e, time.time() - t0))
+    return False
 
 
 # A computer that has not talked to the watch for a while (e.g. just restarted) may need a few tries: the watch's
@@ -625,6 +633,7 @@ REACH_TIMEOUTS = (1.5, 2, 3)
 
 def watch_reachable(host):
     """looks_like_watch, tried again with longer waits before the watch counts as asleep"""
+    del probe_errors[:]
     return any(looks_like_watch(host, t) for t in REACH_TIMEOUTS)
 
 
@@ -703,7 +712,7 @@ def permission():
     if not tok:
         spawn_autopair()  # no token yet: pair in the background (Allow on the watch); the terminal asks now
     if host and tok and not watch_reachable(host):
-        log("permission: %s does not answer like the watch - to the queue" % host)
+        log("permission: %s does not answer like the watch (%s) - to the queue" % (host, "; ".join(probe_errors)))
         host = ""
     if host and tok:
         import http.client
