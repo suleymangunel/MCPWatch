@@ -537,6 +537,12 @@ with the token, so another device on the network can neither read the token nor 
 
 **Board:** [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm)
 
+<p align="center">
+  <img src="docs/hardware/waveshare-esp32-s3-touch-amoled-2.06.jpg" width="260" alt="The Waveshare ESP32-S3-Touch-AMOLED-2.06 watch with its strap"><br>
+  <sub>The hardware, with Waveshare's own demo on the screen (not MCPWatch). Image: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm">Waveshare</a>.
+  MCPWatch's screens are in <a href="#screenshots">Screenshots</a>.</sub>
+</p>
+
 | Part | Chip | Notes |
 |---|---|---|
 | MCU | ESP32-S3, 240 MHz | 32 MB flash on the board (the firmware uses 16 MB, QIO), 8 MB Octal PSRAM at 80 MHz; no 32 kHz crystal on the ESP32 |
@@ -628,7 +634,7 @@ mcpwatch/
 ├── windows/                  Windows only
 │   ├── watch_listen.py       live listening player (winmm, standard library)
 │   └── install.cmd, uninstall.cmd the set-up in one command, and taking it out
-├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
+├── docs/                     diagrams, screenshots, the board photo, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
 ├── test/                     host tests (timekeeper, level math, storage paths, BMP header, watch <-> queue signatures,
 │                             bridge_test.py: the bridge's sleeping-watch calls, written by Codex;
@@ -1579,9 +1585,10 @@ and how.
 | Claude logo (`main/claude_logo.c`), from [Wikimedia Commons](https://commons.wikimedia.org/) | CC0; trademark of Anthropic |
 | OpenAI logo (`main/openai_logo.c`, added by Codex), from [Simple Icons](https://simpleicons.org/) 13.0.0 | CC0; trademark of OpenAI |
 | Clawd, Claude Code's pixel character (Buddy icon, drawn as rectangles in `main/ui.c`) | Character of Anthropic |
+| Photo of the board (`docs/hardware/waveshare-esp32-s3-touch-amoled-2.06.jpg`, resized), from [Waveshare's product page](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm) | © Waveshare; shown to identify the hardware |
 
 The logos and the character identify the services the watch talks to; this project is not affiliated with or endorsed
-by Anthropic, OpenAI or the Model Context Protocol project.
+by Anthropic, OpenAI, the Model Context Protocol project or Waveshare.
 
 The Wardenclyffe tower drawing on the watch-face and desktop background
 (`archive/theme_wardenclyffe_generators/TeslaTower.jpeg`, since 2026-12-11) was
