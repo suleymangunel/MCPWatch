@@ -1,5 +1,6 @@
 // Watch UI: watch face, Info, Settings, Wi-Fi network list, Wi-Fi password.
-// Labels are English: the built-in Montserrat fonts have no Turkish glyphs.
+// Labels are English. One font, TeX Gyre Adventor (with Turkish letters, for messages); Montserrat only as the
+// fallback for LVGL's symbols.
 #include "esp_log.h"
 #include "driver/gpio.h"
 #include "storage.h"

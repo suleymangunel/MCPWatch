@@ -72,7 +72,7 @@ static void show_warn(void)
     if (dev) lv_obj_remove_state(s_warn_dd, LV_STATE_DISABLED);
     else lv_obj_add_state(s_warn_dd, LV_STATE_DISABLED);
     lv_label_set_text(s_warn_note, dev ? "The watch warns below this level and again at every 10 % below it "
-                                         "(not on USB), also as a notification on the Mac."
+                                         "(not on USB), also as a notification on the computer."
                                        : "20 % and 10 %. Developer mode lets you choose 10-90 %.");
 }
 

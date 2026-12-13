@@ -135,7 +135,7 @@ static void refresh(void)
     else lv_obj_remove_state(s_direct_sw, LV_STATE_CHECKED);
     if (mcp_direct_http())
         lv_label_set_text_fmt(s_conn_cmd,
-                              "%sOn the Mac: mac/install.sh (or watch_queue.py pair), then Allow here.\n\n"
+                              "%sOn the computer: mac/install.sh or windows\\install.cmd (or watch_queue.py pair), then Allow here.\n\n"
                               "Direct HTTP, without the bridge - type the token above as ONE word (%d characters):\n"
                               "claude mcp add --scope user --transport http watch http://%s/mcp --header "
                               "\"Authorization: Bearer <token>\"\n\nThis sends the token over the network with every "
@@ -145,8 +145,8 @@ static void refresh(void)
                               tl, w.ip[0] ? w.ip : "<ip>");
     else
         lv_label_set_text_fmt(s_conn_cmd,
-                              "%sOn the Mac: mac/install.sh (or watch_queue.py pair), then Allow here - it writes "
-                              "~/.mcpwatch_token. The Mac then signs every request: the token never crosses the "
+                              "%sOn the computer: mac/install.sh or windows\\install.cmd (or watch_queue.py pair), then Allow "
+                              "here - it writes ~/.mcpwatch_token. The computer then signs every request: the token never crosses the "
                               "network again.\n\nDirect HTTP is off: a client that sends the token itself "
                               "(claude mcp add --header \"Authorization: Bearer ...\") is refused. Switch it on only "
                               "for a computer without the bridge.",
@@ -154,7 +154,7 @@ static void refresh(void)
                                                    : "");
     if (queue_enabled()) lv_obj_add_state(s_q_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_q_sw, LV_STATE_CHECKED);
-    lv_label_set_text_fmt(s_q_lbl, "Mac: %s:8765\nLast check: %s", queue_host()[0] ? queue_host() : "auto", queue_status());
+    lv_label_set_text_fmt(s_q_lbl, "Queue: %s:8765\nLast check: %s", queue_host()[0] ? queue_host() : "auto", queue_status());
     if (s_q_slp) sync_sleep();
     mcp_call_t c[12];
     int n = mcp_recent(c, 12);
@@ -335,8 +335,8 @@ static void on_tok(lv_event_t *e)
     token_grouped(g, sizeof(g), mcp_token());
     lv_label_set_text(s_tok_big, g);
     lv_obj_remove_flag(s_tok_big, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(s_tok_lbl, "The old token no longer works. On the Mac run\nwatch_queue.py pair\nand press Allow here: "
-                                 "it writes ~/.mcpwatch_token. Then update claude mcp add.");
+    lv_label_set_text(s_tok_lbl, "The old token no longer works. The computer pairs again by itself at its next request (or run\n"
+                                 "watch_queue.py pair): press Allow here. The bridge reads the new token by itself.");
 }
 
 static void open_page(lv_obj_t *scr)
@@ -537,7 +537,7 @@ void ui_mcp_build(void)
     lv_obj_set_width(qh, LV_PCT(100));
     lv_label_set_long_mode(qh, LV_LABEL_LONG_WRAP);
     lv_label_set_text(qh, "On: every time the watch wakes up (raise your wrist or press BOOT) it switches Wi-Fi on and "
-                          "looks for Claude Code questions waiting on the Mac. While it stays awake with Wi-Fi on, "
+                          "looks for Claude Code questions waiting on the computer. While it stays awake with Wi-Fi on, "
                           "it looks again at the interval chosen above.");
 
     s_tok = sub("New token", &col);

@@ -453,7 +453,7 @@ static bool handle_one(const char *ip)
     if (code != 200 || !body) {
         ESP_LOGW(TAG, "/pending: HTTP %d%s", code, code == 200 ? " (empty body)" : "");
         set_status(code == 401              ? "Queue: wrong token"
-                   : code == HTTP_UNSIGNED ? "Queue: answer not signed (old watch_queue.py, or not your Mac)"
+                   : code == HTTP_UNSIGNED ? "Queue: answer not signed (old helpers, or not your queue)"
                                            : "Queue not reachable");
         free(body);
         return false;

@@ -100,8 +100,8 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 
 ## 4. Features (current state)
 
-- **Watch face "STATION LOG"** (`directives_face.c`): name/value columns; a blueprint drawing of the Wardenclyffe
-  tower in the background (`face_bg565.c`, `face_bg_lit565.c`), with a state-driven animation on top (`tower_anim.c`).
+- **Watch face "STATION LOG"** (`directives_face.c`): name/value columns; a grey drawing of the Wardenclyffe
+  tower in the background (`TeslaTower.jpeg` since 2026-12-11; a navy blueprint before) (`face_bg565.c`, `face_bg_lit565.c`), with a state-driven animation on top (`tower_anim.c`).
 - **The tower animation** shows the real state:
   - question arrived → lightning, rings, red dots run down the ladder
   - awaiting a reply → the dome pulses red
@@ -156,18 +156,22 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 - **Restart** (Settings, 2026-12-02): a full restart after a Yes / No question; the SD card and the flash disk are
   unmounted first.
 - **Bluetooth sleep** (Settings → Bluetooth, 2026-11-30): "Sleep without Claude Desktop" 1 / 2 / 5 / 10 min / Never.
-- **Mac helpers** (`mac/`):
-  - `watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`, `/state`, `/notice`), UDP 8766
+- **Computer helpers** (`common/` shared Python, `mac/` macOS only, `windows/` Windows only; since 2026-12-12):
+  - `common/watch_queue.py` — queue server, HTTP 8765 (`/ask`, `/pending`, `/answer`, `/state`, `/notice`), UDP 8766
     discovery (`MCPWATCH-QUEUE?`), token `~/.mcpwatch_token`, store `~/.mcpwatch_queue.json`, log
     `~/.mcpwatch_queue.log`. Usage: `watch_queue.py serve | ask "msg" B1 [B2 ...] | notify "msg" | status |
-    permission` (the PermissionRequest hook) `| hook` (older, queue only) `| pair [ip] [--claude-code] | autopair`.
-  - `watch_event.sh` (Claude Code hooks → `/hook/event`, `sh` + `curl`) and `watch_permission.sh` (the
-    PermissionRequest hook; runs `watch_queue.py permission`).
-  - `watch_mcp_bridge.py` — stdio↔HTTP bridge for Claude Desktop, Claude Code and Codex (server name `watch`; a
+    permission` (the PermissionRequest hook) `| hook` (older, queue only) `| pair [ip] [--claude-code] | autopair | event`. Requests to the watch are signed (2026-12-11).
+  - `mac/watch_event.sh` (Claude Code hooks; hands the event to `watch_queue.py event`, which signs it for
+    `/hook/event`) and `mac/watch_permission.sh` (the PermissionRequest hook; runs `watch_queue.py permission`). On
+    Windows the hooks run `python.exe -I common\watch_queue.py hook-event` / `permission` directly.
+  - `common/watch_mcp_bridge.py` — stdio↔HTTP bridge for Claude Desktop, Claude Code and Codex (server name `watch`; a
     sleeping watch → the queue); finds the watch on the network (`~/.mcpwatch_ip`), caches the tool list
-    (`~/.mcpwatch_tools.json`), plays live sound on the Mac.
-  - `watch_listen.swift` — live listening player: `MCPWATCH_PIN=<pin> watch_listen <ip> [--gain 3] [--record f.wav]`
-    (build: `swiftc -O watch_listen.swift -o watch_listen`; the binary is not in the repository).
+    (`~/.mcpwatch_tools.json`), plays live sound on the computer.
+  - `common/codex_permission.py` (developed by Codex) — Codex's permission hook; `common/mcpwatch_setup.py` — the
+    set-up behind `mac/install.sh` and `windows\install.cmd`; `common/battery_log.py` — battery measurements.
+  - `mac/watch_listen.swift` — live listening player on macOS: `MCPWATCH_PIN=<pin> watch_listen <ip> [--gain 3] [--record f.wav]`
+    (build: `swiftc -O watch_listen.swift -o watch_listen`; the binary is not in the repository);
+    `windows/watch_listen.py` — the same on Windows (winmm through ctypes).
 - **Archive** (`archive/`): the Wardenclyffe background generators (`theme_wardenclyffe_generators/`), the home guard (`home_guard/`,
   Wi-Fi CSI motion detection), the MCP spirit-level service (`mcp_level_tool/`), a ruler (`ruler/`), UI sources
   no longer built (`unused_ui/`) and fonts the firmware does not embed (`unused_fonts/`).
@@ -177,7 +181,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | Decision | Reason |
 |---|---|
 | MCP server inside the watch, HTTP JSON-RPC | Nothing to install on the Mac; Claude Code connects directly |
-| Bearer token, generated on the watch (NVS) | No other device on the network can query or listen to the watch; no secret in the code |
+| Bearer token, generated on the watch (NVS); since 2026-12-11 only the key that signs the requests (`Bearer` only with Direct HTTP) | No other device on the network can query or listen to the watch; no secret in the code |
 | Wi-Fi credentials entered on the watch (NVS) | No password in the repository; no `secrets.h` needed (`main/secrets.example.h` is only a template) |
 | Queue server on the Mac | The watch is in deep sleep most of the time; questions wait so they are not lost |
 | Mac discovery by UDP broadcast | The router does not forward mDNS |
@@ -205,12 +209,12 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
 | Power management on: 80-240 MHz and automatic light sleep, full speed held while the screen is lit (2026-11-29) | With Bluetooth or MCP on the watch never deep-sleeps; the CPU ran at 240 MHz all the time. No 32 kHz crystal on the ESP32 (XTAL_32K pins are GPIO15/16; the board's 32.768 kHz crystal belongs to the PCF85063), so BLE keeps the main XTAL in light sleep. No light sleep while USB is connected. Cost: ~14 KB internal RAM (CPU retention), an MCP screenshot with a dark screen 1.9 s instead of 0.9 s. Tested on battery: Buddy prompts, CLI hooks, animations, the battery warning with a dark screen |
 | Wi-Fi stays at full power (`WIFI_PS_NONE`) while the web / MCP server runs (re-tested 2026-11-29) | With modem sleep (`WIFI_PS_MIN_MODEM`) and Bluetooth on, 48 of 60 MCP requests from the Mac failed (median 3.0 s, max 4.7 s) against 0 of 60 at full power (median 67 ms, max 173 ms), on USB (no light sleep). Same as the old note (missed beacons, no answer at -71 dBm). Not re-tested with Bluetooth off |
 | Bluetooth no longer keeps the watch awake for good: Settings → Bluetooth → "Sleep without Claude Desktop" 1 / 2 / 5 / 10 min / Never (NVS `bt_idle`, default 2) (2026-11-30) | The watch stayed awake (screen dark) whenever Bluetooth was on, even with the Mac off. Now only while Claude Desktop is linked (a BLE connection or a Buddy heartbeat) plus the chosen grace time; 2 min covers a Desktop restart or a short drop (reconnect ~7-15 s). Tested: Desktop quit -> deep sleep ~1.5-2 min later (1 min set); Desktop linked for 8 min -> awake. Seen in the same test: a 1.37 MB folder push took 6 min 13 s (~3.7 KB/s, was ~1.4 KB/s) |
-| Bluetooth trimmed to a peripheral (2026-12-01): no central / observer role, no GATT client, no scanning or duplicate-scan cache, `BT_CTRL_BLE_MAX_ACT` 6 → 2 (the watch advertises, or has one connection, never both); BLE 5.0 kept | +~45 KB free internal RAM (~65 → ~110 KB right after a start; under load the lowest point ~20 → ~40 KB) [re-measured 2026-12-05, v1.2.1: ~89 KB free with Claude Desktop linked, ~122 KB with Bluetooth off; the 110 was without the desktop link], mostly the controller's per-activity memory. Folder push 8-10.5 min with and without it - the spread between runs (Wi-Fi on or off, the Mac) is as large as any difference; BLE 5.0 (2M PHY) showed no gain but was kept on request |
+| Bluetooth trimmed to a peripheral (2026-12-01): no central / observer role, no GATT client, no scanning or duplicate-scan cache, `BT_CTRL_BLE_MAX_ACT` 6 → 2 (the watch advertises, or has one connection, never both); BLE 5.0 kept | +~45 KB free internal RAM (~65 → ~110 KB right after a start; under load the lowest point ~20 → ~40 KB) [re-measured 2026-12-05, v1.2.1: ~89 KB free with Claude Desktop linked, ~122 KB with Bluetooth off; the 110 was without the desktop link; 2026-12-13: ~82 / ~115 KB], mostly the controller's per-activity memory. Folder push 8-10.5 min with and without it - the spread between runs (Wi-Fi on or off, the Mac) is as large as any difference; BLE 5.0 (2M PHY) showed no gain but was kept on request |
 | Short-lived tasks on a PSRAM stack (2026-12-02): `files_job`, `web_format` via `psram_task.c` | Their 5-8 KB internal stack blocks could not always be found (fragmentation: "Not enough memory") and left holes. Test: a PSRAM-stack task did 1500 NVS writes + 60 SD + 60 flash-disk files with Wi-Fi, BLE, MCP screenshot, live listening and permission prompts running: all passed, no assert. Static TCB + PSRAM stack reused; the task suspends itself and the next start deletes it (not `vTaskDeleteWithCaps(NULL)`: that creates a helper task with an internal stack and aborts when it cannot). After file jobs and a format the largest free internal block stayed the same |
 | Previews decoded in the background with a PSRAM reserve (2026-12-02) | The decode ran in the LVGL task with the display locked (UI frozen up to ~0.8 s), and a big file read whole into PSRAM could leave Wi-Fi, lwIP or LVGL without memory for that second. Now a `psram_task` decodes, "Loading..." shows meanwhile, a newer request makes the result stale; JPEG files at most 3 MB, and a preview runs only if the largest free PSRAM block holds file + output + 1 MB |
 | Persistent task stacks in PSRAM (2026-12-02): web server (`task_caps`), `bootbtn`, `queue`, `buddy_rx`, `buddy_ask` via `xTaskCreateWithCaps`; `hook_watch` and `q_withdraw` via `psram_task` | After the PSRAM-stack test (1500 NVS writes under load) these ~26 KB moved too: free internal RAM right after a start 66.5 → 92.5 KB, the lowest point 39.8 → 59.7 KB; the MCP screenshot 0.73-0.83 s (was ~0.9 s). Kept internal: LVGL and its draw tasks (drawing speed), the sound tasks, IDF's own tasks |
 | **Rule: no flash mmap** (`esp_partition_mmap`, `spi_flash_mmap`, `esp_mmu_map`) | With `SPIRAM_FETCH_INSTRUCTIONS` + `SPIRAM_RODATA` the flash driver keeps the cache on for reads and for writes while no mmap page is left (`spi_flash_os_func_app.c`, `MMAP_EXECUTABLES_FROM_FLASH` = 0); that is what makes PSRAM stacks safe. An mmap page left open makes flash writes disable the cache and a PSRAM-stack task asserts (`esp_task_stack_is_sane_cache_disabled`). If mmap is ever needed: move those stacks back to internal RAM, or add `esp_flash_dispatcher` |
-| Watch → queue requests signed with HMAC-SHA256 instead of the Bearer token (2026-12-03) | The watch finds the queue by a UDP broadcast and sent its token to whoever answered: a device on the network could pose as the queue and get the token (and with it the microphone). Now `Authorization: MCPW-HMAC <time> <hex>` over time, method, path and body; the Mac accepts 2 minutes either way and each signature once, and sends `X-MCPWatch-Time` with a 401 so a watch with a wrong clock retries once with the Mac's time. Built on plain SHA-256 (mbedTLS 4 keeps its HMAC functions private). Old `Bearer` still accepted by the Mac (2026-12-11: no longer). Not encryption: the Mac → watch MCP requests still carry the token in plain HTTP (README, Security) |
+| Watch → queue requests signed with HMAC-SHA256 instead of the Bearer token (2026-12-03) | The watch finds the queue by a UDP broadcast and sent its token to whoever answered: a device on the network could pose as the queue and get the token (and with it the microphone). Now `Authorization: MCPW-HMAC <time> <hex>` over time, method, path and body; the Mac accepts 2 minutes either way and each signature once, and sends `X-MCPWatch-Time` with a 401 so a watch with a wrong clock retries once with the Mac's time. Built on plain SHA-256 (mbedTLS 4 keeps its HMAC functions private). Old `Bearer` still accepted by the Mac (2026-12-11: no longer). Not encryption: until 2026-12-11 the Mac → watch MCP requests carried the token in plain HTTP (now signed; README, Security) |
 | A single font, TeX Gyre Adventor Bold | Closest to the wanted logo style (Avant Garde), full Turkish characters, open licence |
 | No shadow/glow on the icon circles | Blurred shadows caused tearing while scrolling |
 | Background fixed on the LVGL bottom layer | The background stays put while scrolling; the icons slide over it like glass |
@@ -528,7 +532,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   MCP screenshot: 436 bytes left), `ALWAYSINTERNAL` 512 (~43 KB) and our static buffers in PSRAM: idle free
   internal RAM ~10 KB → **~79 KB**, DMA ~3 → ~71 KB; MCP response times unchanged (~80 ms, screenshot ~0.9 s).
   `watch://status` reports `memory` and `last_reset`. Later (2026-12-01/02) Bluetooth trimmed and the task stacks in
-  PSRAM: ~92 KB (see section 5; re-measured 2026-12-05: ~89 KB with Claude Desktop linked, ~122 KB Bluetooth off).
+  PSRAM: ~92 KB (see section 5; re-measured 2026-12-05: ~89 KB with Claude Desktop linked, ~122 KB Bluetooth off; 2026-12-13: ~82 / ~115 KB).
 - **White screen on wake-up (2026-11-26)** — LVGL's first, empty screen uses the light default theme and was
   drawn while `ui_init()` was still building the UI. `display_start()` now makes that screen black under the LVGL
   lock, and clears the panel memory to black before it is shown.
@@ -550,8 +554,9 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   folder push with Wi-Fi on and the screen awake: ~45–50 % per hour).
 - **BOOT and movement do not light a dark screen while the watch stays awake** (Bluetooth or MCP on): they only
   wake it from deep sleep; touch does. Not added yet (2026-11-29).
-- **Internal RAM**: ~89 KB free with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~122 KB
-  with Bluetooth off (re-measured 2026-12-05, v1.2.1), ~55-60 KB at the busiest moment (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines); fewer lines would free
+- **Internal RAM**: ~82 KB free with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~115 KB
+  with Bluetooth off (re-measured 2026-12-13 on the launch firmware; 89 / 122 KB on 2026-12-05), ~55-60 KB at the
+  busiest moment on 2026-12-05 and 49 KB the lowest seen since start-up on 2026-12-13 (was ~10 KB). The last big item is the display buffer (82 KB at 50 lines); fewer lines would free
   more but slows the animations. Running the BLE controller from flash (+~20 KB) was not needed.
 - **Claude Desktop prompts during a folder push** can reach the watch late (no heartbeat while it pushes).
 - **Progressive JPEGs** are not previewed in Files.
@@ -598,38 +603,9 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
 
-## 2026-12-11 — The Mac signs its requests to the watch: the token stays on the Mac (a review)
+## Dated log (newest first)
 
-Claude's 33/F1: the signed permission reply (2026-12-10) did not stop a device that captures the traffic, because
-the same request carried the token as `Bearer` - it could sign an "Allow" itself. F2: a leaked token also opens the
-queue's questions. First (af216a4) the queue stopped taking a plain Bearer and the README said what the signature
-does not stop. Then, at the user's request, the lasting fix the same night:
-- The Mac scripts sign every request to the watch like the watch signs its requests to the queue:
-  `Authorization: MCPW-HMAC <ts> <HMAC(token, "<ts>\nPOST\n<path>\n<body>")>` (`watch_queue.py` watch_auth /
-  watch_post, the bridge's `post_once` - Claude Code, Claude Desktop and Codex -, the permission hook, the status
-  hook through the new `watch_queue.py event`, token_works, `battery_log.py`). The path carries a random `?r=`: the
-  watch takes each signature once, and two equal requests in the same second (seen in the first test) had the same
-  one.
-- The watch (`/mcp`, `/hook/permission`, `/hook/event`; `mcp_auth_start` / `mcp_auth_body` / `mcp_auth_refuse`)
-  checks the signature over the body, a 2-minute window around its clock and a list of the last 64 signatures. When
-  the clocks differ it answers 401 `{"error":"clock","time":N}` signed for that request (as the queue does for the
-  watch); the Mac checks it and signs again with the watch's time. A permission reply ("buddy" too) is signed only
-  after the request was checked. `Bearer <token>` still works for the direct HTTP set-up.
-- The token now crosses the network only at pairing (and with the direct HTTP set-up). Captured traffic shows the
-  questions and answers but gives nothing to sign with.
-Tested: `test/sign_test.py` 165 checks (the watch's C code checks the Mac's Python signatures; changed path, body,
-time, upper-case hex, Bearer and a cut signature refused; the clock answer signed the same on both sides). On the
-watch: a signed request; five equal requests in one second; a replay, a wrong signature, a changed body, path or
-query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min behind and 1 h ahead recovered through
-the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
-dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
-
-**Windows next to macOS (2026-12-11 night, ROADMAP 4):** the helpers in `mac/` branch per platform:
-`watch_queue.py` (PY, spawn_bg, notifications and the update question through PowerShell, `hook-event`, queue
-start), `mcpwatch_setup.py` (exec-form hooks, Claude Desktop config path, Startup-folder queue, no player),
-`watch_mcp_bridge.py` (Walkie page in the browser), `battery_log.py` (keeps the PC awake); `mac\install.cmd` /
-`uninstall.cmd`; `.gitattributes` keeps CRLF for `.cmd`. Tested on the Mac: `test/platform_test.py` 21 checks,
-`bridge_test.py`, sign tests; macOS behaviour unchanged. Windows: CI job "Helpers on Windows"; not yet tried on a PC.
+The entries below are in order, newest first; the battery runs S1–S6 (2026-12-05 … 12-10) are together at the end.
 
 ## 2026-12-13 — Fixes from a full review before the launch
 
@@ -656,6 +632,16 @@ A full read of the repository by Claude (chat) found four code issues and eight 
   collab is private); "not yet tried on a Windows PC" notes updated; the pairing question says **Pair this
   computer?**; file permissions on Windows; an ESP-IDF option that no longer exists dropped from `sdkconfig.defaults`;
   `platform_test.py` says it is for macOS and Windows only.
+
+- **A second review, of the documents against the code (same day):** the PIN, the login form and the session cookie of
+  the file manager and live listening also go in plain HTTP - now said in README Security and SECURITY.md (switch
+  File server / Walkie off when done); the install page names `windows\install.cmd` and no longer the Connection
+  screen's command; the "current state" parts of this file (watch face drawing, the helpers' folders, Bearer)
+  brought up to date, and the dated entries put in order, newest first; ROADMAP 7 and 11; the folder push limits
+  said the same way twice; `platform_test.py` in the repository layout; the font comment in `ui.c`. The watch's own
+  texts say "computer" instead of "Mac" (pairing, Connection, the queue line "Queue: <host>:8765", the low-battery
+  note, New token: the computer pairs again by itself). Internal RAM measured again on this firmware: ~82 KB free with
+  Claude Desktop linked, ~115 KB with Bluetooth off (89 / 122 KB on 2026-12-05), 49 KB the lowest since start-up.
 
 ## 2026-12-12 — Windows on a real PC, two computers, Claude Desktop over Bluetooth
 
@@ -746,6 +732,39 @@ once one answered, up to 4 queues), looks at each queue in turn; notices go to a
 then NVS `q_ip` when nobody answers; the status "Mac not found" is now "No queue found". Tried: the watch asleep
 with a 1-minute timer, a permission question from Claude Code on the Mac and one on the PC at the same time; on
 waking the watch found 192.168.0.154 and 192.168.0.184, showed both, and both answers (Allow) were applied.
+
+## 2026-12-11 — The Mac signs its requests to the watch: the token stays on the Mac (a review)
+
+Claude's 33/F1: the signed permission reply (2026-12-10) did not stop a device that captures the traffic, because
+the same request carried the token as `Bearer` - it could sign an "Allow" itself. F2: a leaked token also opens the
+queue's questions. First (af216a4) the queue stopped taking a plain Bearer and the README said what the signature
+does not stop. Then, at the user's request, the lasting fix the same night:
+- The Mac scripts sign every request to the watch like the watch signs its requests to the queue:
+  `Authorization: MCPW-HMAC <ts> <HMAC(token, "<ts>\nPOST\n<path>\n<body>")>` (`watch_queue.py` watch_auth /
+  watch_post, the bridge's `post_once` - Claude Code, Claude Desktop and Codex -, the permission hook, the status
+  hook through the new `watch_queue.py event`, token_works, `battery_log.py`). The path carries a random `?r=`: the
+  watch takes each signature once, and two equal requests in the same second (seen in the first test) had the same
+  one.
+- The watch (`/mcp`, `/hook/permission`, `/hook/event`; `mcp_auth_start` / `mcp_auth_body` / `mcp_auth_refuse`)
+  checks the signature over the body, a 2-minute window around its clock and a list of the last 64 signatures. When
+  the clocks differ it answers 401 `{"error":"clock","time":N}` signed for that request (as the queue does for the
+  watch); the Mac checks it and signs again with the watch's time. A permission reply ("buddy" too) is signed only
+  after the request was checked. `Bearer <token>` still works for the direct HTTP set-up.
+- The token now crosses the network only at pairing (and with the direct HTTP set-up). Captured traffic shows the
+  questions and answers but gives nothing to sign with.
+Tested: `test/sign_test.py` 165 checks (the watch's C code checks the Mac's Python signatures; changed path, body,
+time, upper-case hex, Bearer and a cut signature refused; the clock answer signed the same on both sides). On the
+watch: a signed request; five equal requests in one second; a replay, a wrong signature, a changed body, path or
+query refused; Bearer still accepted, a wrong one refused; a Mac clock 15 min behind and 1 h ahead recovered through
+the signed clock answer; the bridge (tools/list, battery, screenshot), token_works, the status hook, battery_log
+dump (96 records); a Claude Code and a Codex permission question answered directly with Deny -> deny.
+
+**Windows next to macOS (2026-12-11 night, ROADMAP 4):** the helpers in `mac/` branch per platform:
+`watch_queue.py` (PY, spawn_bg, notifications and the update question through PowerShell, `hook-event`, queue
+start), `mcpwatch_setup.py` (exec-form hooks, Claude Desktop config path, Startup-folder queue, no player),
+`watch_mcp_bridge.py` (Walkie page in the browser), `battery_log.py` (keeps the PC awake); `mac\install.cmd` /
+`uninstall.cmd`; `.gitattributes` keeps CRLF for `.cmd`. Tested on the Mac: `test/platform_test.py` 21 checks,
+`bridge_test.py`, sign tests; macOS behaviour unchanged. Windows: CI job "Helpers on Windows"; not yet tried on a PC.
 
 ## 2026-12-11 (continued)
 
@@ -851,6 +870,40 @@ answered both times.
 
 *The sections from here to "S3 — 2026-12-05" (sender logos, Codex permission routing and the S1–S6 battery
 measurements) were written by Codex (OpenAI's coding agent), which did this work with the user.*
+
+## 2026-12-10 — Crash report: watch://crash and the start-up log
+
+The coredump partition keeps the last crash, but reading it needed USB and ESP-IDF. `main/crash_report.c` gives a short
+summary of it (`esp_core_dump_get_summary` + `esp_core_dump_get_panic_reason`): task, reason, backtrace addresses,
+firmware ELF SHA; no registers, no memory, safe to share. At the first start after a crash (reset reason panic or
+watchdog) the time and the running version are saved in NVS (`crash_meta`, matched to the dump by pc and the first
+backtrace address); the dump itself has no time. MCP resource `watch://crash`; on every non-silent start while a dump is
+kept, three `crash:` lines in the serial log (~20 ms; timed silent wake-ups skip it). Release assets now include
+`mcpwatch.elf` (56f7163) to decode the addresses.
+
+Tested with a temporary build (not committed) that called `abort()` once 20 s after start: the start-up lines and the
+decoded backtrace pointed to the right line. The first `watch://crash` read then crashed the watch itself: reading
+flash freezes the cache, and the web server task's stack is in PSRAM (`assert failed:
+esp_cache_freeze_caches_disable_interrupts ... s_task_stack_is_sane_when_cache_frozen()`). The new report caught and
+named its own bug: decoded, the backtrace ran from `resource_read` through `crash_report_json` and
+`esp_core_dump_get_summary` to `esp_partition_mmap`. Fix: the partition is read by a short helper task (FreeRTOS takes
+its stack from internal RAM) into an internal-RAM buffer. After the fix: three reads ~0.05 s each, no restart; the
+start-up lines told the old dump came from "an older firmware". Real build flashed, partition erased:
+`{"crash": false}`.
+
+## 2026-12-09 — Double wake-up after timed checks: a panic reboot, fixed
+
+On the Dec 8 S2 run every timed wake-up on battery was followed 16–18 s later by a second, ordinary boot. The battery
+log now records what woke the watch and why the chip last reset (commit 2a2655c); on battery at a 10-min interval
+the second boots showed up as `wake power_on, reset panic` (5 of 6 wake-ups). Not seen on USB, nor at a 1-min interval.
+A coredump partition (64 KB at 0xF10000) caught the crash: `esp_lvgl_port`'s `ESP_ERROR_CHECK` on
+`esp_lcd_touch_read_data` returned `ESP_ERR_INVALID_RESPONSE` and aborted. `display_sleep()` hibernated the FT3168
+after `lvgl_port_stop()`, which only sets a flag; the LVGL task could still read the sleeping chip. The touch input is
+now removed from LVGL before the chip hibernates (commit 6d85650). Re-test at 23:12–23:37: two timed wake-ups, no
+panic, coredump partition empty.
+
+The S2 rate of the Dec 8 run (~7.25 points/hour) includes these reboots (screen and Wi-Fi each time); the Dec 6 rate
+(~5.35 points/hour) is the better estimate until S2 is repeated on the fixed firmware.
 
 ## 2026-12-07 — Sender logos, Codex permission routing and S2 sample
 
@@ -1064,40 +1117,6 @@ CSV: S3_mcp.csv
 | 23:48:54 | 9% | 3567 | 0 | 0 | battery tool |
 | 23:49:54 | 9% | 3563 | 0 | 0 | battery tool |
 | 23:50:54 | 9% | 3559 | 0 | 0 | battery tool |
-
-## 2026-12-09 — Double wake-up after timed checks: a panic reboot, fixed
-
-On the Dec 8 S2 run every timed wake-up on battery was followed 16–18 s later by a second, ordinary boot. The battery
-log now records what woke the watch and why the chip last reset (commit 2a2655c); on battery at a 10-min interval
-the second boots showed up as `wake power_on, reset panic` (5 of 6 wake-ups). Not seen on USB, nor at a 1-min interval.
-A coredump partition (64 KB at 0xF10000) caught the crash: `esp_lvgl_port`'s `ESP_ERROR_CHECK` on
-`esp_lcd_touch_read_data` returned `ESP_ERR_INVALID_RESPONSE` and aborted. `display_sleep()` hibernated the FT3168
-after `lvgl_port_stop()`, which only sets a flag; the LVGL task could still read the sleeping chip. The touch input is
-now removed from LVGL before the chip hibernates (commit 6d85650). Re-test at 23:12–23:37: two timed wake-ups, no
-panic, coredump partition empty.
-
-The S2 rate of the Dec 8 run (~7.25 points/hour) includes these reboots (screen and Wi-Fi each time); the Dec 6 rate
-(~5.35 points/hour) is the better estimate until S2 is repeated on the fixed firmware.
-
-## 2026-12-10 — Crash report: watch://crash and the start-up log
-
-The coredump partition keeps the last crash, but reading it needed USB and ESP-IDF. `main/crash_report.c` gives a short
-summary of it (`esp_core_dump_get_summary` + `esp_core_dump_get_panic_reason`): task, reason, backtrace addresses,
-firmware ELF SHA; no registers, no memory, safe to share. At the first start after a crash (reset reason panic or
-watchdog) the time and the running version are saved in NVS (`crash_meta`, matched to the dump by pc and the first
-backtrace address); the dump itself has no time. MCP resource `watch://crash`; on every non-silent start while a dump is
-kept, three `crash:` lines in the serial log (~20 ms; timed silent wake-ups skip it). Release assets now include
-`mcpwatch.elf` (56f7163) to decode the addresses.
-
-Tested with a temporary build (not committed) that called `abort()` once 20 s after start: the start-up lines and the
-decoded backtrace pointed to the right line. The first `watch://crash` read then crashed the watch itself: reading
-flash freezes the cache, and the web server task's stack is in PSRAM (`assert failed:
-esp_cache_freeze_caches_disable_interrupts ... s_task_stack_is_sane_when_cache_frozen()`). The new report caught and
-named its own bug: decoded, the backtrace ran from `resource_read` through `crash_report_json` and
-`esp_core_dump_get_summary` to `esp_partition_mmap`. Fix: the partition is read by a short helper task (FreeRTOS takes
-its stack from internal RAM) into an internal-RAM buffer. After the fix: three reads ~0.05 s each, no restart; the
-start-up lines told the old dump came from "an older firmware". Real build flashed, partition erased:
-`{"crash": false}`.
 
 ## S2 overnight battery run on the fixed firmware — 2026-12-10 01:00 Istanbul
 

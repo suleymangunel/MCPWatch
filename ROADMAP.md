@@ -117,7 +117,8 @@ watch's own Wi-Fi set-up, then voice.)
   A set-up step in the README: `mac/watch_permission.sh` as the `PermissionRequest` hook (Allow / Deny / Ask in
   terminal). The terminal asks at the same time and the first answer wins; a sleeping watch gets the question through
   the queue (2026-11-29), and a question answered in the terminal is withdrawn from the watch. No token in
-  `~/.claude/settings.json` (the MCP server's token is in `~/.claude.json`, written by `claude mcp add`).
+  `~/.claude/settings.json`, nor (since 2026-12-06, through the bridge) in `~/.claude.json`: the token stays in
+  `~/.mcpwatch_token` and only signs the requests.
 
 ## 3. Make the wrist advantage real
 
@@ -143,7 +144,8 @@ watch's own Wi-Fi set-up, then voice.)
 - ⬜ **11. Answer by voice**
   The microphone and the tool plumbing exist. The recording goes to the Mac and becomes the `ask_text` answer. Not
   Whisper (it would need an install): macOS's built-in speech recognition (`SFSpeechRecognizer` from Swift, on device,
-  Turkish included), next to the existing `watch_listen.swift`.
+  Turkish included), next to the existing `watch_listen.swift`. Windows later: its built-in speech recognition
+  (`Windows.Media.SpeechRecognition`, needs a language pack) would have to be reached from Python without an install.
 
 - 🟡 **12. Sensors as tools** — *motion and battery done 2026-11-28*
   `motion`: the accelerometer as numbers in the screen's axes (gravity, tilt, face angle, motion spread), explained
@@ -190,8 +192,9 @@ watch's own Wi-Fi set-up, then voice.)
   above 512 bytes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` 4096 → 512): ~43 KB; our static buffers (and, by the
   same option, Espressif's Wi-Fi / lwIP static data) to PSRAM: ~79 KB free (DMA ~71 KB). 2026-11-29..12-02: power
   management costs ~14 KB; Bluetooth trimmed to a peripheral (+~45 KB) and the task stacks in PSRAM (+~26 KB):
-  **~89 KB free** with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~122 KB with Bluetooth
-  off (re-measured 2026-12-05, v1.2.1), ~55-60 KB at the busiest moment. Tried and dropped: a
+  **~82 KB free** with Wi-Fi, MCP, Bluetooth (Claude Desktop linked) and the SD card running, ~115 KB with Bluetooth
+  off (re-measured 2026-12-13 on the launch firmware; 89 / 122 KB on 2026-12-05), ~55-60 KB at the busiest moment
+  (2026-12-05; 49 KB the lowest seen since start-up on 2026-12-13). Tried and dropped: a
   20-line display buffer (visibly slower, tearing); running the BLE controller from flash (+~20 KB) not needed.
 
 - ⬜ **20. Airplane mode**

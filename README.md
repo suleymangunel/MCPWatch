@@ -631,7 +631,8 @@ mcpwatch/
 ├── docs/                     diagrams, screenshots, install page (GitHub Pages; install/make.sh fills it from a build)
 ├── .github/workflows/        CI (build.yml: firmware, host tests, checks) and releases (release.yml: Release + Pages)
 ├── test/                     host tests (timekeeper, level math, storage paths, BMP header, watch <-> queue signatures,
-│                             bridge_test.py: the Mac bridge's sleeping-watch calls, written by Codex)
+│                             bridge_test.py: the bridge's sleeping-watch calls, written by Codex;
+│                             platform_test.py: the macOS / Windows code of the helpers, UTF-8)
 ├── archive/                  retired themes and features (see the READMEs inside)
 ├── PROGRESS.md               detailed progress log, decisions and fixed bugs
 ├── ROADMAP.md                the plan ahead, with the status of each item
@@ -1151,9 +1152,10 @@ watch or downloaded with the web file manager.
   delete and format waited for ever, and a failed audio set-up crashed the watch on the next sound.
   `main/audio_hw.c` now opens the I2S channels only while a sound plays or the microphone runs (the speaker alone:
   TX only, 4 buffers) and frees them afterwards.
-- **Free internal RAM today: ~89 KB** with Wi-Fi, the MCP server, Bluetooth (Claude Desktop linked) and the SD card
-  running, ~122 KB with Bluetooth off (measured 2026-12-05, v1.2.1); the lowest point under load (folder push, MCP
-  screenshot, live listening and permission prompts at once) stays around 55-60 KB. It was ~10 KB at the start of this work. What got it there:
+- **Free internal RAM today: ~82 KB** with Wi-Fi, the MCP server, Bluetooth (Claude Desktop linked) and the SD card
+  running, ~115 KB with Bluetooth off (measured 2026-12-13 on the launch firmware; 89 / 122 KB on 2026-12-05, before
+  the multi-queue, Buddy learning and replay-list work); the lowest point since start-up was 49 KB, and under load on
+  2026-12-05 (folder push, MCP screenshot, live listening and permission prompts at once) around 55-60 KB. It was ~10 KB at the start of this work. What got it there:
   sound only while it plays, allocations above 512 bytes and our static buffers in PSRAM, Bluetooth trimmed to what a
   peripheral needs (no central / observer role, no GATT client, no scanning, 2 controller activities instead of 6:
   ~45 KB), and the task stacks in PSRAM (web server, BOOT button, queue, Buddy, file jobs: ~26 KB). Power management
@@ -1349,15 +1351,18 @@ shorter than an hour and scaled up).
   over the network only at pairing, and with **Direct HTTP** on, from a client that sends it as `Bearer`.
 - The queue's `/ask` accepts only local, non-browser requests (no `Origin` header, `Content-Type: application/json`),
   so a web page open on the Mac cannot put questions on the watch.
-- **Limits (plain HTTP on the home network):** the token crosses the network unencrypted **once**, when the Mac is
+- **Limits (plain HTTP on the home network):** the token crosses the network unencrypted **once**, when the computer is
   paired (the watch's answer to `POST /pair`, after Allow on the watch), and on every request when Claude Code is set
   up without the bridge (the direct HTTP set-up, only with **Direct HTTP** switched on on the watch). The traffic itself is not encrypted: a device that captures it
-  (for example by ARP spoofing) can read the questions, answers and screenshots going by, but cannot make requests
-  of its own or answer for the watch. A device that has the token (captured at pairing, or from the direct HTTP
+  (for example by ARP spoofing) can read the questions, answers and screenshots going by, but cannot make MCP or hook
+  requests of its own or answer for the watch. **The PIN is different:** the file manager and live listening send it
+  (the login form, the `Basic watch:PIN` header of the walkie page and the session cookie) in plain HTTP too, so such a
+  device can use them while **MCP → File server** or **Walkie** is on: read and delete files on the SD card, or
+  **listen to the microphone**. Switch them off when you are done. A device that has the token (captured at pairing, or from the direct HTTP
   set-up) can use the watch's tools, including the silent microphone, **and answer the permission questions on your
   Mac** for Claude Code and Codex (sign an "Allow" to a direct question; read and answer the queue's questions).
   Keep the watch on a network you trust, pair where nobody is listening, and make a **New token** on the watch if
-  you suspect it leaked (then pair the Mac again).
+  you suspect it leaked (then pair the computer again).
 - No credentials are in the repository: Wi-Fi, token and PIN live on the watch; `secrets.h` is git-ignored.
 - **On the watch itself nothing is encrypted:** flash encryption, NVS encryption and Secure Boot are off. Anyone who
   can plug the watch into a computer can read the Wi-Fi passwords, the MCP token and the Bluetooth bond keys from
@@ -1446,7 +1451,7 @@ components/wrist_wake/test/host/run_tests.sh
 | Hardware Buddy does not find the watch | Quit and reopen Claude Desktop (its scanner can hang: `renderer hung` in `~/Library/Logs/Claude/main.log`). |
 | Hardware Buddy does not reconnect after the Mac slept | Quit (⌘Q) and reopen Claude Desktop. Its Bluetooth scanner does not restart after sleep (no new `[buddy-ble]` lines in `~/Library/Logs/Claude/main.log`); the watch keeps advertising and reconnects without a code. |
 | Wi-Fi fails with Bluetooth on | Internal RAM: keep the reduced Wi-Fi buffers in `sdkconfig.defaults`; the serial log names the disconnect reason. |
-| Hardware Buddy folder push fails at once | No SD card, or not enough room on it: the reason is shown in the Hardware Buddy window. Folders over 1.8 MB or with sub-folders are refused by Claude Desktop itself. |
+| Hardware Buddy folder push fails at once | No SD card, or not enough room on it: the reason is shown in the Hardware Buddy window. Folders over 1.8 MB are refused by Claude Desktop itself; sub-folders and files starting with `.` are not sent ([Folder push](#claude-desktop-over-bluetooth-hardware-buddy)). |
 | Files: "Not enough memory right now" | The watch could not start the delete / format job (its stack comes from PSRAM, so this is rare). Nothing was changed: try again a moment later. |
 | A sound is missing, the watch only vibrates | No internal DMA memory for the speaker at that moment (for example during an SD format); the next sound plays normally. |
 | The watch restarted by itself | Read `last_reset` in `watch://status` (`panic`, `task_watchdog`, `brownout`, …); `watch://battery-log` shows earlier restarts (`reset`). After a crash, read the crash dump (below). |

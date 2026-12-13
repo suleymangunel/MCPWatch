@@ -65,7 +65,7 @@ INSTRUCTIONS = ("The user's ESP32-S3 wrist watch (reached on the home network). 
 QUEUE_WAIT_S = 86400       # a message for a sleeping watch waits this long in the Mac queue (the user's choice)
 QUEUE_NOTIFY_SECONDS = 60  # a queued notification stays on the screen this long unless notify says otherwise:
                            # a timed wake-up comes when the user is not looking
-QUEUE_NOTE = (" If the watch is asleep or its MCP server is off, this waits in the queue on the Mac for up to "
+QUEUE_NOTE = (" If the watch is asleep or its MCP server is off, this waits in the queue on this computer for up to "
               "24 hours and the watch shows it at its next check.")
 
 out_lock = threading.Lock()
@@ -331,7 +331,7 @@ def via_queue(msg, msg_id):
         log("watch asleep: %s queued, waiting for the answer (up to 24 h)" % name)
         ans = wq.post_ask(req)  # blocks until answered, withdrawn or 24 h
     except (OSError, ValueError) as e:
-        return tool_result(msg_id, {"status": "error", "error": "the queue on this Mac is not running: %s" % e}, True)
+        return tool_result(msg_id, {"status": "error", "error": "the queue on this computer is not running: %s" % e}, True)
     st = ans.get("status")
     out = {"status": st if st in ("answered", "timeout") else "cancelled", "via": "queue"}
     if st == "answered" and name == "ask_choice":
