@@ -717,7 +717,9 @@ It goes through the steps below one by one, says what it would change and asks e
 3. **Claude Code hooks** in `~/.claude/settings.json`: your other hooks stay; an older MCPWatch entry is corrected.
 4. **Claude Desktop:** the bridge in `claude_desktop_config.json`; your other servers stay.
 5. **Codex** (when installed): the `watch` MCP server and the permission hook in `~/.codex/hooks.json`, run from
-   this clone; your other hooks stay. Then trust it once with `/hooks` in a new Codex session.
+   this clone; your other hooks stay. Then trust it once with `/hooks` in a new Codex session. If
+   `~/.codex/config.toml` sets no approval policy, it offers to add `approval_policy = "on-request"` (see
+   [Codex asks almost nothing by default](#codex-asks-almost-nothing-by-default)); one you set yourself stays.
 6. **The queue at login:** a LaunchAgent (`com.mcpwatch.queue`), so queued questions and battery notices work after
    a restart.
 7. **The live listening player** (`swiftc`).
@@ -930,6 +932,25 @@ To also expose the watch as an MCP server for explicit tool calls such as `ask_c
 codex mcp add watch -- /usr/bin/python3 -I "$PWD/common/watch_mcp_bridge.py"
 codex mcp get watch
 ~~~
+
+#### Codex asks almost nothing by default
+
+Started with no options, Codex (macOS, 2026-12-13) asked for no approval at all: its default policy lets a command
+run inside its sandbox and simply fail outside it (`sandbox_approval` false in the session log), so no question was
+made and none reached the watch. Two things make Codex ask:
+
+- **An approval policy.** The top of `~/.codex/config.toml` (before any `[table]`):
+
+  ~~~toml
+  approval_policy = "on-request"
+  ~~~
+
+  `mac/install.sh` / `windows\install.cmd` offer to add it (step 5), with a backup of the file. Codex then asks
+  before a command leaves its sandbox (a write outside the project, network access). `"untrusted"` asks for almost
+  every command. Per session: `codex -a on-request`. Tried with `on-request` on macOS on 2026-12-13: a delete and a
+  write on the Desktop asked on the watch.
+- **Start Codex in the project folder, not in your home folder.** Codex's sandbox is the folder it starts in: started
+  in `~`, the whole home folder (Desktop included) is inside it and a write there is never asked.
 
 **Verify automatic approval routing.** In a fresh session, request a harmless action that normally requires approval under your current policy. No special watch prompt is needed. The watch offers **Allow**, **Deny** and **Ask in terminal**; a request over 1 KB shows its first and last ~0.5 KB with `...` between (the same rule as every card; since 2026-12-10 **Allow** stays for those too). Codex waits for the hook first and resumes its normal approval flow when the hook returns without a decision. Once displayed, the watch allows 60 seconds to answer.
 
@@ -1446,6 +1467,8 @@ components/wrist_wake/test/host/run_tests.sh
 | The watch shows "Queue: wrong token" | `~/.mcpwatch_token` on the computer is not the watch's token (after **MCP → New token**): pair again (`watch_queue.py pair`, Allow on the watch). The queue checks the watch's signature with it. |
 | MCP calls or `screenshot` hang while a permission question is on the watch | The watch's web server answers one request at a time and a direct permission question holds it until it is answered. Answer it (or **Ask in terminal**); questions from the queue do not block. |
 | Flashing fails, port busy or missing | Close serial monitors; press BOOT to wake the watch. |
+| Codex: no prompt on the watch, Codex runs the command or fails without asking | No approval policy: add `approval_policy = "on-request"` to `~/.codex/config.toml` (step 5 of the installer offers it) and start Codex in the project folder, not in `~`. See [Codex asks almost nothing by default](#codex-asks-almost-nothing-by-default). |
+| Claude Code: no prompt on the watch, the command just runs | The session is in **auto** mode (`"defaultMode": "auto"` in `~/.claude/settings.json`, or chosen with Shift+Tab): it asks for almost nothing, so no question is made. Switch back with **Shift+Tab**. |
 | Hardware Buddy: no prompt on the watch | The session's permission mode is automatic: choose **Ask permissions**. Read-only commands (`ls`, `dir`) never ask. On Windows the first Write / Edit question shows on the computer only, later ones on the watch. |
 | Hardware Buddy: no pairing code after Forget | Also forget the watch in the computer's Bluetooth settings (macOS **System Settings → Bluetooth**, Windows **Settings → Bluetooth & devices**). |
 | Hardware Buddy does not find the watch | Quit and reopen Claude Desktop (its scanner can hang: `renderer hung` in `~/Library/Logs/Claude/main.log`). |

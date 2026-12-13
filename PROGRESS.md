@@ -607,6 +607,21 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 
 The entries below are in order, newest first; the battery runs S1–S6 (2026-12-05 … 12-10) are together at the end.
 
+## 2026-12-13 — Claude Code status events on the Mac; Codex's approval policy
+
+- **The Claude Code page stayed still (Mac):** `mac/watch_event.sh` started its sender as `( cmd & )` behind a pipe;
+  sh without job control gives such a command `/dev/null` as input, so from 2026-12-11 (980644a) every event reached
+  it empty. The whole pipe now goes to the background (f68a7cf); an event shows on the watch within seconds.
+- **Codex asked nothing:** started with no options, Codex's default policy let commands run in its sandbox or fail
+  outside it without a question (`sandbox_approval` false), and started in `~` the Desktop was inside the sandbox.
+  With `approval_policy = "on-request"` in `~/.codex/config.toml` and Codex started in the project folder, a delete
+  and a write on the Desktop asked on the watch (one through the queue: answered after 4.5 minutes, Codex waited).
+  Step 5 of the installer now offers the line (backup first; a policy set by the user stays; uninstall removes only
+  its own line). The hook's waits stay 60 s on the screen and 90 s in the queue (the user's choice).
+- **Permission hook log:** when the watch does not answer, the reason of each try goes to the log (f63a9bd). On a
+  freshly flashed watch the Mac marked it down after unanswered ARP queries (`host_down_time` 20 s) until its first
+  queue check; the user chose no change for this.
+
 ## 2026-12-13 — Fixes from a full review before the launch
 
 A full read of the repository by Claude (chat) found four code issues and eight document ones; all fixed the same day.

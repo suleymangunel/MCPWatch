@@ -18,6 +18,7 @@ are touched. Running it again is safe: what is already right is skipped.
 import json
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -68,6 +69,11 @@ PLAYER_SRC = os.path.join(MAC_DIR, "watch_listen.swift")
 PLAYER = os.path.join(MAC_DIR, "watch_listen")
 CODEX_DIR = os.path.join(HOME, ".codex")
 CODEX_HOOKS = os.path.join(CODEX_DIR, "hooks.json")
+CODEX_CONFIG = os.path.join(CODEX_DIR, "config.toml")
+# Codex with no options asked for almost nothing (2026-12-13, Codex on macOS: its default approval policy had
+# sandbox_approval false), so no question reached the watch; with this line it asks before leaving its sandbox
+CODEX_APPROVAL = 'approval_policy = "on-request"'
+CODEX_APPROVAL_NOTE = "# MCPWatch: Codex asks before leaving its sandbox, and the question shows on the watch"
 CODEX_PERMISSION = os.path.join(HERE, "codex_permission.py")  # developed by Codex
 CODEX_OLD_COPY = os.path.join(CODEX_DIR, "mcpwatch-hook")      # where the first manual set-up copied the scripts
 HOOK_EVENTS = ["PreToolUse", "UserPromptSubmit", "Notification", "Stop", "SessionStart", "SessionEnd"]
@@ -318,6 +324,69 @@ def step_codex():
                     " after every change of the command)")
     if os.path.isdir(CODEX_OLD_COPY):
         say("  %s (the old copies) is no longer used: you can delete it" % CODEX_OLD_COPY)
+    # c) the approval policy in ~/.codex/config.toml
+    text = read_text(CODEX_CONFIG)
+    now = codex_approval_line(text)
+    if now is not None:
+        say("  approval policy: already set (%s); not changed" % now.strip())
+    else:
+        say("  Codex's default asks almost nothing, so nothing would reach the watch; would add to %s:\n    %s"
+            % (CODEX_CONFIG, CODEX_APPROVAL))
+        if ask("Add the approval policy to ~/.codex/config.toml?"):
+            backup(CODEX_CONFIG)
+            write_text(CODEX_CONFIG, codex_with_approval(text))
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
+def write_text(path, text):
+    if DRY:
+        say("  [dry run] would write %s" % path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def codex_top_lines(text):
+    """The lines before the first [table]: only there is a key Codex's own setting (TOML)."""
+    lines = text.splitlines(True)
+    n = next((i for i, l in enumerate(lines) if l.lstrip().startswith("[")), len(lines))
+    return lines, n
+
+
+def codex_approval_line(text):
+    lines, n = codex_top_lines(text)
+    return next((l for l in lines[:n] if re.match(r"\s*approval_policy\s*=", l)), None)
+
+
+def codex_with_approval(text):
+    lines, n = codex_top_lines(text)
+    nl = "\r\n" if "\r\n" in text else "\n"
+    if n and not lines[n - 1].endswith(("\n", "\r")):
+        lines[n - 1] += nl
+    return "".join(lines[:n] + [CODEX_APPROVAL_NOTE + nl, CODEX_APPROVAL + nl] + lines[n:])
+
+
+def codex_without_approval(text):
+    """Only the lines this set-up added (the note and the line right after it)."""
+    lines = text.splitlines(True)
+    out, i = [], 0
+    while i < len(lines):
+        if lines[i].strip() == CODEX_APPROVAL_NOTE and i + 1 < len(lines) and lines[i + 1].strip() == CODEX_APPROVAL:
+            i += 2
+            continue
+        out.append(lines[i])
+        i += 1
+    return "".join(out)
 
 
 def step_queue_startup():
@@ -487,6 +556,11 @@ def uninstall():
             and ask("codex mcp remove watch?"):
         if not DRY:
             subprocess.run([codex, "mcp", "remove", "watch"], capture_output=True)
+    text = read_text(CODEX_CONFIG)
+    if codex_without_approval(text) != text and \
+            ask("Remove the approval policy MCPWatch added to ~/.codex/config.toml (Codex's default again)?"):
+        backup(CODEX_CONFIG)
+        write_text(CODEX_CONFIG, codex_without_approval(text))
     if os.path.isdir(CODEX_OLD_COPY) and ask("Delete %s (old copies of the scripts)?" % CODEX_OLD_COPY, default=False):
         if not DRY:
             shutil.rmtree(CODEX_OLD_COPY)
