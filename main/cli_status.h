@@ -5,9 +5,9 @@
 
 #include "esp_http_server.h"
 
-// Claude Code in the terminal, seen through its hooks: mac/watch_event.sh posts each
-// hook's JSON (PreToolUse, UserPromptSubmit, Notification, Stop, SessionStart/End) to
-// POST /hook/event (Bearer token). The watch keeps what Claude is doing, like the
+// Claude Code in the terminal, seen through its hooks: mac/watch_event.sh (Windows: the hook
+// runs watch_queue.py hook-event) posts each hook's JSON (PreToolUse, UserPromptSubmit,
+// Notification, Stop, SessionStart/End) to POST /hook/event, signed (2026-12-11). The watch keeps what Claude is doing, like the
 // Hardware Buddy link does for Claude Desktop.
 
 esp_err_t cli_event_handle(httpd_req_t *req);

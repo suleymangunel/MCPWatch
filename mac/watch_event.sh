@@ -20,5 +20,7 @@ fi
 # (2026-12-11, a review) - the token itself never crosses the network. Before it, the address is asked
 # without the token: only the watch answers POST /mcp with "token required" (DHCP may have given the saved
 # address to another device). A 401 (New token on the watch) starts pairing again.
-printf '%s' "$body" | ( /usr/bin/python3 -I "$q" event >/dev/null 2>&1 & )
+# The whole pipe goes to the background: a lone "cmd &" inside ( ) reads /dev/null, not the pipe (sh without
+# job control), so from 2026-12-11 to 2026-12-13 every event reached the sender empty and none got to the watch.
+printf '%s' "$body" | /usr/bin/python3 -I "$q" event >/dev/null 2>&1 &
 exit 0
