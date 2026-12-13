@@ -1,6 +1,6 @@
 # MCPWatch — Progress Log
 
-Last updated: 2026-12-12 · Firmware version: `v1.2.1` (the first public release will be `v1.2.2`) (`PROJECT_VER` in `CMakeLists.txt`; `main/version.h` reads it)
+Last updated: 2026-12-14 · Firmware version: `v1.2.2`, the first public release (`PROJECT_VER` in `CMakeLists.txt`; `main/version.h` reads it)
 
 ## 1. Project goal
 
