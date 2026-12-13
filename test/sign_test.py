@@ -2,7 +2,7 @@
 """The watch and the Mac queue must sign the same way: this runs the watch's own C code
 (test/sign_test.c + main/mcpw_sign.c) and common/watch_queue.py's request_sig / answer_sig on the
 same vectors and compares. Also checks that a changed body, status, signature or key is refused, and the
-watch's signed permission reply (hook_sig, claude-collab 31 E1).
+watch's signed permission reply (hook_sig, a review).
 Python standard library only.
 
     cc -DMCPW_HOST_TEST -I../main sign_test.c ../main/mcpw_sign.c -o /tmp/st && python3 sign_test.py /tmp/st
@@ -74,7 +74,7 @@ def main():
             for name, b, c, sig, k, want in cases:
                 lines.append("A %s %s %d %s %s" % (k, auth.encode().hex(), c, hx(b), sig))
                 expect.append((name + " (%d-character key)" % len(key), want))
-        # the Mac's requests to the watch (claude-collab 33): signed by the Mac, checked by the watch
+        # the Mac's requests to the watch (a review): signed by the Mac, checked by the watch
         body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
         a = "MCPW-HMAC 1796420100 " + wq.request_sig(key, 1796420100, "POST", "/mcp", body)
         for name, auth, path, b, want in [
@@ -91,7 +91,7 @@ def main():
         cb = b'{"error":"clock","time":1796420700}'
         lines.append("S %s %s 401 %s" % (key, a.encode().hex(), hx(cb)))
         expect.append(("watch signs its clock answer (%d-character key)" % len(key), wq.answer_sig(key, a.split(" ")[2], 401, cb)))
-        # the watch's permission reply (claude-collab 31 E1): signed by the watch, checked by the Mac
+        # the watch's permission reply (a review): signed by the watch, checked by the Mac
         for nonce, why, body in HOOKS:
             want = wq.hook_sig(key, nonce, why, body) if wq.nonce_ok(nonce) else "refused"
             lines.append("H %s %s %s %s" % (key, nonce, hx(why.encode()), hx(body)))

@@ -29,7 +29,7 @@ def arg(name, default):
 
 
 def rpc(method, params, timeout=15):
-    host = open(os.path.expanduser("~/.mcpwatch_ip")).read().strip()
+    host = open(os.path.expanduser("~/.mcpwatch_ip"), encoding="utf-8").read().strip()
     # signed (wq.watch_post): the token stays on this Mac
     r, raw = wq.watch_post(host, "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
                            {"Accept": "application/json"}, timeout=timeout)
@@ -43,7 +43,7 @@ def rpc(method, params, timeout=15):
 
 def write_rows(path, rows):
     new = not os.path.exists(path)
-    with open(path, "a", newline="") as f:
+    with open(path, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new:
             w.writeheader()
@@ -92,7 +92,7 @@ def dump():
 def rate():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    with open(sys.argv[2], newline="") as f:
+    with open(sys.argv[2], newline="", encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f)
                 if r["usb"] == "0" and r["percent"] not in ("", "-1") and 20 <= int(r["percent"]) <= 100]
     if len(rows) < 2:
@@ -110,5 +110,6 @@ def rate():
 
 
 if __name__ == "__main__":
+    wq.utf8_stdio()
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"watch": watch, "dump": dump, "rate": rate}.get(cmd, lambda: sys.exit(__doc__))()

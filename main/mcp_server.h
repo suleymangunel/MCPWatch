@@ -10,7 +10,8 @@
 
 // Who may call /mcp and /hook/*: mcp_auth_start() before the body is read, mcp_auth_body() once it is
 // (a signed request covers the body), mcp_auth_refuse() for the answer when either says no.
-typedef enum { MCP_AUTH_NO, MCP_AUTH_BEARER, MCP_AUTH_SIGNED, MCP_AUTH_OK, MCP_AUTH_CLOCK, MCP_AUTH_DIRECT_OFF } mcp_auth_t;
+typedef enum { MCP_AUTH_NO, MCP_AUTH_BEARER, MCP_AUTH_SIGNED, MCP_AUTH_OK, MCP_AUTH_CLOCK, MCP_AUTH_DIRECT_OFF,
+               MCP_AUTH_BUSY } mcp_auth_t;
 // "Direct HTTP (token)", MCP > Connection (2026-12-11): a plain "Bearer <token>" is accepted only while it is on.
 // Off by default: the Mac scripts sign instead, so the token crosses the network only at pairing. Remembered.
 bool mcp_direct_http(void);

@@ -86,7 +86,7 @@ def send(obj):
 
 def token():
     try:
-        return open(TOKEN_FILE).read().strip()
+        return open(TOKEN_FILE, encoding="utf-8").read().strip()
     except OSError:
         return ""
 
@@ -117,12 +117,12 @@ def post(ip, payload, timeout, signed=False):
 
 def post_once(ip, payload, timeout, signed=False):
     """signed: the watch must sign its answer (X-MCPWatch-Nonce / X-MCPWatch-Sig, as the permission hook;
-    claude-collab 31 E1) - for Codex's permission questions. An answer without it raises Unsigned."""
+    a review) - for Codex's permission questions. An answer without it raises Unsigned."""
     tok = token()
     data = json.dumps(payload).encode()
     nonce = os.urandom(16).hex() if signed else None
     for attempt in (0, 1):
-        # the request is signed (2026-12-11, claude-collab 33): the token itself never crosses the network
+        # the request is signed (2026-12-11, a review): the token itself never crosses the network
         qpath, auth = wq.watch_auth(tok, "/mcp", data)
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                    "Authorization": auth}
@@ -200,7 +200,7 @@ def find_watch(force=False):
             return watch_ip
         cands = []
         try:
-            cands.append(open(IP_FILE).read().strip())
+            cands.append(open(IP_FILE, encoding="utf-8").read().strip())
         except OSError:
             pass
         for ip in cands:
@@ -221,7 +221,7 @@ def find_watch(force=False):
                 if ok:
                     watch_ip = ip
                     try:
-                        open(IP_FILE, "w").write(ip)
+                        open(IP_FILE, "w", encoding="utf-8").write(ip)
                     except OSError:
                         pass
                     log("watch found at " + ip)
@@ -438,12 +438,12 @@ def handle(msg):
         if r and "result" in r:
             describe(r["result"].get("tools", []))
             try:
-                json.dump(r["result"], open(TOOLS_FILE, "w"))  # for when the watch sleeps
+                json.dump(r["result"], open(TOOLS_FILE, "w", encoding="utf-8"))  # for when the watch sleeps
             except OSError:
                 pass
         else:
             try:
-                r = {"jsonrpc": "2.0", "id": msg_id, "result": json.load(open(TOOLS_FILE))}
+                r = {"jsonrpc": "2.0", "id": msg_id, "result": json.load(open(TOOLS_FILE, encoding="utf-8"))}
                 describe(r["result"].get("tools", []))  # a list saved by an older bridge has the old texts
                 log("watch asleep: tools from the last list")
             except (OSError, ValueError):
@@ -466,6 +466,7 @@ def spawn_autopair():
 
 
 def main():
+    wq.utf8_stdio()  # the MCP messages are UTF-8 (Windows would read them as cp1254)
     log("started (token %s)" % ("found" if token() else "MISSING: " + TOKEN_FILE))
     if not token():
         spawn_autopair()

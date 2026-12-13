@@ -280,14 +280,14 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   runner, nothing installed). D5 ROADMAP brought up to date (order, item 2 pairing instead of a QR code, 8, 18).
   D6 the RAM numbers in ROADMAP and PROGRESS. D7 (draw units, `IO_BUF`) and D8 (CHANGELOG) closed: not needed.
 
-- **From claude-collab 18 (2026-12-05):** `watch://screen` that cannot be made (display busy past 2 s, no memory) now
+- **From a review (2026-12-05):** `watch://screen` that cannot be made (display busy past 2 s, no memory) now
   answers `-32603` "the screen was busy or out of memory - try again" instead of `-32002 resource not found` (which
   a client takes as "no such resource" and does not retry); `-32002` stays for a switched-off Screenshot. On the Mac,
   the Claude Desktop bridge logs requests over 3 s, and the permission hook logs how long it held the watch's web
   server, to match the watch's own slow-request log. Tested: screenshots normal, an unknown resource still -32002,
   the bridge log with a fake slow request.
 
-- **From claude-collab 16 (2026-12-05):** (1) `screenshot_capture` waited for the display lock for ever; now at most
+- **From a review (2026-12-05):** (1) `screenshot_capture` waited for the display lock for ever; now at most
   2 s, then an error ("the screen was busy... try again") instead of holding the web server; MCP requests over 3 s are
   logged with their method and tool / resource (to tell the next 20 s wait apart: late arrival or waiting inside).
   (2) Pairing question: **Deny** first and highlighted, Allow second; "Not expecting this? Deny"; after Deny / no
@@ -302,7 +302,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   needed the round still running, and the round ends a moment after the answer. Now it shows for 4 s after the answer
   reaches the Mac. Tested: 4 s in MCP screenshots (`face_reply_sent.jpg`).
 
-- **Small items from claude-collab 12 (2026-12-05):** K1 Buddy page lines without markdown (`**`, backticks, list
+- **Small items from a review (2026-12-05):** K1 Buddy page lines without markdown (`**`, backticks, list
   markers, links -> text; `_`/`*` alone kept); K2 the queue answers 400 to a non-number field or a non-object body
   instead of dropping the connection, and refuses an empty message (such a body had queued an empty question);
   K3 RAM re-measured (above); K5 `watch_listen` takes the PIN from `MCPWATCH_PIN` (not in `ps`), the bridge starts it
@@ -323,7 +323,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   Desktop) queued 06:16:25, fetched by the watch 06:16:55, **Allow** 06:17:01, the file was written at 06:17. This
   closes the open test from Codex's notes; the 24-hour wait is still untested.
 
-- **Pairing (2026-12-05, claude-collab 08 B2, the user's choice over a QR code):** `POST /pair` on the watch (no
+- **Pairing (2026-12-05, a review, the user's choice over a QR code):** `POST /pair` on the watch (no
   token; Allow / Deny with the Mac's name, address and a 6-digit code; Origin refused; 60 s quiet after Deny / no
   answer) and `watch_queue.py pair [ip] [--claude-code]`; finding the watch: the saved address, else a token-free
   /24 scan, else the address given. Then, on request ("no manual step"), **autopair**: the hooks and the Desktop
@@ -332,7 +332,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
   page shows the token big and grouped. Without Allow nothing is handed over, so a device on the network cannot
   take the token this way.
 
-- **Releases and the install page (2026-12-05, claude-collab 08 B1 / 05 B8, B9, C8):**
+- **Releases and the install page (2026-12-05, a review):**
   - `.github/workflows/release.yml`: a `v*` tag builds the firmware, checks the tag against `PROJECT_VER`, puts the
     three `.bin` on a GitHub Release and publishes `docs/` (with the install page) to GitHub Pages
     (Settings → Pages → Source "GitHub Actions", once public).
@@ -344,14 +344,14 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
     no script from another site.
   - README: CI badge, the release flow, ESP Web Tools in the licences.
 
-- **Signature test (2026-12-05, claude-collab 12 K4 / 13 6a):** the watch's signing code moved to `main/mcpw_sign.c`
+- **Signature test (2026-12-05, a review):** the watch's signing code moved to `main/mcpw_sign.c`
   (mbedTLS SHA-256 on the watch, a built-in FIPS 180-4 SHA-256 with `-DMCPW_HOST_TEST`); `watch_queue.py` has
   `request_sig` / `answer_sig`. `test/sign_test.c` + `test/sign_test.py` run both on the same vectors (old and new
   token lengths, Turkish UTF-8, an 8 KB body, the signed 401) and check that a changed body, status, signature or
   key is refused: 123 checks; the built-in SHA-256 is checked against FIPS 180-2 values first. In CI. A copy with
   one changed byte in the answer format fails 30 of them.
 
-- **claude-collab 13 (2026-12-05), found in the group 3 code by Claude (chat):**
+- **A review (2026-12-05), found in the group 3 code by Claude (chat):**
   - **PIN lock-out could be bypassed with 9+ addresses:** the 8-slot table gave the oldest slot away even when it
     was locked, so addresses taking turns were never locked. Now a slot that is locked or failed in the last 30 s is
     never given away (a full table of those makes a new address wait too), plus a global budget: 20 wrong PINs from
@@ -377,7 +377,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
     `401 token required`) by the bridge, the permission hook and `watch_event.sh` (in the background).
   - **PIN 6 digits**, the lock-out per client address (8 slots): a device trying PINs no longer locks out the owner.
 
-- **Review 05, group 2 (2026-12-05)** — fixes from the pre-release review (claude-collab 05 / 07):
+- **Review 05, group 2 (2026-12-05)** — fixes from the pre-release review:
   - Time zone: was fixed at UTC+3 (`CLOCK_TZ`). Now **Settings → Time zone**, 21 POSIX zones with daylight saving
     (`CLOCK_ZONES` in `clock.c`, NVS `tz` = index, append-only; default 0 = UTC+3). The one-time "RTC held local time"
     conversion is gone: on a fresh install (empty NVS) it shifted a correct RTC by 3 h until NTP. The build time
@@ -400,7 +400,7 @@ a peripheral (`CONFIG_BT_CTRL_BLE_MAX_ACT=2`, no central / observer role, no GAT
     Our sources build with no warnings.
   - `TOOLS[]` now says that switches are stored by position (append only).
 
-- **README depth (2026-12-05, claude-collab 09 and 10)** — new "Using the watch" section (watch face lines and tower
+- **README depth (2026-12-05, a review)** — new "Using the watch" section (watch face lines and tower
   states, questions and notifications, sounds, Time, Level, Files and the web file server, Walkie, MCP menu,
   Settings, Developer mode) and "The queue" section, each checked against the code; Features now links to them.
   New screenshots: files_watch, walkie_watch, notify, permission, buddy_push_watch (watch), files_browser,
@@ -598,7 +598,7 @@ and the watch has no opinion either way. Please don't set an alarm for them.
 - [ ] Night / field red mode
 - [ ] Measure battery capacity and consumption (consumption: S1–S6 done; capacity / full discharge still open)
 
-## 2026-12-11 — The Mac signs its requests to the watch: the token stays on the Mac (claude-collab 33)
+## 2026-12-11 — The Mac signs its requests to the watch: the token stays on the Mac (a review)
 
 Claude's 33/F1: the signed permission reply (2026-12-10) did not stop a device that captures the traffic, because
 the same request carried the token as `Bearer` - it could sign an "Allow" itself. F2: a leaked token also opens the
@@ -630,6 +630,32 @@ start), `mcpwatch_setup.py` (exec-form hooks, Claude Desktop config path, Startu
 `watch_mcp_bridge.py` (Walkie page in the browser), `battery_log.py` (keeps the PC awake); `mac\install.cmd` /
 `uninstall.cmd`; `.gitattributes` keeps CRLF for `.cmd`. Tested on the Mac: `test/platform_test.py` 21 checks,
 `bridge_test.py`, sign tests; macOS behaviour unchanged. Windows: CI job "Helpers on Windows"; not yet tried on a PC.
+
+## 2026-12-13 — Fixes from a full review before the launch
+
+A full read of the repository by Claude (chat) found four code issues and eight document ones; all fixed the same day.
+
+- **UTF-8 on Windows (H1):** Windows' Python (before 3.15) reads pipes and files in the ANSI code page (cp1254 on a
+  Turkish system), so an "Ş" or an emoji in an MCP or hook message could stop the bridge, the hooks or the queue.
+  Every entry point now switches stdin / stdout / stderr to UTF-8 (`watch_queue.utf8_stdio()`), every text file is
+  opened as UTF-8 (configs as `utf-8-sig`: a BOM from Notepad is fine), subprocess output is read as UTF-8, and the
+  Startup `.cmd` switches cmd.exe to UTF-8 first (`chcp 65001`) for a user name with Turkish letters.
+  `platform_test.py` sends Turkish letters and an emoji through stdin / stdout, the queue file and the set-up's JSON.
+- **Replayed signatures (H2, `mcp_server.c`):** the watch kept the last 64 signatures in a ring, so after 64 other
+  requests a captured one could be sent again within its 2-minute window. Now 1024 entries (the first 64 bits of each
+  signature, 12 KB in PSRAM), each kept for 2 windows; when all are that fresh a new request gets 503 (not 401, so
+  the computer does not start pairing) until the oldest is old enough.
+- **An older watch (H3):** a watch from before 2026-12-11 refuses signed requests, and the helpers kept pairing again.
+  Pairing now says "The watch's firmware is older than these helpers" when `/pair` is missing (404) or the fresh
+  token is still refused (401), and waits an hour before trying again. README "Install from the browser": keep the
+  watch and the helpers on the same release.
+- **Discovery (H4, `queue_client.c`):** a device answering the broadcast from four addresses could keep the real
+  queue out of the four the watch looks at. Queues that have given a signed answer are remembered (RTC) and go first.
+- **Documents:** the Security item about sending the token to an address that answered like the watch (now: never
+  sent, except at pairing and with Direct HTTP); "claude-collab NN" references in code and documents replaced (the
+  collab is private); "not yet tried on a Windows PC" notes updated; the pairing question says **Pair this
+  computer?**; file permissions on Windows; an ESP-IDF option that no longer exists dropped from `sdkconfig.defaults`;
+  `platform_test.py` says it is for macOS and Windows only.
 
 ## 2026-12-12 — Windows on a real PC, two computers, Claude Desktop over Bluetooth
 
@@ -757,7 +783,7 @@ every 30 s, 2026-12-10 23:55 - 12-11 00:56) gave 348 calls, 0 wrong signatures (
 - Seen on the watch (2026-12-10, 23:54): on USB, Normal mode, the charger stopped at 100 % -> `100% FULL`. The other
   case (the charger stops while the number is still below 100 -> lightning) has not been seen on the watch yet.
 
-## 2026-12-10 — Small security fixes (claude-collab 31 E5-E8)
+## 2026-12-10 — Small security fixes (a review)
 
 - E5: an upload went through `<name>.part` and moved an existing file aside as `<name>.old`, deleting the user's own
   files of those names. Now `<name>.mcpw-part` / `<name>.mcpw-old` (long names are on).
@@ -771,7 +797,7 @@ every 30 s, 2026-12-10 23:55 - 12-11 00:56) gave 348 calls, 0 wrong signatures (
   without login got 401 and the session kept working, a logout with it worked and the old cookie then got 401;
   E8 - after a restart of the queue both files are 600.
 
-## 2026-12-10 — The watch's permission reply is signed (claude-collab 31 E1)
+## 2026-12-10 — The watch's permission reply is signed (a review)
 
 Claude's E1 finding: the queue was signed both ways, but the direct permission question was not - the Mac
 wrote whatever came back from the watch's address to Claude Code. A device that took that address (DHCP, ARP
@@ -803,7 +829,7 @@ was written and taken back (not proven while the fault does not show). A one-hou
 screenshot and 6 KB ping every 30 s) runs to catch it. The signed messages in use (permission answers, queue
 questions up to ~1.5 KB, the watch's answers up to 512 bytes) matched in every test.
 
-## 2026-12-10 — The 1 KB rule for question and permission cards (claude-collab 31 E2, E4)
+## 2026-12-10 — The 1 KB rule for question and permission cards (a review)
 
 The user's decision after Claude's E2 finding (cards cut a command at 160 bytes, a URL at 120, a file to its name,
 and still offered Allow): every card is limited to **1 KB**; a longer message shows its first and last ~0.5 KB

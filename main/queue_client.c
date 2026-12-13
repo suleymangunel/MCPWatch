@@ -72,6 +72,10 @@ static volatile bool s_silent;               // timed wake-up: no Morse, no blin
 #define MAX_QUEUES 4
 RTC_DATA_ATTR static uint32_t s_queues[MAX_QUEUES];  // the queues found last time (survive deep sleep)
 RTC_DATA_ATTR static int s_nqueues;
+/* Queues that have given a signed answer (2026-12-13): their broadcast answers come first, so a device on the network
+ * that answers the broadcast from four addresses cannot keep the real queue out of the four looked at. */
+RTC_DATA_ATTR static uint32_t s_good[MAX_QUEUES];
+RTC_DATA_ATTR static int s_ngood;
 
 static void set_status(const char *s)
 {
@@ -86,10 +90,28 @@ static void add_queue(uint32_t *list, int *n, uint32_t a)
     if (*n < MAX_QUEUES) list[(*n)++] = a;
 }
 
+static bool is_good(uint32_t a)
+{
+    for (int i = 0; i < s_ngood; i++)
+        if (s_good[i] == a) return true;
+    return false;
+}
+
+static void mark_good(const char *ip)
+{
+    uint32_t a = inet_addr(ip);
+    if (a == INADDR_NONE || is_good(a)) return;
+    if (s_ngood == MAX_QUEUES) memmove(s_good, s_good + 1, sizeof(uint32_t) * --s_ngood);  // drop the oldest
+    s_good[s_ngood++] = a;
+}
+
 // "Where is the queue?" broadcast; every computer running the queue answers from its address. Collects all the
 // answers: two rounds of 400 ms once one answered (a slower computer gets a second chance), up to four otherwise.
+// Queues known to sign their answers go first; other answers fill the places left.
 static void discover(uint32_t *list, int *n)
 {
+    uint32_t good[MAX_QUEUES], other[MAX_QUEUES];
+    int ng = 0, no = 0;
     int sk = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (sk < 0) return;
     int yes = 1;
@@ -97,7 +119,6 @@ static void discover(uint32_t *list, int *n)
     struct timeval tv = {.tv_sec = 0, .tv_usec = 100000};
     setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(8766), .sin_addr.s_addr = htonl(INADDR_BROADCAST)};
-    int found_before = *n;
     for (int i = 0; i < 4; i++) {
         sendto(sk, "MCPWATCH-QUEUE?", 15, 0, (struct sockaddr *)&to, sizeof(to));
         int64_t end = esp_timer_get_time() + 400000;
@@ -108,11 +129,15 @@ static void discover(uint32_t *list, int *n)
             int r = recvfrom(sk, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &fl);
             if (r <= 0) continue;
             buf[r] = 0;
-            if (!strncmp(buf, "MCPWATCH-QUEUE", 14)) add_queue(list, n, from.sin_addr.s_addr);
+            if (strncmp(buf, "MCPWATCH-QUEUE", 14)) continue;
+            if (is_good(from.sin_addr.s_addr)) add_queue(good, &ng, from.sin_addr.s_addr);
+            else add_queue(other, &no, from.sin_addr.s_addr);
         }
-        if (*n > found_before && i >= 1) break;
+        if (ng + no && i >= 1) break;
     }
     close(sk);
+    for (int i = 0; i < ng; i++) add_queue(list, n, good[i]);
+    for (int i = 0; i < no; i++) add_queue(list, n, other[i]);
 }
 
 /* The queues to look at: fresh = ask the network now (mDNS for a set Mac name, and the broadcast), else the ones
@@ -235,7 +260,7 @@ static int http_once(const char *ip, const char *path, const char *post, char **
             code = -1;  // the Mac may have answered: treated like a lost connection
         }
         if (code == 401 && clock_fixed && hdr.sig[0]) {
-            // the Mac's time, only from a 401 the queue signed for this very request (claude-collab 13):
+            // the Mac's time, only from a 401 the queue signed for this very request (a review):
             // body {"error":"clock","time":N}; an unsigned or foreign one is ignored
             char cb[96];
             int got = 0, r;
@@ -259,7 +284,9 @@ static int http_once(const char *ip, const char *path, const char *post, char **
             int got = 0, r = 0;
             while (b && got < cap && (r = esp_http_client_read(c, b + got, cap - got)) > 0) got += r;
             if (b) b[got] = 0;
-            if (!b || !answer_signed(auth, code, b, hdr.sig)) {
+            bool ok = b && answer_signed(auth, code, b, hdr.sig);
+            if (ok) mark_good(ip);
+            if (!ok) {
                 // diagnosis (2026-12-12: now and then on a Windows PC's queue, the same answer passed a moment later):
                 // a short body (got < Content-Length) or a missing / cut signature header shows here
                 ESP_LOGW(TAG, "%s: answer not signed by the queue - ignored (HTTP %d, length %d, read %d, last read %d, "

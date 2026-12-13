@@ -661,6 +661,10 @@ another site). To try the page locally: `idf.py build`, then `sh docs/install/ma
 `manifest.json`, not kept in git), `python3 -m http.server 8000` in `docs/` and open `http://localhost:8000/install/`
 (Web Serial needs HTTPS or localhost).
 
+**Keep the watch and the computer helpers on the same release.** The helpers sign their requests (since 2026-12-11);
+an older watch refuses them, and pairing then says "The watch's firmware is older than these helpers". Update the
+watch from the install page with **keep**, then `git pull` the clone (or the other way round).
+
 > Do not offer a single merged image (`idf.py merge-bin`) for updates: it fills the gap between the partition table and
 > the app with `0xFF`, which wipes the NVS partition even when "keep" is chosen.
 
@@ -833,7 +837,7 @@ of step 3; only the direct HTTP alternative stores the token there):
 
 **Pairing** writes both files: `/usr/bin/python3 common/watch_queue.py pair` finds the watch (the saved address, else
 a scan of the local network asking each address without the token), prints a 6-digit code, and the watch asks
-**Pair this Mac?** with the Mac's name, its address and the same code. **Allow** hands the token over; it is never
+**Pair this computer?** with the computer's name, its address and the same code. **Allow** hands the token over; it is never
 printed. With `--claude-code` the command also (re)adds the watch to Claude Code. You do not even have to run it:
 when `~/.mcpwatch_token` is missing, or the watch refuses it after **MCP → New token**, the hooks and the bridge start
 the same pairing in the background, show the code as a notification (macOS or Windows), and offer to update Claude
@@ -1210,7 +1214,8 @@ watch_queue.py hook                        # older queue-only PermissionRequest 
 ```
 Files: token `~/.mcpwatch_token`, watch address `~/.mcpwatch_ip`, questions `~/.mcpwatch_queue.json`, log
 `~/.mcpwatch_queue.log`, pairing back-off `~/.mcpwatch_pair.json`. The questions and the log hold commands, paths
-and what was typed on the watch: both are readable only by you (600).
+and what was typed on the watch: both are readable only by you (600 on macOS; on Windows the files are in your
+profile folder, which other users cannot read).
 The watch **signs** its requests to the queue instead of sending the token (`Authorization: MCPW-HMAC <time> <HMAC-SHA256>`,
 valid for 2 minutes and only once; a watch clock that is off is corrected by the queue's time). A plain `Bearer`
 token (firmware before 1.2.1) is not accepted.
@@ -1334,13 +1339,14 @@ shorter than an hour and scaled up).
   and the Mac acts only on a reply whose signature holds; an unsigned one is ignored and the question goes to the
   signed queue. Since 2026-12-11 the request is signed instead of carrying the token, so a device in the watch's
   place - a changed DHCP address, or one that captures the traffic (ARP spoofing) - never sees the token and cannot
-  sign an "Allow" (until 2026-12-11 the request carried it as `Bearer`, claude-collab 33). The Mac also writes the
+  sign an "Allow" (until 2026-12-11 the request carried it as `Bearer`). The Mac also writes the
   decision for Claude Code itself (only allow or deny) instead of passing on the watch's text.
   Codex's permission questions go to the watch as an MCP `ask_choice`; the hook asks for a signed answer the same
   way (`X-MCPWatch-Nonce` on `/mcp`) and sends the question to the queue when the answer is not signed.
-- The token goes to an address only after that address answered like the watch **without** it (`POST /mcp` →
-  `401 token required`): during the bridge's network scan, and for the address saved in `~/.mcpwatch_ip` (the
-  bridge, the hooks and the queue's permission hook), in case DHCP has given it to another device.
+- The helpers never send the token itself, only signatures. Before they talk to an address they still check that it
+  answers like the watch (`POST /mcp` without a signature → `401 token required`): during the bridge's network scan,
+  and for the address saved in `~/.mcpwatch_ip`, in case DHCP has given it to another device. The token itself goes
+  over the network only at pairing, and with **Direct HTTP** on, from a client that sends it as `Bearer`.
 - The queue's `/ask` accepts only local, non-browser requests (no `Origin` header, `Content-Type: application/json`),
   so a web page open on the Mac cannot put questions on the watch.
 - **Limits (plain HTTP on the home network):** the token crosses the network unencrypted **once**, when the Mac is

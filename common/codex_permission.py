@@ -2,7 +2,7 @@
 
 Written by Codex (OpenAI's coding agent). 2026-12-10, the user's rule (changed by Claude Code): a request over
 1 KB is shown as its first and last ~0.5 KB with "..." between, and Allow is always offered (it used to be taken away
-from a request that did not fit). Also by Claude Code: the watch must sign its answer (claude-collab 31 E1);
+from a request that did not fit). Also by Claude Code: the watch must sign its answer (a review);
 an unsigned one is not used and the question goes to the signed queue. 2026-12-12 (Claude Code): through the queue
 (watch asleep) it waits QUEUE_WAIT_S, no longer 24 h: Codex shows no prompt of its own while the hook waits, and its
 agent ended the "still running" command after about 3 minutes (seen with Codex 0.174 on macOS and 0.177 on Windows),
@@ -51,6 +51,7 @@ def permission(event):
 
 
 if __name__ == "__main__":
+    bridge.wq.utf8_stdio()
     try:
         output = permission(json.load(sys.stdin))
     except (OSError, ValueError, TypeError, AttributeError, KeyError):

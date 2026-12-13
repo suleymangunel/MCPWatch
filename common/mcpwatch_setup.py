@@ -4,7 +4,7 @@ Windows: windows\\install.cmd, windows\\uninstall.cmd).
 
 Nothing is installed: Python's standard library and what ships with the system - macOS: launchctl, osascript and
 Apple's Command Line Tools (python3, swiftc); Windows: PowerShell (Python itself is installed once by the user,
-python.org or winget). Windows support 2026-12-11 (ROADMAP 4), not yet tried on a Windows PC. Every step shows
+python.org or winget). Windows support 2026-12-11 (ROADMAP 4), tried on a Windows 11 PC 2026-12-12. Every step shows
 what it would change and asks;
 every settings file is backed up first (<file>.mcpwatch-backup-<time>) and only MCPWatch's own entries
 are touched. Running it again is safe: what is already right is skipped.
@@ -103,7 +103,7 @@ def backup(path):
 
 def load_json(path):
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8-sig") as f:  # -sig: a config saved by Notepad may start with a BOM
             return json.load(f)
     except FileNotFoundError:
         return {}
@@ -115,7 +115,7 @@ def write_json(path, data):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
         f.write("\n")
     os.replace(tmp, path)
@@ -127,9 +127,9 @@ def codex_ours(cmd):
 
 
 def codex_wanted_hook():
-    # the script in this clone, not a copy: an update of the repository needs nothing more. 86700 s: the queue keeps
-    # the request up to 24 h (86400 s), plus time to find the watch and deliver. Windows: a plain quoted command
-    # line (no exec; not yet tried with Codex on Windows)
+    # the script in this clone, not a copy: an update of the repository needs nothing more. 86700 s: far above the
+    # hook's own limit (codex_permission.QUEUE_WAIT_S, 90 s in the queue), so Codex never cuts it short. Windows: a
+    # plain quoted command line (no exec; tried with Codex 0.177.1 on 2026-12-12)
     cmd = subprocess.list2cmdline([PY, "-I", CODEX_PERMISSION]) if WIN else \
         "exec %s -I %s" % (PY, shlex.quote(CODEX_PERMISSION))
     return {"type": "command", "command": cmd,
@@ -160,13 +160,13 @@ def step_pair():
         say("  The watch was not found: wake it, switch Wi-Fi and MCP > Server on, and run this again\n"
             "  (or: %s %s pair <watch-ip>). The other steps go on." % (PY, QUEUE))
         return None
-    if not ask("Pair this Mac with the watch at %s now?" % host):
+    if not ask("Pair this computer with the watch at %s now?" % host):
         return host
     if DRY:
         return host
     import secrets
     code = "%06d" % secrets.randbelow(1000000)
-    say("  On the watch: \"Pair this Mac?\" - press Allow if it shows the code  %s" % code)
+    say("  On the watch: \"Pair this computer?\" - press Allow if it shows the code  %s" % code)
     try:
         status, body = wq.pair_request(host, code)
     except OSError as e:
@@ -188,7 +188,7 @@ def step_claude_code(host):
     if not host or not wq.token():
         say("  needs the pairing first: skipped")
         return
-    listing = subprocess.run([shutil.which("claude"), "mcp", "list"], capture_output=True, text=True).stdout
+    listing = subprocess.run([shutil.which("claude"), "mcp", "list"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     line = next((l for l in listing.splitlines() if l.startswith("watch:")), "")
     if BRIDGE in line and "Connected" in line:
         say("  already there and connected: %s" % line.split(" - ")[0])
@@ -284,7 +284,7 @@ def step_codex():
     if not codex:
         say("  the `codex` command is not on PATH: MCP server skipped (the hook below still works)")
     else:
-        got = subprocess.run([codex, "mcp", "get", "watch"], capture_output=True, text=True)
+        got = subprocess.run([codex, "mcp", "get", "watch"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if got.returncode == 0 and BRIDGE in got.stdout:
             say("  MCP server: already there")
         else:
@@ -292,7 +292,7 @@ def step_codex():
             if ask("Add / update Codex's watch MCP server?") and not DRY:
                 if got.returncode == 0:
                     subprocess.run([codex, "mcp", "remove", "watch"], capture_output=True)
-                r = subprocess.run([codex, "mcp", "add", "watch", "--", PY, "-I", BRIDGE], capture_output=True, text=True)
+                r = subprocess.run([codex, "mcp", "add", "watch", "--", PY, "-I", BRIDGE], capture_output=True, text=True, encoding="utf-8", errors="replace")
                 say("  %s" % ("done" if r.returncode == 0 else "failed: %s" % r.stderr.strip()[:200]))
     # b) the PermissionRequest hook in ~/.codex/hooks.json
     want = codex_wanted_hook()
@@ -323,9 +323,11 @@ def step_codex():
 def step_queue_startup():
     """Windows: a small .cmd in the user's Startup folder starts the queue (pythonw: no window) at every login."""
     say("\n6. The queue at login (Startup folder: %s)" % os.path.basename(STARTUP))
-    line = '@start "" %s\r\n' % subprocess.list2cmdline([wq.gui_python(), "-I", QUEUE, "serve"])
+    # cmd.exe reads a .cmd in the console code page: switch it to UTF-8 first, so a path with "Ş" (a user name)
+    # still reads right
+    line = '@chcp 65001 >nul\r\n@start "" %s\r\n' % subprocess.list2cmdline([wq.gui_python(), "-I", QUEUE, "serve"])
     try:
-        with open(STARTUP, newline="") as f:
+        with open(STARTUP, newline="", encoding="utf-8") as f:
             same = f.read() == line
     except OSError:
         same = False
@@ -340,7 +342,7 @@ def step_queue_startup():
     if DRY:
         return
     os.makedirs(os.path.dirname(STARTUP), exist_ok=True)
-    with open(STARTUP, "w", newline="") as f:
+    with open(STARTUP, "w", newline="", encoding="utf-8") as f:
         f.write(line)
     wq.ensure_server()
     say("  %s" % ("running" if wq.running() else "could not start: try  %s -I %s serve  in a terminal" % (PY, QUEUE)))
@@ -373,7 +375,7 @@ def step_queue_agent():
     os.makedirs(os.path.dirname(AGENT), exist_ok=True)
     with open(AGENT, "wb") as f:
         plistlib.dump(plist, f)
-    r = subprocess.run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), AGENT], capture_output=True, text=True)
+    r = subprocess.run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace")
     for _ in range(30):  # wait until it answers: the check below must not start a second queue
         if wq.running():
             break
@@ -397,7 +399,7 @@ def step_player():
         return
     if DRY:
         return
-    r = subprocess.run(["swiftc", "-O", PLAYER_SRC, "-o", PLAYER], capture_output=True, text=True)
+    r = subprocess.run(["swiftc", "-O", PLAYER_SRC, "-o", PLAYER], capture_output=True, text=True, encoding="utf-8", errors="replace")
     say("  %s" % ("built" if r.returncode == 0 else "failed: %s" % r.stderr.strip()[:200]))
 
 
@@ -501,6 +503,7 @@ def uninstall():
 
 
 if __name__ == "__main__":
+    wq.utf8_stdio()
     cmd = next((a for a in sys.argv[1:] if not a.startswith("--")), "")
     if cmd == "install":
         install()

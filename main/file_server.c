@@ -81,7 +81,7 @@ static esp_err_t files_off(httpd_req_t *req)
 // A wrong PIN counts the same everywhere: /api/login, and the "Basic watch:PIN" header on the
 // file API, /api/auth and the microphone WebSocket. Counted per client address (2026-12-05): five
 // wrong PINs lock that address for 30 s, so a device trying PINs does not lock out the owner; ~35 days
-// on average for ONE address. Against many addresses taking turns (claude-collab 13): a slot that is
+// on average for ONE address. Against many addresses taking turns (a review): a slot that is
 // locked or failed in the last 30 s is never given away - with a table full of those, a new address
 // counts as locked - and a global budget: 20 wrong PINs from all addresses within 60 s lock everybody
 // for 30 s (the owner only while such an attack goes on).
@@ -317,7 +317,7 @@ static void json_str(char *out, size_t len, const char *s)
 
 static esp_err_t h_logout(httpd_req_t *req)
 {
-    // only a logged-in browser may end the session (claude-collab 31 E7: anyone on the network could log it out)
+    // only a logged-in browser may end the session (a review: anyone on the network could log it out)
     if (!authorized(req)) return ESP_OK;
     // a new session token: the old cookie stops working on the watch too, not only in this browser
     snprintf(s_cookie, sizeof(s_cookie), "wpin=%08lx%08lx", (unsigned long)esp_random(),
@@ -436,7 +436,7 @@ static esp_err_t h_upload(httpd_req_t *req)
         return send_err(req, "507 Insufficient Storage", "not enough free space");
     }
     // write to "<name>.mcpw-part" and rename at the end: no half files after an abort. Names of our own
-    // (claude-collab 31 E5): "<name>.part" / "<name>.old" could be the user's files and were overwritten.
+    // (a review): "<name>.part" / "<name>.old" could be the user's files and were overwritten.
     snprintf(tmp, sizeof(tmp), "%s.mcpw-part", p);
     FILE *f = fopen(tmp, "wb");
     if (!f) return send_err(req, "500 Internal Server Error", "cannot create file (folder missing?)");
@@ -830,7 +830,7 @@ bool file_server_start(void)
     wifi_mgr_set_performance(true);
     s_refs = 1;
     activity("Waiting for a browser");
-    ESP_LOGI(TAG, "started (the PIN is on the watch's screen, not in this log)");  // claude-collab 31 E6
+    ESP_LOGI(TAG, "started (the PIN is on the watch's screen, not in this log)");  // a review
     return true;
 }
 

@@ -51,6 +51,17 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 IS_WIN = os.name == "nt"
+
+
+def utf8_stdio():
+    """Text in and out as UTF-8 everywhere. Windows' Python (before 3.15) uses the ANSI code page for pipes and
+    files (cp1254 on a Turkish system), where an "Ş" or an emoji in an MCP or hook message would stop the script."""
+    for s in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):  # pythonw: no console streams
+            pass
+
 # the Python that hooks and MCP configs start: Apple's on macOS (always there, never moved by an update); on
 # Windows the one running the set-up (there is no system Python)
 PY = sys.executable if IS_WIN else "/usr/bin/python3"
@@ -84,7 +95,7 @@ def nonce_ok(n):
 
 
 def hook_sig(tok, nonce, reason, body=b""):
-    """The watch's signature of its permission reply (main/mcpw_sign.c: mcpw_hook_sig; claude-collab 31 E1):
+    """The watch's signature of its permission reply (main/mcpw_sign.c: mcpw_hook_sig; a review):
     HMAC(token, "hook\\n<nonce>\\n<reason>\\n<body>"), the nonce being the one this Mac sent with the request."""
     return hmac.new(tok.encode(), ("hook\n%s\n%s\n" % (nonce, reason or "")).encode() + body, hashlib.sha256).hexdigest()
 
@@ -112,7 +123,7 @@ clock_offset = 0.0  # the watch's clock minus ours, from its signed "clock" answ
 
 
 def watch_auth(tok, path, body):
-    """(path to send, Authorization) for a request to the watch (2026-12-11, claude-collab 33): signed like the
+    """(path to send, Authorization) for a request to the watch (2026-12-11, a review): signed like the
     watch's requests to the queue (main/mcpw_sign.c mcpw_request_ok), so the token itself never crosses the
     network. The path gets "?r=<random>": the watch takes each signature once, and two equal requests in the same
     second (two clients asking tools/list) would otherwise carry the same one."""
@@ -179,20 +190,20 @@ queue = []              # dicts: id, type, message, buttons, placeholder, create
 
 def token():
     try:
-        return open(TOKEN_FILE).read().strip()
+        return open(TOKEN_FILE, encoding="utf-8").read().strip()
     except OSError:
         return None
 
 
 def save():
-    # 600 (claude-collab 31 E8): the questions hold commands and file paths, the answers what was typed on the watch
+    # 600 (a review): the questions hold commands and file paths, the answers what was typed on the watch
     write_private(STORE, json.dumps(queue, ensure_ascii=False))
 
 
 def load():
     global queue
     try:
-        queue = json.load(open(STORE))
+        queue = json.load(open(STORE, encoding="utf-8"))
     except (OSError, ValueError):
         queue = []
 
@@ -207,8 +218,8 @@ def prune():
 def log(msg):
     fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     if not IS_WIN and os.fstat(fd).st_mode & 0o077:  # Windows: the file is in the user's own profile folder
-        os.fchmod(fd, 0o600)  # a log from before 2026-12-10 was readable by other users (claude-collab 31 E8)
-    with os.fdopen(fd, "a") as f:
+        os.fchmod(fd, 0o600)  # a log from before 2026-12-10 was readable by other users (a review)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
         f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
 
 
@@ -248,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
     def watch_ok(self, body=b""):
         """The watch signs its requests (firmware 1.2.1+), so the token never crosses the network:
         Authorization: MCPW-HMAC <unix time> <hex HMAC-SHA256(token, "<time>\\n<METHOD>\\n<path>\\n<body>")>.
-        A plain "Bearer <token>" (firmware before 1.2.1) is no longer accepted (2026-12-11, claude-collab 33 F2):
+        A plain "Bearer <token>" (firmware before 1.2.1) is no longer accepted (2026-12-11, a review):
         it was the easiest way for a device that has the token to read the questions and answer them."""
         t = token()
         if not t:
@@ -262,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         if abs(now - ts) > SIG_WINDOW_S:
             self.clock_hint = True  # the reply tells the watch our time
             if len(sig) == 64 and all(c in "0123456789abcdef" for c in sig):
-                # the 401 is signed too, bound to this request (claude-collab 13): a device answering
+                # the 401 is signed too, bound to this request (a review): a device answering
                 # the discovery broadcast cannot shift the watch's clock. It only ever signs our own
                 # current time in a fixed body, so it is no help in forging anything else.
                 self.clock_sig = sig
@@ -440,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
 def alive(pid):
     """Is process pid still running? Only asks. On Windows os.kill(pid, 0) would END the process (it calls
     TerminateProcess for any signal but the console ones), so there the question goes through the Win32 API
-    (2026-12-11, ROADMAP 4; not yet tried on a Windows PC)."""
+    (2026-12-11, ROADMAP 4; tried on a Windows 11 PC 2026-12-12)."""
     if os.name == "nt":
         import ctypes
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -552,7 +563,7 @@ def permission_message(inp):
 
 def watch_request(inp):
     """What goes to the watch's /hook/permission: only what its card shows, each text fitted to 1 KB already
-    (a Write's whole file has no business crossing the home network in plain HTTP; claude-collab 31 E4)."""
+    (a Write's whole file has no business crossing the home network in plain HTTP; a review)."""
     tool = inp.get("tool_name", "?")
     ti = inp.get("tool_input") if isinstance(inp.get("tool_input"), dict) else {}
     if tool in CARD_TOOLS:
@@ -587,7 +598,7 @@ def watch_host():
     h = os.environ.get("MCPWATCH_HOST")
     if not h:
         try:
-            h = open(os.path.join(HOME, ".mcpwatch_ip")).read().strip()
+            h = open(os.path.join(HOME, ".mcpwatch_ip"), encoding="utf-8").read().strip()
         except OSError:
             h = ""
     return h
@@ -816,7 +827,7 @@ def find_watch_host(given=None):
 def write_private(path, text):
     tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
@@ -863,7 +874,7 @@ def powershell(script, env, wait=False):
     args = ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]
     full = dict(os.environ, **env)
     if wait:
-        return subprocess.run(args, env=full, capture_output=True, text=True,
+        return subprocess.run(args, env=full, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               creationflags=subprocess.CREATE_NO_WINDOW)
     subprocess.Popen(args, env=full, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -898,7 +909,7 @@ def ask_update(text):
             return r.stdout.strip() == "Yes"
         r = subprocess.run(["osascript", "-e", "on run argv", "-e", 'display dialog (item 1 of argv) buttons '
                             '{"Update", "Not now"} default button "Not now" giving up after 120', "-e", "end run",
-                            text], capture_output=True, text=True)
+                            text], capture_output=True, text=True, encoding="utf-8", errors="replace")
         return r.stdout.strip().startswith("button returned:Update,")
     except OSError:
         return False
@@ -907,14 +918,19 @@ def ask_update(text):
 def mac_name():
     try:
         n = os.environ.get("COMPUTERNAME", "") if IS_WIN else \
-            subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=5).stdout.strip()
+            subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         n = ""
     return n or socket.gethostname()
 
 
+OLD_FIRMWARE = ("The watch's firmware is older than these helpers (they sign their requests; it does not know how): "
+                "update the watch from the install page, https://suleymangunel.github.io/MCPWatch/install/ (keep "
+                "the settings)")
+
+
 def pair_request(host, code):
-    """POST /pair: the watch asks "Pair this Mac?" and waits up to 60 s for Allow. -> (status, body)"""
+    """POST /pair: the watch asks "Pair this computer?" and waits up to 60 s for Allow. -> (status, body)"""
     import http.client
     c = http.client.HTTPConnection(host, 80, timeout=75)
     c.request("POST", "/pair", json.dumps({"name": mac_name(), "code": code}).encode(),
@@ -933,7 +949,7 @@ def save_pairing(tok, ip):
     if old and old != tok:
         write_private(TOKEN_FILE + ".old", old + "\n")
     write_private(TOKEN_FILE, tok + "\n")
-    with open(os.path.join(HOME, ".mcpwatch_ip"), "w") as f:
+    with open(os.path.join(HOME, ".mcpwatch_ip"), "w", encoding="utf-8") as f:
         f.write(ip + "\n")
     return bool(old and old != tok)
 
@@ -949,7 +965,7 @@ def claude_code_add(ip=None, tok=None):
     config = os.path.join(config_dir, ".claude.json") if config_dir else os.path.join(HOME, ".claude.json")
     desired = {"type": "stdio", "command": PY, "args": ["-I", BRIDGE]}
     try:
-        with open(config) as f:
+        with open(config, encoding="utf-8-sig") as f:
             old = json.load(f).get("mcpServers", {}).get("watch")
     except FileNotFoundError:
         old = None
@@ -963,7 +979,7 @@ def claude_code_add(ip=None, tok=None):
     try:
         if old is not None:
             # Keep the original entry recoverable even if this process is interrupted.
-            with tempfile.NamedTemporaryFile(mode="w", prefix=".mcpwatch-watch-before-bridge-",
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix=".mcpwatch-watch-before-bridge-",
                                              dir=HOME, delete=False) as f:
                 backup = f.name
                 json.dump(old, f)
@@ -982,7 +998,7 @@ def claude_code_add(ip=None, tok=None):
     if backup:
         try:
             restored = subprocess.run(command + ["add-json", "--scope", "user", "watch", "-"],
-                                      input=json.dumps(old), text=True, capture_output=True)
+                                      input=json.dumps(old), text=True, encoding="utf-8", errors="replace", capture_output=True)
             if restored.returncode == 0:
                 return False, "Bridge registration failed. Previous entry restored."
         except OSError:
@@ -994,7 +1010,7 @@ def claude_code_add(ip=None, tok=None):
 def claude_code_uses_bridge():
     """Claude Code's watch server is this bridge (then a new token needs nothing in Claude Code)"""
     try:
-        out = subprocess.run([shutil.which("claude") or "claude", "mcp", "list"], capture_output=True, text=True,
+        out = subprocess.run([shutil.which("claude") or "claude", "mcp", "list"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return False
@@ -1014,8 +1030,18 @@ def token_works(host):
         return False
 
 
+def signed_refused(host):
+    """True only when the watch answers a signed ping with 401 (not on a lost connection): after a fresh pairing
+    that means a firmware that does not know signed requests."""
+    try:
+        r, _ = watch_post(host, "/mcp", b'{"jsonrpc":"2.0","id":1,"method":"ping"}')
+        return r.status == 401
+    except OSError:
+        return False
+
+
 def pair(args):
-    """By hand: gets the MCP token from the watch (it asks "Pair this Mac?" with the code printed here);
+    """By hand: gets the MCP token from the watch (it asks "Pair this computer?" with the code printed here);
     Allow -> ~/.mcpwatch_token and ~/.mcpwatch_ip. --claude-code also (re)adds the watch to Claude Code."""
     import secrets
     claude_code = "--claude-code" in args
@@ -1025,15 +1051,19 @@ def pair(args):
         sys.exit("The watch was not found. Wake it, switch MCP > Server on, and give its address "
                  "(MCP > Connection):  watch_queue.py pair <watch-ip>")
     code = "%06d" % secrets.randbelow(1000000)
-    print("Watch at %s. On the watch: \"Pair this Mac?\" - press Allow if it shows the code  %s" % (host, code))
+    print("Watch at %s. On the watch: \"Pair this computer?\" - press Allow if it shows the code  %s" % (host, code))
     try:
         status, body = pair_request(host, code)
     except OSError as e:
         sys.exit("Pairing failed: %s" % e)
+    if status == 404:  # a watch from before 2026-12-05 has no /pair
+        sys.exit(OLD_FIRMWARE)
     if status != 200 or not body.get("token"):
         sys.exit("Not paired: %s" % (body.get("error") or "HTTP %d" % status))
     ip = body.get("ip") or host
     kept_old = save_pairing(body["token"], ip)
+    if signed_refused(ip):
+        sys.exit("Paired, but the watch still refuses the signed requests. " + OLD_FIRMWARE)
     print("Paired. The token is in ~/.mcpwatch_token (not shown)%s; the watch's address in ~/.mcpwatch_ip."
           % (", the old one in ~/.mcpwatch_token.old" if kept_old else ""))
     if claude_code:
@@ -1061,7 +1091,7 @@ def autopair():
     import secrets
     now = time.time()
     try:
-        state = json.load(open(PAIR_STATE))
+        state = json.load(open(PAIR_STATE, encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
     if now < state.get("next", 0):
@@ -1094,17 +1124,23 @@ def autopair():
         if token_works(host):
             return later(0, "token already works")
         code = "%06d" % secrets.randbelow(1000000)
-        mac_notify("MCPWatch: pair this Mac", "Press Allow on the watch if it shows %s" % code)
+        mac_notify("MCPWatch: pair this computer", "Press Allow on the watch if it shows %s" % code)
         log("autopair: asking the watch at %s (code shown as a notification)" % host)
         try:
             status, body = pair_request(host, code)
         except OSError as e:
             return later(120, "pairing failed: %s" % e)
+        if status == 404:  # a watch from before 2026-12-05 has no /pair
+            mac_notify("MCPWatch: update the watch", OLD_FIRMWARE)
+            return later(3600, "the watch has no /pair: old firmware")
         if status != 200 or not body.get("token"):
             mac_notify("MCPWatch", "Not paired: %s" % (body.get("error") or "HTTP %d" % status))
             return later(600, "not paired: %s" % (body.get("error") or status))
         ip = body.get("ip") or host
         save_pairing(body["token"], ip)
+        if signed_refused(ip):  # paired, still 401: a watch from before 2026-12-11 wants the token, not a signature
+            mac_notify("MCPWatch: update the watch", OLD_FIRMWARE)
+            return later(3600, "paired, but signed requests are refused: old firmware")
         later(0, "paired with %s" % ip)
         mac_notify("MCPWatch", "Paired: the token is in ~/.mcpwatch_token")
         if shutil.which("claude") and not claude_code_uses_bridge():
@@ -1123,6 +1159,7 @@ def autopair():
 
 
 def main():
+    utf8_stdio()
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "serve":
         serve()

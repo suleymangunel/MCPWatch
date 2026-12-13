@@ -1,6 +1,6 @@
 @echo off
 rem MCPWatch set-up for this PC, step by step (asks before every change). See common\mcpwatch_setup.py.
-rem Windows support 2026-12-11 (ROADMAP 4), not yet tried on a Windows PC. Needs Python 3.9 or newer, installed once:
+rem Windows support 2026-12-11 (ROADMAP 4), tried on a Windows 11 PC 2026-12-12. Needs Python 3.9 or newer, installed once:
 rem   winget install Python.Python.3.12   (or python.org; the Microsoft Store "python" alias alone is not enough)
 setlocal
 set "SETUP=%~dp0..\common\mcpwatch_setup.py"

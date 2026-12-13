@@ -4,7 +4,7 @@
 // Python side (common/watch_queue.py: request_sig / answer_sig) - test/sign_test.c, test/sign_test.py.
 //   request:  Authorization: MCPW-HMAC <ts> <hex HMAC(token, "<ts>\n<METHOD>\n<path>\n<body>")>
 //   answer:   X-MCPWatch-Sig: <hex HMAC(token, "<request signature>\n<status>\n<body>")>
-//   the watch's permission reply (2026-12-10, claude-collab 31 E1), the other way round: the Mac sends
+//   the watch's permission reply (2026-12-10, a review), the other way round: the Mac sends
 //   X-MCPWatch-Nonce (32 hex, new for every request), the watch answers with
 //   X-MCPWatch-Sig: <hex HMAC(token, "hook\n<nonce>\n<reason>\n<body>")>
 #include <stdbool.h>
@@ -24,7 +24,7 @@ void mcpw_request_auth(char *out, size_t len, const char *key, long long ts, con
 bool mcpw_answer_ok(const char *key, const char *auth, int code, const char *body, const char *sig_hex);
 
 // The Mac's requests to the watch (/mcp, /hook/*) are signed the same way as the watch's to the queue
-// (2026-12-11, claude-collab 33): "MCPW-HMAC <ts> <hex HMAC(token, "<ts>\n<METHOD>\n<path>\n<body>")>".
+// (2026-12-11, a review): "MCPW-HMAC <ts> <hex HMAC(token, "<ts>\n<METHOD>\n<path>\n<body>")>".
 // true when auth is exactly that for this request (constant time); *ts gets the time stamp
 bool mcpw_request_ok(const char *key, const char *auth, const char *method, const char *path, const char *body,
                      long long *ts);

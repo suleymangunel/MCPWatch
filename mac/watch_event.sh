@@ -17,7 +17,7 @@ fi
 [ -n "$host" ] || exit 0
 # watch_queue.py event sends it, in the background (Claude Code never waits): only the fields the watch shows
 # (a Write or Edit event carries the whole file), long texts cut, and the request SIGNED with the token
-# (2026-12-11, claude-collab 33) - the token itself never crosses the network. Before it, the address is asked
+# (2026-12-11, a review) - the token itself never crosses the network. Before it, the address is asked
 # without the token: only the watch answers POST /mcp with "token required" (DHCP may have given the saved
 # address to another device). A 401 (New token on the watch) starts pairing again.
 printf '%s' "$body" | ( /usr/bin/python3 -I "$q" event >/dev/null 2>&1 & )

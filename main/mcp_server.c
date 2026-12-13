@@ -942,19 +942,21 @@ static cJSON *dispatch(const cJSON *req)
     return r;
 }
 
-/* ---------- who may call (2026-12-11, claude-collab 33) ----------
+/* ---------- who may call (2026-12-11, a review) ----------
  * The Mac scripts sign their requests like the watch signs its requests to the queue, so the token never
  * crosses the network: Authorization: MCPW-HMAC <unix time> <hex HMAC(token, "<time>\n<METHOD>\n<path>\n<body>")>.
- * Accepted within AUTH_WINDOW_S of the watch's clock and once (a signature seen in the last 2 windows is refused).
+ * Accepted within AUTH_WINDOW_S of the watch's clock and once: every signature accepted in the last 2 windows is
+ * kept (its first 64 bits) and refused again; when AUTH_SEEN are that fresh, new requests are refused until the oldest
+ * is old enough (fail closed, logged) - until 2026-12-13 a ring of 64 let a request be replayed after 64 others.
  * When the clocks differ, the 401 says the watch's time ({"error":"clock","time":N}), signed for that request
  * like a queue answer (X-MCPWatch-Sig), and the Mac signs again with it. "Bearer <token>" still works (the README's
  * direct HTTP set-up). The web server handles one request at a time, so the state below needs no lock. */
 #define AUTH_WINDOW_S 120
-#define AUTH_SEEN     64
+#define AUTH_SEEN     1024  // ~4 requests a second for 4 minutes; 12 KB in PSRAM
 static char s_auth[112];  // this request's Authorization header
-static EXT_RAM_BSS_ATTR char s_seen_sig[AUTH_SEEN][65];
-static int64_t s_seen_at[AUTH_SEEN];
-static int s_seen_next;
+static EXT_RAM_BSS_ATTR uint64_t s_seen_sig[AUTH_SEEN];  // the signature's first 16 hex digits
+static EXT_RAM_BSS_ATTR uint32_t s_seen_at[AUTH_SEEN];   // seconds since start + 1; 0 = free
+static int s_seen_next;  // the oldest entry (the list is filled in time order)
 
 static int8_t s_direct = -1;  // Direct HTTP: -1 = not read from NVS yet (read once, not on every request)
 
@@ -994,14 +996,21 @@ mcp_auth_t mcp_auth_body(httpd_req_t *req, const char *body)
     if (!mcpw_request_ok(mcp_token(), s_auth, "POST", req->uri, body ? body : "", &ts)) return MCP_AUTH_NO;
     long long now = (long long)time(NULL);
     if (ts < now - AUTH_WINDOW_S || ts > now + AUTH_WINDOW_S) return MCP_AUTH_CLOCK;
-    const char *sig = strrchr(s_auth, ' ') + 1;
-    int64_t t = esp_timer_get_time();
+    char head[17];
+    strlcpy(head, strrchr(s_auth, ' ') + 1, sizeof(head));  // checked as 64 hex digits by mcpw_request_ok
+    uint64_t sig = strtoull(head, NULL, 16);
+    uint32_t t = (uint32_t)(esp_timer_get_time() / 1000000) + 1;
     for (int i = 0; i < AUTH_SEEN; i++)
-        if (s_seen_at[i] && t - s_seen_at[i] < 2LL * AUTH_WINDOW_S * 1000000 && !strcmp(s_seen_sig[i], sig)) {
+        if (s_seen_at[i] && t - s_seen_at[i] < 2 * AUTH_WINDOW_S && s_seen_sig[i] == sig) {
             ESP_LOGW(TAG, "%s: a signature seen before - refused", req->uri);
             return MCP_AUTH_NO;
         }
-    strcpy(s_seen_sig[s_seen_next], sig);
+    if (s_seen_at[s_seen_next] && t - s_seen_at[s_seen_next] < 2 * AUTH_WINDOW_S) {
+        ESP_LOGW(TAG, "%s: %d signed requests in %d s - refused until the oldest is %d s old", req->uri, AUTH_SEEN,
+                 2 * AUTH_WINDOW_S, 2 * AUTH_WINDOW_S);
+        return MCP_AUTH_BUSY;
+    }
+    s_seen_sig[s_seen_next] = sig;
     s_seen_at[s_seen_next] = t;
     s_seen_next = (s_seen_next + 1) % AUTH_SEEN;
     return MCP_AUTH_OK;
@@ -1009,6 +1018,10 @@ mcp_auth_t mcp_auth_body(httpd_req_t *req, const char *body)
 
 esp_err_t mcp_auth_refuse(httpd_req_t *req, mcp_auth_t why)
 {
+    if (why == MCP_AUTH_BUSY) {  // not a wrong token: the computer must not start pairing again
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        return httpd_resp_sendstr(req, "too many signed requests: try again in a minute");
+    }
     httpd_resp_set_status(req, "401 Unauthorized");
     if (why == MCP_AUTH_DIRECT_OFF)  // the right token, the wrong way: say how to allow it
         return httpd_resp_sendstr(req, "Direct HTTP is off on the watch (MCP > Connection > Direct HTTP)");
@@ -1094,7 +1107,7 @@ esp_err_t mcp_handle(httpd_req_t *req)
         httpd_resp_set_status(req, "202 Accepted");  // only notifications
         return httpd_resp_send(req, NULL, 0);
     }
-    // a caller that sent X-MCPWatch-Nonce gets the answer signed (2026-12-10, claude-collab 31 E1 for Codex: its
+    // a caller that sent X-MCPWatch-Nonce gets the answer signed (2026-12-10, a review for Codex: its
     // permission questions come through here): X-MCPWatch-Sig = HMAC(token, "hook\n<nonce>\nmcp\n<body>")
     // (mcpw_hook_sig with the reason "mcp", which no permission reply uses). Without a nonce: as before.
     char nonce[33];
@@ -1174,7 +1187,7 @@ static char *hook_message(const cJSON *in)
 
 // reason for "no decision" (header X-MCPWatch-Reason): "timeout" lets the Mac hook pass
 // the question on to the queue; "terminal" / "buddy" leave it to the terminal / Desktop
-// The reply is signed (2026-12-10, claude-collab 31 E1): X-MCPWatch-Sig = HMAC(token, "hook\n<the Mac's
+// The reply is signed (2026-12-10, a review): X-MCPWatch-Sig = HMAC(token, "hook\n<the Mac's
 // nonce>\n<reason>\n<body>") (mcpw_sign.h), so the Mac acts only on a reply this watch made for this request.
 static char s_hook_nonce[33];  // the request's X-MCPWatch-Nonce (one hook at a time: single-request server)
 
@@ -1210,16 +1223,16 @@ static esp_err_t hook_reply(httpd_req_t *req, const char *behavior, const char *
     return hook_reply_why(req, behavior, message, NULL);
 }
 
-/* ---------- pairing: the token to a Mac, only with Allow on the watch (2026-12-05) ----------
- * POST /pair {"name": "<Mac name>", "code": "<6 digits>"}, no token (that is what it hands out).
- * The watch asks "Pair this Mac?" with the name, the Mac's address and the code the Mac shows in its
- * terminal; Allow -> 200 {"token": "...", "ip": "..."}, Deny / no answer (60 s) -> 403 and no new
+/* ---------- pairing: the token to a computer, only with Allow on the watch (2026-12-05) ----------
+ * POST /pair {"name": "<computer name>", "code": "<6 digits>"}, no token (that is what it hands out).
+ * The watch asks "Pair this computer?" with the name, the computer's address and the code it shows in its
+ * terminal or a notification; Allow -> 200 {"token": "...", "ip": "..."}, Deny / no answer (60 s) -> 403 and no new
  * pairing question for 60 s, then 10 min, then 1 h when it happens again in a row (see PAIR_QUIET_US).
  * Browsers (Origin header) are refused. The token goes
  * over plain HTTP like every MCP request does (README, Security). */
 #define PAIR_ASK_S      60
 // quiet after a Deny or no answer, longer each time in a row: 60 s, 10 min, 1 h (an Allow or a restart resets it),
-// so a device on the network cannot keep putting "Pair this Mac?" on the screen
+// so a device on the network cannot keep putting "Pair this computer?" on the screen
 static const int64_t PAIR_QUIET_US[] = {60 * 1000000LL, 10 * 60 * 1000000LL, 60 * 60 * 1000000LL};
 static int64_t s_pair_quiet_until;
 static int s_pair_refused;  // Deny / no answer in a row
@@ -1274,7 +1287,7 @@ esp_err_t mcp_pair_handle(httpd_req_t *req)
         inet_ntop(AF_INET, &v4, ip, sizeof(ip));
     }
     char msg[256];
-    snprintf(msg, sizeof(msg), "Pair this Mac?\n%s\n%s\n\nCode %s - allow only if your Mac shows the same code "
+    snprintf(msg, sizeof(msg), "Pair this computer?\n%s\n%s\n\nCode %s - allow only if your computer shows the same code "
              "(terminal or notification). It gets the MCP token. Not expecting this? Deny.", nm, ip, cd);
     // Deny first: the first button is the highlighted one, and an unexpected question should not be one tap from Allow
     static const char *const btns[] = {"Deny", "Allow"};

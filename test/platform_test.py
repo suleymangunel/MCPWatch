@@ -1,4 +1,5 @@
-"""The helpers' platform code (macOS and Windows, ROADMAP 4), standard library only. CI runs it on
+"""The helpers' platform code (macOS and Windows, ROADMAP 4), standard library only. macOS and Windows only: on
+other systems it says so and stops (the helpers support no other). CI runs it on
 windows-latest (.github/workflows/build.yml, "Helpers on Windows"); on a Mac:  python3 test/platform_test.py. Nothing here talks to a watch or changes the user's
 settings: HOME, APPDATA and CLAUDE_CONFIG_DIR point into a temporary folder.
 
@@ -7,8 +8,11 @@ settings: HOME, APPDATA and CLAUDE_CONFIG_DIR point into a temporary folder.
   - the set-up's hook entries: exec form on Windows (python.exe + arguments), .sh scripts on macOS, and ours()
     recognises both (so a second run changes nothing and uninstall finds them)
   - a dry run of the whole set-up and of uninstall writes nothing
+  - Turkish letters and an emoji go through stdin / stdout, the queue file and the set-up's JSON unchanged (Windows'
+    Python uses the ANSI code page by default, cp1252 on the runner)
 """
 import io
+import json
 import os
 import subprocess
 import sys
@@ -16,6 +20,10 @@ import tempfile
 import time
 from contextlib import redirect_stdout
 from unittest import mock
+
+if sys.platform not in ("darwin", "win32"):
+    print("platform_test.py: macOS and Windows only (this is %s) - nothing tested" % sys.platform)
+    sys.exit(0)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMON = os.path.join(os.path.dirname(HERE), "common")
@@ -83,7 +91,32 @@ check(not setup.ours({"type": "command", "command": "python", "args": ["other.py
       "ours(): someone else's hook is left alone")
 check(wq.PY == (sys.executable if wq.IS_WIN else "/usr/bin/python3"), "PY: the right Python for this system")
 
-# 4. dry runs write nothing
+# 4. UTF-8: a message with Turkish letters and an emoji, as Claude or the watch may send it
+TEXT = "Şimdi mi? ğüışöç İ ✅"
+child = ("import json, sys; sys.path.insert(0, %r); import watch_queue as wq; wq.utf8_stdio(); "
+         "m = json.loads(sys.stdin.readline())['m']; print(json.dumps({'m': m}, ensure_ascii=False))" % COMMON)
+r = subprocess.run([sys.executable, "-I", "-c", child], input=(json.dumps({"m": TEXT}, ensure_ascii=False) +
+                   "\n").encode("utf-8"), capture_output=True)
+try:
+    got = json.loads(r.stdout.decode("utf-8"))["m"]
+except ValueError:
+    got = None
+check(got == TEXT, "UTF-8: stdin -> stdout unchanged (%s)" % (r.stderr.decode("utf-8", "replace").strip()[-80:] or "ok"))
+wq.queue = [{"id": "x", "message": TEXT}]
+wq.save()
+wq.queue = []
+wq.load()
+check(wq.queue and wq.queue[0]["message"] == TEXT, "UTF-8: the queue file keeps the text")
+cfg = os.path.join(tmp, "utf8.json")
+setup.write_json(cfg, {"m": TEXT})
+check(setup.load_json(cfg) == {"m": TEXT}, "UTF-8: the set-up's JSON keeps the text")
+with open(cfg, "w", encoding="utf-8-sig") as f:  # as Notepad may save it
+    json.dump({"m": TEXT}, f, ensure_ascii=False)
+check(setup.load_json(cfg) == {"m": TEXT}, "UTF-8: a config with a BOM still loads")
+os.remove(cfg)
+os.remove(wq.STORE)
+
+# 5. dry runs write nothing
 before = sorted(os.path.relpath(os.path.join(d, f), tmp) for d, _, fs in os.walk(tmp) for f in fs)
 argv = sys.argv
 for cmd in ("install", "uninstall"):
