@@ -31,6 +31,7 @@ silent, remote live microphone that plays on the computer (a Mac or a Windows PC
 
 ## Contents
 
+- [Hardware](#hardware)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Features](#features)
@@ -39,7 +40,6 @@ silent, remote live microphone that plays on the computer (a Mac or a Windows PC
   [Files](#files-and-the-web-file-server), [Walkie](#walkie-live-listening), [MCP menu](#the-mcp-menu),
   [Settings](#settings), [Developer mode](#developer-mode)
 - [The queue](#the-queue-questions-while-the-watch-sleeps)
-- [Hardware](#hardware)
 - [Repository layout](#repository-layout)
 - [Install from the browser](#install-from-the-browser)
 - [Building and flashing](#building-and-flashing)
@@ -55,6 +55,50 @@ silent, remote live microphone that plays on the computer (a Mac or a Windows PC
 - [Known issues and roadmap](#known-issues-and-roadmap)
 - [Third-party components and licences](#third-party-components-and-licences)
 - [License](#license)
+
+---
+
+## Hardware
+
+**Board:** [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm)
+
+<p align="center">
+  <img src="docs/hardware/waveshare-esp32-s3-touch-amoled-2.06.jpg" width="260" alt="The Waveshare ESP32-S3-Touch-AMOLED-2.06 watch with its strap"><br>
+  <sub>The hardware, with Waveshare's own demo on the screen (not MCPWatch). Image: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm">Waveshare</a>.
+  MCPWatch's own screens are just below, in <a href="#screenshots">Screenshots</a>.</sub>
+</p>
+
+| Part | Chip | Notes |
+|---|---|---|
+| MCU | ESP32-S3, 240 MHz | 32 MB flash on the board (the firmware uses 16 MB, QIO), 8 MB Octal PSRAM at 80 MHz; no 32 kHz crystal on the ESP32 |
+| Display | 410×502 AMOLED, CO5300 / SH8601 driver, QSPI | rounded corners (~100 px radius) |
+| Touch | FT3168 (ft5x06 driver) | |
+| Power | AXP2101 PMIC | via XPowersLib |
+| RTC | PCF85063A | |
+| IMU | QMI8658 | wrist raise, spirit level |
+| Audio out | ES8311 codec + amplifier | |
+| Microphone | ES7210 ADC | |
+| Vibration motor | NPN-driven | |
+
+| Function | GPIO |
+|---|---|
+| I2C SCL / SDA | 14 / 15 |
+| I2S MCLK / SCLK / LCLK | 16 / 41 / 45 |
+| I2S DOUT / DSIN | 40 / 42 |
+| Power amplifier enable | 46 |
+| LCD CS / PCLK | 12 / 11 |
+| LCD DATA0–3 | 4, 5, 6, 7 |
+| LCD RST | 8 |
+| Touch RST / INT | 9 / 38 |
+| IMU INT1 (wake on motion) | 21 |
+| RTC INT (PCF85063) | 39 |
+| PMIC IRQ (AXP2101) | not connected to the ESP32 (only a pull-up) |
+| SD D0 / CMD / CLK | 3 / 1 / 2 |
+| Vibration motor | 18 (high = on) |
+| BOOT button | 0 |
+
+**Partition table** (`partitions.csv`): `nvs` 24 KB at 0x9000, `phy_init` 4 KB, `factory` app 8 MB,
+`storage` FAT 7 MB, `coredump` 64 KB at 0xF10000 (the last crash, see [Troubleshooting](#troubleshooting)).
 
 ---
 
@@ -530,50 +574,6 @@ LaunchAgent), `windows\install.cmd` too (the Startup folder; the network must be
 the hooks start it when needed. The watch and the queue sign what they send each other
 with the token, so another device on the network can neither read the token nor show its own questions
 ([Security](#security)).
-
----
-
-## Hardware
-
-**Board:** [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm)
-
-<p align="center">
-  <img src="docs/hardware/waveshare-esp32-s3-touch-amoled-2.06.jpg" width="260" alt="The Waveshare ESP32-S3-Touch-AMOLED-2.06 watch with its strap"><br>
-  <sub>The hardware, with Waveshare's own demo on the screen (not MCPWatch). Image: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm">Waveshare</a>.
-  MCPWatch's screens are in <a href="#screenshots">Screenshots</a>.</sub>
-</p>
-
-| Part | Chip | Notes |
-|---|---|---|
-| MCU | ESP32-S3, 240 MHz | 32 MB flash on the board (the firmware uses 16 MB, QIO), 8 MB Octal PSRAM at 80 MHz; no 32 kHz crystal on the ESP32 |
-| Display | 410×502 AMOLED, CO5300 / SH8601 driver, QSPI | rounded corners (~100 px radius) |
-| Touch | FT3168 (ft5x06 driver) | |
-| Power | AXP2101 PMIC | via XPowersLib |
-| RTC | PCF85063A | |
-| IMU | QMI8658 | wrist raise, spirit level |
-| Audio out | ES8311 codec + amplifier | |
-| Microphone | ES7210 ADC | |
-| Vibration motor | NPN-driven | |
-
-| Function | GPIO |
-|---|---|
-| I2C SCL / SDA | 14 / 15 |
-| I2S MCLK / SCLK / LCLK | 16 / 41 / 45 |
-| I2S DOUT / DSIN | 40 / 42 |
-| Power amplifier enable | 46 |
-| LCD CS / PCLK | 12 / 11 |
-| LCD DATA0–3 | 4, 5, 6, 7 |
-| LCD RST | 8 |
-| Touch RST / INT | 9 / 38 |
-| IMU INT1 (wake on motion) | 21 |
-| RTC INT (PCF85063) | 39 |
-| PMIC IRQ (AXP2101) | not connected to the ESP32 (only a pull-up) |
-| SD D0 / CMD / CLK | 3 / 1 / 2 |
-| Vibration motor | 18 (high = on) |
-| BOOT button | 0 |
-
-**Partition table** (`partitions.csv`): `nvs` 24 KB at 0x9000, `phy_init` 4 KB, `factory` app 8 MB,
-`storage` FAT 7 MB, `coredump` 64 KB at 0xF10000 (the last crash, see [Troubleshooting](#troubleshooting)).
 
 ---
 
