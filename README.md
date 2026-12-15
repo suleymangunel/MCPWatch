@@ -7,6 +7,7 @@
     <th><img alt="Static Badge" src="https://img.shields.io/badge/OS-FreeRTOS-black?style=plastic"></th>
     <th><a href="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml"><img alt="build" src="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml/badge.svg"></a></th>
 </div>
+[![MCPWatch MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/suleymangunel/MCPWatch/badges/card.svg)](https://glama.ai/mcp/servers/suleymangunel/MCPWatch)
 
 # MCPWatch
 
