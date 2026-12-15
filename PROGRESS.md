@@ -660,7 +660,7 @@ A full read of the repository by Claude (chat) found four code issues and eight 
 
 ## 2026-12-12 — Windows on a real PC, two computers, Claude Desktop over Bluetooth
 
-**Windows on a real PC (2026-12-12, ROADMAP 4):** a Windows 11 PC reached over SSH; Python 3.12, Git, Claude Code
+**Windows on a real PC (2026-12-12, ROADMAP 4):** a Windows 10 (22H2) PC reached over SSH; Python 3.12, Git, Claude Code
 installed with the official installers. `install.cmd --yes`: hooks, Startup-folder queue; Claude Desktop (Store
 install) got the bridge in the package folder. Pairing first failed: the watch did not answer the PC's first tries
 (ARP missed during the watch's Wi-Fi power save; measured: an answer after 3 tries of 2 s, or none within 12 s), so

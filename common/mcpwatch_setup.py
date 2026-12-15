@@ -4,7 +4,7 @@ Windows: windows\\install.cmd, windows\\uninstall.cmd).
 
 Nothing is installed: Python's standard library and what ships with the system - macOS: launchctl, osascript and
 Apple's Command Line Tools (python3, swiftc); Windows: PowerShell (Python itself is installed once by the user,
-python.org or winget). Windows support 2026-12-11 (ROADMAP 4), tried on a Windows 11 PC 2026-12-12. Every step shows
+python.org or winget). Windows support 2026-12-11 (ROADMAP 4), tried on a Windows 10 (22H2) PC 2026-12-12. Every step shows
 what it would change and asks;
 every settings file is backed up first (<file>.mcpwatch-backup-<time>) and only MCPWatch's own entries
 are touched. Running it again is safe: what is already right is skipped.

@@ -740,7 +740,7 @@ macOS's own tools and Apple's Command Line Tools are used: nothing is installed.
 ### On Windows
 
 > Added 2026-12-11, checked on GitHub's Windows runner (`test/platform_test.py`, the set-up's dry run) and tried on
-> a Windows 11 PC with the watch on 2026-12-12: set-up, pairing, the bridge in Claude Code and Claude Desktop (Microsoft
+> a Windows 10 (22H2) PC with the watch on 2026-12-12: set-up, pairing, the bridge in Claude Code and Claude Desktop (Microsoft
 > Store install), hooks, permission questions (Allow and Deny), the Codex hook, live listening, notifications, the
 > queue at login and after a restart, a Mac and the PC at the same time, and Hardware Buddy over Bluetooth with
 > permission prompts and folder push. Please report what does not work.
@@ -1559,7 +1559,7 @@ crash since it was erased or added.
   bridge logs its requests over 3 s, and the permission hook logs how long it held the watch
   (`~/.mcpwatch_queue.log`), so a wait can be told apart: queued behind another request, or waiting inside.
 - The helpers (`common/`, with `mac/` and `windows/`) run on macOS and, since 2026-12-11, on Windows
-  ([On Windows](#on-windows); tried on a Windows 11 PC 2026-12-12). Linux is not supported for now. The watch and its web pages work with any computer.
+  ([On Windows](#on-windows); tried on a Windows 10 (22H2) PC 2026-12-12). Linux is not supported for now. The watch and its web pages work with any computer.
 - The display buffer stays at 50 lines: 20 lines would free ~48 KB of internal RAM but made animations visibly
   slower and tore the screen.
 - Ideas for some day (no promises, no deadlines): a router-less walkie-talkie over ESP-NOW,

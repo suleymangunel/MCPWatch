@@ -451,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
 def alive(pid):
     """Is process pid still running? Only asks. On Windows os.kill(pid, 0) would END the process (it calls
     TerminateProcess for any signal but the console ones), so there the question goes through the Win32 API
-    (2026-12-11, ROADMAP 4; tried on a Windows 11 PC 2026-12-12)."""
+    (2026-12-11, ROADMAP 4; tried on a Windows 10 (22H2) PC 2026-12-12)."""
     if os.name == "nt":
         import ctypes
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)

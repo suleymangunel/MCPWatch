@@ -40,7 +40,7 @@ watch's own Wi-Fi set-up, then voice.)
   user's other settings, safe to run again (`--dry-run` shows it all first). `mac/uninstall.sh` takes it out. No
   packages (no Homebrew, no pip).
 
-- 🟡 **4. Windows (next to macOS)** — *written 2026-12-11; checked on GitHub's Windows runner; tried on a Windows 11 PC 2026-12-12*
+- 🟡 **4. Windows (next to macOS)** — *written 2026-12-11; checked on GitHub's Windows runner; tried on a Windows 10 (22H2) PC 2026-12-12*
   The watch and its web pages already work with any computer; the helpers now run on Windows too (same
   files, Python standard library). 2026-12-12: `common/` (shared Python), `mac/` (.sh hooks, Swift player,
   install.sh) and `windows/` (install.cmd, watch_listen.py); the set-up recognises entries from the old `mac/`
@@ -63,7 +63,7 @@ watch's own Wi-Fi set-up, then voice.)
   7. ✅ `battery_log.py` keeps the PC awake (`SetThreadExecutionState`); token files rely on the profile folder.
   ✅ CI: "Helpers on Windows" (windows-latest) runs `test/platform_test.py` (alive, detached start, hook entries,
   dry runs write nothing), `bridge_test.py` and `install.cmd --dry-run`.
-  ✅ On a Windows 11 PC (2026-12-12): set-up, pairing, the bridge in Claude Code and in Claude Desktop (Microsoft
+  ✅ On a Windows 10 (22H2) PC (2026-12-12): set-up, pairing, the bridge in Claude Code and in Claude Desktop (Microsoft
   Store install: the config under `%LOCALAPPDATA%\Packages\Claude_*`), the status hook, permission questions (Allow
   and Deny), live listening on the PC's speaker, Hardware Buddy over Bluetooth with folder push.
   Found there: a PC that has not talked to the watch for a while may need a few tries before the watch answers
