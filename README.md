@@ -12,6 +12,8 @@
 
 # MCPWatch
 
+https://github.com/user-attachments/assets/36ba497e-bb47-4dcb-b903-2ac15e874e8e
+
 **Approval on the wrist.** MCPWatch is firmware for the Waveshare **ESP32-S3-Touch-AMOLED-2.06** smart watch
 that runs a **Model Context Protocol (MCP) server on the watch itself**. When Claude (Claude Code or Claude
 Desktop) needs a decision or a short answer, it asks you on your wrist: the watch vibrates, shows the question,
