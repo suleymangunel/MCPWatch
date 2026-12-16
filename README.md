@@ -68,11 +68,15 @@ silent, remote live microphone that plays on the computer (a Mac or a Windows PC
 
 **Board:** [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm)
 
-<p align="center">
-  <img src="docs/hardware/waveshare-esp32-s3-touch-amoled-2.06.jpg" width="260" alt="The Waveshare ESP32-S3-Touch-AMOLED-2.06 watch with its strap"><br>
-  <sub>The hardware, with Waveshare's own demo on the screen (not MCPWatch). Image: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm">Waveshare</a>.
-  MCPWatch's own screens are just below, in <a href="#screenshots">Screenshots</a>.</sub>
-</p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/hardware/waveshare-esp32-s3-touch-amoled-2.06.jpg" height="261" alt="The Waveshare ESP32-S3-Touch-AMOLED-2.06 watch with its strap"><br><sub>The board, with Waveshare's own demo on the screen (not MCPWatch).<br>Image: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm">Waveshare</a></sub></td>
+    <td align="center"><img src="docs/hardware/MainScreen.jpg" height="261" alt="MCPWatch main screen: the Station Log with time, date, battery, Wi-Fi and MCP server status"><br><sub>MCPWatch's main screen<br>(Station Log)</sub></td>
+    <td align="center"><img src="docs/hardware/Desktop.jpg" height="261" alt="MCPWatch desktop: Time, Info, Settings, Files, Walkie, Level, MCP and Buddy icons"><br><sub>MCPWatch's desktop<br>(app icons)</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>More MCPWatch screens are just below, in <a href="#screenshots">Screenshots</a>.</sub></p>
 
 | Part | Chip | Notes |
 |---|---|---|
