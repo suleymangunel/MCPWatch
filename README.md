@@ -9,6 +9,7 @@
 </div>
 
 [![MCPWatch MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/suleymangunel/MCPWatch/badges/card.svg)](https://glama.ai/mcp/servers/suleymangunel/MCPWatch)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suleymangunel/mcpwatch)
 
 # MCPWatch
 
