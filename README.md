@@ -17,8 +17,6 @@
 
 https://github.com/user-attachments/assets/36ba497e-bb47-4dcb-b903-2ac15e874e8e
 
-[Watch the demo on YouTube](https://youtu.be/Jnl0J1e2EKo) · [Project page on Hackaday.io](https://hackaday.io/project/207803-mcpwatch)
-
 **Try it:** [install the firmware from your browser](https://suleymangunel.github.io/MCPWatch/install/) (Chrome, Edge or
 Opera, USB-C data cable). It needs the Waveshare ESP32-S3-Touch-AMOLED-2.06 watch.
 
