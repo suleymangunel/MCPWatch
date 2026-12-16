@@ -5,8 +5,8 @@
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Platform-ESP32%2FS3-blue?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/Framework-ESP%E2%94%80IDF-white?style=plastic"></th>
     <th><img alt="Static Badge" src="https://img.shields.io/badge/OS-FreeRTOS-black?style=plastic"></th>
-    <th><a href="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml"><img alt="build" src="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml/badge.svg"></a></th>
-    <th><a href="https://github.com/suleymangunel/MCPWatch/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/suleymangunel/MCPWatch?style=plastic"></a></th>
+    <th><a href="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/suleymangunel/MCPWatch/build.yml?label=Build&style=plastic"></a></th>
+    <th><a href="https://github.com/suleymangunel/MCPWatch/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/suleymangunel/MCPWatch?label=Release&style=plastic"></a></th>
 </div>
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suleymangunel/mcpwatch) [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-suleymangunel-mcpwatch-a7229677/badge.svg)](https://tensorblock.co/mcp/servers/github-suleymangunel-mcpwatch-a7229677)
