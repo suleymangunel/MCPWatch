@@ -8,13 +8,16 @@
     <th><a href="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml"><img alt="build" src="https://github.com/suleymangunel/MCPWatch/actions/workflows/build.yml/badge.svg"></a></th>
 </div>
 
-[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suleymangunel/mcpwatch) [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-suleymangunel-mcpwatch-a7229677/badge.svg)](https://tensorblock.co/mcp/servers/github-suleymangunel-mcpwatch-a7229677)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suleymangunel/mcpwatch) [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-suleymangunel-mcpwatch-a7229677/badge.svg)](https://tensorblock.co/mcp/servers/github-suleymangunel-mcpwatch-a7229677) [![Latest release](https://img.shields.io/github/v/release/suleymangunel/MCPWatch?style=plastic)](https://github.com/suleymangunel/MCPWatch/releases/latest)
 
 [![MCPWatch MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/suleymangunel/MCPWatch/badges/card.svg)](https://glama.ai/mcp/servers/suleymangunel/MCPWatch)
 
 # MCPWatch
 
 https://github.com/user-attachments/assets/36ba497e-bb47-4dcb-b903-2ac15e874e8e
+
+**Try it:** [install the firmware from your browser](https://suleymangunel.github.io/MCPWatch/install/) (Chrome, Edge or
+Opera, USB-C data cable). It needs the Waveshare ESP32-S3-Touch-AMOLED-2.06 watch.
 
 **Approval on the wrist.** MCPWatch is firmware for the Waveshare **ESP32-S3-Touch-AMOLED-2.06** smart watch
 that runs a **Model Context Protocol (MCP) server on the watch itself**. When Claude (Claude Code or Claude
